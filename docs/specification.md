@@ -2770,7 +2770,9 @@ stays open to everyone: whoever is holding a label may ask what is behind it.
 ### 19.33 The bag label in Arabic, with the factory's logo
 
 **Built.** The bag's label prints the product's name in Arabic under the English one, and
-the factory's logo in its top corner, above the "Bag · كيس" mark.
+the factory's logo — the leaves and the word *Colors*, without the company's name under
+it — in its top corner, where the "Bag · كيس" mark used to be. The plate already says it
+is a bag.
 
 - **The Arabic name** is a new field on the product, *Name in Arabic*, in Master Data.
   Optional: a product without one prints the English name alone. The eight products the

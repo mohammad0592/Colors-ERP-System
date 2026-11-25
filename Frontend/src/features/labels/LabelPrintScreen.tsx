@@ -299,8 +299,11 @@ function LabelSheet({
   );
 }
 
-/** The factory's logo, served beside the screens. */
-const LOGO = '/logo-full.png';
+/**
+ * The factory's logo — the leaves and "Colors" only, cut from the full logo without the
+ * company's name under it, which at label size is too small to read and only clutters.
+ */
+const LOGO = '/logo-label.png';
 
 /**
  * True once the picture is decoded — or has failed to load, so a missing logo never
@@ -473,14 +476,10 @@ function BagLabel({
             </p>
           )}
         </div>
-        <div className="flex shrink-0 flex-col items-end gap-[1mm]">
-          {/* Grey, because the label printer prints black: a colour logo would come out
-              as whatever its driver guessed, a grey one as the logo. */}
-          <img src={LOGO} alt="Colors" className="h-[10mm] w-auto grayscale" />
-          <span className="rounded-full border-2 border-ink px-2 py-0.5 text-[10px] font-bold uppercase">
-            Bag · كيس
-          </span>
-        </div>
+        {/* Grey, because the label printer prints black: a colour logo would come out as
+            whatever its driver guessed, a grey one as the logo. The plate already says
+            this is a bag, so the logo has the corner to itself. */}
+        <img src={LOGO} alt="Colors" className="h-[11mm] w-auto shrink-0 grayscale" />
       </div>
 
       <div className="flex min-h-0 flex-1 gap-[3mm]">
