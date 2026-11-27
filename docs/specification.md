@@ -1797,7 +1797,7 @@ The operators do **not** get this screen. Each of them gets a small screen showi
 
 ## 19. The next round
 
-Thirty-three changes, from watching the factory use the system. They are written here rather
+Thirty-four changes, from watching the factory use the system. They are written here rather
 than kept in a message so none of them is lost, and so the decisions behind them are
 recorded next to the rules they change.
 
@@ -2622,8 +2622,8 @@ the QR with the code printed beside it for typing in when the label is torn.
   white (a black band with white words was tried first and not liked).
   Below, the QR on the left and the roll's facts on the right: the recipe in large
   letters, then colour, weight, length, shift and date.
-- **Bag** — a rectangular plate, as the factory makes, drawn at the top beside the
-  product code in the largest letters on the label, with the product's name under it. Below, the facts on the left — the piece
+- **Bag** — the product code at the top in the largest letters on the label (a plate
+  was drawn beside it until 19.34), with the product's name under it. Below, the facts on the left — the piece
   count in a box of its own, colour, roll, shift and date — and the QR on the right, the
   other way round from a roll's. Along the bottom, the general code (`LB03W` for a white
   3-compartment lunch box) as a Code 128 barcode with the code printed under it. The QR
@@ -2771,8 +2771,7 @@ stays open to everyone: whoever is holding a label may ask what is behind it.
 
 **Built.** The bag's label prints the product's name in Arabic under the English one, and
 the factory's logo — the leaves and the word *Colors*, without the company's name under
-it — in its top corner, where the "Bag · كيس" mark used to be. The plate already says it
-is a bag.
+it — in its top corner, where the "Bag · كيس" mark used to be.
 
 - **The Arabic name** is a new field on the product, *Name in Arabic*, in Master Data.
   Optional: a product without one prints the English name alone. The eight products the
@@ -2797,6 +2796,13 @@ is a bag.
   sticker with an empty corner; a logo that fails to load does not hold the print up.
 
 Roll and pallet labels are unchanged.
+
+### 19.34 No plate on the bag label
+
+**Built.** The plate drawn at the top of the bag's label is gone. The product code, the
+names in English and Arabic and the logo say what is in the bag; the drawing only took
+room from them. The code now starts at the label's left edge. Roll labels keep their roll
+drawing.
 
 ---
 ---

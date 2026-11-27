@@ -262,8 +262,8 @@ export function LabelPrintScreen({
 /**
  * One sticker. Each kind has a layout of its own, so a roll, a bag and a pallet are told
  * apart across the floor before anybody reads a word: the roll's label is the one with
- * the roll drawn in a box at the top, the bag's has the plate and its product code
- * in big letters, and the pallet's is almost nothing but its QR.
+ * the roll drawn in a box at the top, the bag's has its product code in big letters
+ * beside the factory's logo, and the pallet's is almost nothing but its QR.
  */
 function LabelSheet({
   label,
@@ -439,8 +439,9 @@ function RollLabel({
 }
 
 /**
- * The plate and the product code across the top, big enough to read from the next
- * aisle — that code is what the packers sort by. The QR is on the right, the other way
+ * The product code across the top, big enough to read from the next aisle — that code
+ * is what the packers sort by. No drawing beside it: the factory took the plate off,
+ * since the code and the name already say what is in the bag (section 19.34). The QR is on the right, the other way
  * round from a roll's, and the piece count has a box of its own: it is what the customer
  * counts.
  *
@@ -460,7 +461,6 @@ function BagLabel({
   return (
     <div className="print-label mx-auto mb-4 flex flex-col rounded-card border-2 border-ink bg-white p-[3mm] text-ink">
       <div className="mb-[2mm] flex items-center gap-[3mm] border-b-[3px] border-double border-ink pb-[2mm]">
-        <PlateIcon className="h-[14mm] w-[20mm] shrink-0" />
         <div className="min-w-0 flex-1">
           <p className="truncate font-mono text-2xl leading-none font-black">
             {label.headlineCode}
@@ -477,8 +477,7 @@ function BagLabel({
           )}
         </div>
         {/* Grey, because the label printer prints black: a colour logo would come out as
-            whatever its driver guessed, a grey one as the logo. The plate already says
-            this is a bag, so the logo has the corner to itself. */}
+            whatever its driver guessed, a grey one as the logo. */}
         <img src={LOGO} alt="Colors" className="h-[11mm] w-auto shrink-0 grayscale" />
       </div>
 
@@ -632,28 +631,6 @@ function RollIcon({ className }: { className: string }): ReactElement {
       <ellipse cx="12" cy="16" rx="6" ry="13" strokeWidth="2.5" />
       <ellipse cx="12" cy="16" rx="3.6" ry="8" strokeWidth="1.5" />
       <ellipse cx="12" cy="16" rx="1.6" ry="3.5" fill="currentColor" stroke="none" />
-    </svg>
-  );
-}
-
-/**
- * A rectangular foam plate seen from a little above: the rim, the well, and the edge
- * underneath. Rectangular because that is what the factory makes — a round one was
- * drawn first and did not look like their plates.
- */
-function PlateIcon({ className }: { className: string }): ReactElement {
-  return (
-    <svg
-      viewBox="0 0 48 32"
-      className={className}
-      fill="none"
-      stroke="currentColor"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M2 20 v4 a5 5 0 0 0 5 5 h34 a5 5 0 0 0 5 -5 v-4" strokeWidth="2.5" />
-      <rect x="2" y="3" width="44" height="22" rx="5" strokeWidth="2.5" />
-      <rect x="9" y="8" width="30" height="12" rx="2.5" strokeWidth="1.8" />
     </svg>
   );
 }
