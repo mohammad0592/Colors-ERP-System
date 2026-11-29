@@ -7,24 +7,29 @@ import { thermoApi, type ThermoRunDto, type ThermoRunSummaryDto } from './api';
 interface ThermoTestDialogProps {
   run: ThermoRunSummaryDto;
   onClose: () => void;
-  onSaved: (run: ThermoRunDto) => void;
+  /** With the barcodes of the bags this entry made, for their labels. */
+  onSaved: (run: ThermoRunDto, newBarcodes: string[]) => void;
 }
 
 /** One roll does not make this many bags. The wall a typo hits, not a judgement. */
 const MaxBags = 200;
 
 /**
- * The thermo form, filled in after the run (specification section 9).
+ * Bags entered against a roll (specification sections 9 and 19.35).
+ *
+ * The bags come off the machine while the roll is still forming, so they are entered as
+ * they are packed: as many times as the men like while the roll runs, each entry adding
+ * to the total shown at the top. Once the roll is out, one last entry — the bags made
+ * since the one before, or none — closes the count.
+ *
+ * The weights are asked for with the first bags only. Later entries are a count and
+ * nothing else, and their bags weigh what the first ones did.
  *
  * Two things are deliberately missing. The product, because the roll named it at the
- * extruder. And the piece count, because it is the bag count times what the
- * product holds — shown as he types, never typed.
+ * extruder. And the piece count, because it is the bag count times what the product
+ * holds — shown as he types, never typed.
  *
- * The roll's own weight, length and thickness sit at the top read-only. They are on the
- * paper form in that position, so the man expects to see them, but they already exist
- * against the roll and are never asked for twice.
- *
- * Saving this creates the bags and prints their labels.
+ * Saving makes the bags and prints their labels — only this entry's.
  */
 export function ThermoTestDialog({
   run,
@@ -40,7 +45,8 @@ export function ThermoTestDialog({
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
-  // The full run carries the roll's readings and its product, which the list does not.
+  // The full run carries the roll's readings and every entry so far, which the list
+  // does not.
   const [detail, setDetail] = useState<ThermoRunDto | null>(null);
 
   useEffect(() => {
@@ -52,7 +58,7 @@ export function ThermoTestDialog({
         }
       },
       () => {
-        // The readings are a courtesy; the form still works without them.
+        // The readings and the history are a courtesy; the form still works without them.
       },
     );
     return () => {
@@ -60,16 +66,28 @@ export function ThermoTestDialog({
     };
   }, [run.id]);
 
+  // No bags entered yet: this entry writes the count and takes the weights.
+  const first = run.bagCount === null;
+  // Out of the machine: this is the last entry, and it closes the count.
+  const closing = run.isFinished;
+  const soFar = run.bagCount ?? 0;
+
   const bags = Number(bagCount);
-  const bagsTyped = bagCount.trim() !== '' && Number.isInteger(bags) && bags > 0;
-  const bagsLookWrong = bagsTyped && bags > MaxBags;
+  const bagsTyped =
+    bagCount.trim() !== '' &&
+    Number.isInteger(bags) &&
+    // Nothing more came off is an answer only on the last entry of a count with bags.
+    (bags > 0 || (bags === 0 && closing && !first));
+  const total = soFar + (bagsTyped ? bags : 0);
+  const bagsLookWrong = bagsTyped && total > MaxBags;
 
   const complete =
     bagsTyped &&
     !bagsLookWrong &&
-    Number(pieceWeight) > 0 &&
-    Number(bagWeight) > 0 &&
-    (!run.isAbsorbent || absorbent.trim() !== '');
+    (!first ||
+      (Number(pieceWeight) > 0 &&
+        Number(bagWeight) > 0 &&
+        (!run.isAbsorbent || absorbent.trim() !== '')));
 
   async function save(): Promise<void> {
     setError(null);
@@ -77,13 +95,14 @@ export function ThermoTestDialog({
     try {
       const saved = await thermoApi.saveTest(run.id, {
         bagCount: bags,
-        pieceWeight: Number(pieceWeight),
-        bagWeight: Number(bagWeight),
+        pieceWeight: first ? Number(pieceWeight) : null,
+        bagWeight: first ? Number(bagWeight) : null,
         // A normal roll cannot have absorbed anything, so the box is not even shown.
-        absorbentPercentage: run.isAbsorbent ? Number(absorbent) : 0,
-        notes: notes.trim() === '' ? null : notes.trim(),
+        absorbentPercentage: first ? (run.isAbsorbent ? Number(absorbent) : 0) : null,
+        notes: first && notes.trim() !== '' ? notes.trim() : null,
       });
-      onSaved(saved);
+      // The bags are listed oldest first, so this entry's are the last ones.
+      onSaved(saved, bags === 0 ? [] : saved.bags.slice(-bags).map((bag) => bag.barcode));
       onClose();
     } catch (caught) {
       setError(
@@ -95,9 +114,13 @@ export function ThermoTestDialog({
   }
 
   const readings = detail?.rollReadings ?? null;
+  const additions = detail?.testReport?.additions ?? [];
 
   return (
-    <Modal title={`Count what roll ${run.rollCode} made`} onClose={onClose}>
+    <Modal
+      title={`${closing ? t('thermo.lastBagsTitle') : t('thermo.addBagsTitle')} ${run.rollCode}`}
+      onClose={onClose}
+    >
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -115,8 +138,40 @@ export function ThermoTestDialog({
           )}
         </div>
 
+        {/* The running total, which is what the men come back to this screen to see. */}
+        <div className="mb-5 rounded-control border border-line px-4 py-3">
+          <div className="flex items-baseline justify-between gap-3">
+            <span className="text-sm font-semibold text-ink-soft">
+              {t('thermo.bagsSoFar')}
+            </span>
+            <span className="text-2xl font-black text-ink tabular-nums">{soFar}</span>
+          </div>
+          {additions.length > 0 && (
+            <ul className="mt-2 space-y-0.5 border-t border-line pt-2 text-xs text-ink-muted">
+              {additions.map((entry, index) => (
+                <li key={index} className="flex justify-between gap-3">
+                  <span>
+                    +{entry.bagCount} · {entry.addedByName}
+                  </span>
+                  <span className="tabular-nums">{clock(entry.addedAt)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        <p
+          className={`mb-4 rounded-control border border-s-4 px-4 py-3 text-sm font-medium ${
+            closing
+              ? 'border-warn/30 border-s-warn bg-warn-soft text-warn'
+              : 'border-brand-200 border-s-brand-600 bg-brand-50 text-brand-700'
+          }`}
+        >
+          {closing ? t('thermo.lastEntryNote') : t('thermo.runningEntryNote')}
+        </p>
+
         {/* Already measured at the extruder. Shown, never asked for again. */}
-        {readings !== null && (
+        {first && readings !== null && (
           <div className="mb-5 rounded-control bg-canvas px-4 py-3">
             <p className="mb-2 text-xs font-semibold tracking-wider text-ink-muted uppercase">
               {t('thermo.rollMeasured')}
@@ -139,17 +194,17 @@ export function ThermoTestDialog({
           </div>
         )}
 
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className={`grid gap-4 ${first ? 'sm:grid-cols-3' : 'sm:max-w-xs'}`}>
           <Field
-            label={t('thermo.bagsProduced')}
-            arabic="عدد الأكياس المنتجة"
+            label={t('thermo.bagsToAdd')}
+            arabic="عدد الأكياس المضافة"
             htmlFor="thermo-bags"
           >
             <input
               id="thermo-bags"
               type="number"
               step="1"
-              min="1"
+              min={closing && !first ? '0' : '1'}
               className="field-input"
               value={bagCount}
               disabled={isSaving}
@@ -158,50 +213,54 @@ export function ThermoTestDialog({
               }}
             />
           </Field>
-          <Field
-            label={t('thermo.pieceWeightG')}
-            arabic="وزن الصحن المنتج"
-            htmlFor="thermo-piece-weight"
-          >
-            <input
-              id="thermo-piece-weight"
-              type="number"
-              step="0.001"
-              className="field-input"
-              value={pieceWeight}
-              disabled={isSaving}
-              onChange={(event) => {
-                setPieceWeight(event.target.value);
-              }}
-            />
-          </Field>
-          <Field
-            label={t('thermo.bagWeightKg')}
-            arabic="وزن الكيس المنتج الواحد"
-            htmlFor="thermo-bag-weight"
-          >
-            <input
-              id="thermo-bag-weight"
-              type="number"
-              step="0.001"
-              className="field-input"
-              value={bagWeight}
-              disabled={isSaving}
-              onChange={(event) => {
-                setBagWeight(event.target.value);
-              }}
-            />
-          </Field>
+          {first && (
+            <>
+              <Field
+                label={t('thermo.pieceWeightG')}
+                arabic="وزن الصحن المنتج"
+                htmlFor="thermo-piece-weight"
+              >
+                <input
+                  id="thermo-piece-weight"
+                  type="number"
+                  step="0.001"
+                  className="field-input"
+                  value={pieceWeight}
+                  disabled={isSaving}
+                  onChange={(event) => {
+                    setPieceWeight(event.target.value);
+                  }}
+                />
+              </Field>
+              <Field
+                label={t('thermo.bagWeightKg')}
+                arabic="وزن الكيس المنتج الواحد"
+                htmlFor="thermo-bag-weight"
+              >
+                <input
+                  id="thermo-bag-weight"
+                  type="number"
+                  step="0.001"
+                  className="field-input"
+                  value={bagWeight}
+                  disabled={isSaving}
+                  onChange={(event) => {
+                    setBagWeight(event.target.value);
+                  }}
+                />
+              </Field>
+            </>
+          )}
         </div>
 
         {bagsLookWrong && (
           <p className="mb-4 rounded-control border border-s-4 border-warn/30 border-s-warn bg-warn-soft px-4 py-3 text-sm font-medium text-warn">
-            One roll does not make {bagCount} bags. Check the number.
+            One roll does not make {total} bags. Check the number.
           </p>
         )}
 
         {/* Absorbency comes from what was mixed, so a normal roll is never asked. */}
-        {run.isAbsorbent && (
+        {first && run.isAbsorbent && (
           <div className="mb-4 sm:max-w-xs">
             <Field
               label={t('thermo.absorbencyPct')}
@@ -228,34 +287,33 @@ export function ThermoTestDialog({
         <div className="mb-4 rounded-control bg-canvas px-4 py-3">
           <div className="flex items-baseline justify-between gap-3">
             <span className="text-sm font-medium text-ink-soft">
-              {t('thermo.bagsThisCreates')}
+              {t('thermo.totalAfterThis')}
             </span>
-            <span className="text-lg font-bold text-ink">
-              {bagsTyped && !bagsLookWrong ? bagCount : '—'}
+            <span className="text-lg font-bold text-ink tabular-nums">
+              {bagsTyped && !bagsLookWrong ? total : '—'}
             </span>
           </div>
-          <p className="mt-1 text-xs text-ink-muted">
-            Each one gets its own barcode. The pieces are worked out from the product, so
-            they are never typed — and the product is the one this roll was made for.
-          </p>
+          <p className="mt-1 text-xs text-ink-muted">{t('thermo.eachBagItsBarcode')}</p>
         </div>
 
-        <div className="mb-4">
-          <label className="field-label" htmlFor="thermo-notes">
-            {t('field.note')}{' '}
-            <span className="font-normal text-ink-muted">(optional)</span>
-          </label>
-          <input
-            id="thermo-notes"
-            className="field-input"
-            maxLength={300}
-            value={notes}
-            disabled={isSaving}
-            onChange={(event) => {
-              setNotes(event.target.value);
-            }}
-          />
-        </div>
+        {first && (
+          <div className="mb-4">
+            <label className="field-label" htmlFor="thermo-notes">
+              {t('field.note')}{' '}
+              <span className="font-normal text-ink-muted">(optional)</span>
+            </label>
+            <input
+              id="thermo-notes"
+              className="field-input"
+              maxLength={300}
+              value={notes}
+              disabled={isSaving}
+              onChange={(event) => {
+                setNotes(event.target.value);
+              }}
+            />
+          </div>
+        )}
 
         {error !== null && (
           <p
@@ -267,12 +325,20 @@ export function ThermoTestDialog({
         )}
 
         <button type="submit" className="btn-primary" disabled={isSaving || !complete}>
-          {isSaving ? 'Saving…' : t('thermo.saveAndPrint')}
+          {isSaving
+            ? 'Saving…'
+            : bagsTyped && bags === 0
+              ? t('thermo.closeCount')
+              : t('thermo.saveAndPrint')}
         </button>
-        <p className="mt-2 text-xs text-ink-muted">{t('thermo.savingCreatesBags')}</p>
       </form>
     </Modal>
   );
+}
+
+/** "14:05", on the clock of the tablet showing it. */
+function clock(at: string): string {
+  return new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 }
 
 function Reading({ label, value }: { label: string; value: string }): ReactElement {

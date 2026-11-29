@@ -63,6 +63,23 @@ export interface ThermoTestReportDto {
   correctedAt: string | null;
   correctedByName: string | null;
   correctionReason: string | null;
+  /**
+   * When the last entry, made after the roll came out, closed the count. Null while bags
+   * may still be added (section 19.35).
+   */
+  countClosedAt: string | null;
+  countClosedByName: string | null;
+  /** Each entry of bags, oldest first. */
+  additions: ThermoBagAdditionDto[] | null;
+}
+
+/** One entry of bags against a run (section 19.35). */
+export interface ThermoBagAdditionDto {
+  bagCount: number;
+  addedAt: string;
+  addedByName: string;
+  /** Entered after the roll came out — the last entry. */
+  afterRunEnded: boolean;
 }
 
 /** The roll's own measurements, shown read-only — never asked for again. */
@@ -230,11 +247,12 @@ export const thermoApi = {
    */
   saveTest: (
     runId: number,
+    // The weights and the note go with the first entry only; later ones are counts.
     body: {
       bagCount: number;
-      pieceWeight: number;
-      bagWeight: number;
-      absorbentPercentage: number;
+      pieceWeight: number | null;
+      bagWeight: number | null;
+      absorbentPercentage: number | null;
       notes: string | null;
     },
   ): Promise<ThermoRunDto> =>

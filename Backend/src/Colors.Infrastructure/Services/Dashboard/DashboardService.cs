@@ -125,7 +125,10 @@ public class DashboardService(ColorsDbContext db, IReportsService reports) : IDa
 
         var needsCount = await db.ThermoProductions
             .CountAsync(
-                p => p.FinishedAt != null && p.TestReport == null, cancellationToken);
+                // Out of the machine and the last entry not made: the count is not whole
+                // until it is (section 19.35).
+                p => p.FinishedAt != null && (p.TestReport == null || p.TestReport.CountClosedAt == null),
+                cancellationToken);
 
         Add("run-needs-count", "finished run waiting to be counted", "finished runs waiting to be counted", needsCount,
             "The bags do not exist until the run is counted, so nothing can be packed "

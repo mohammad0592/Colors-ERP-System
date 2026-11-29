@@ -8,8 +8,11 @@ namespace Colors.Domain.Entities.Production;
 /// Written by the Thermo Operator, from the factory's own form. Separate from the run for
 /// the same reason the roll's test is separate from the roll: a different moment.
 ///
-/// <b>Saving this creates the bags.</b> The bag count lives here, and it does not exist
-/// until the end of the run — which is exactly when the factory counts them.
+/// <b>Entering bags creates them.</b> The bags come off the machine while the roll is
+/// still forming, so they are entered as they are packed: as many times as the men like
+/// while the roll runs, each entry adding to <see cref="BagCount"/>, and once more after it
+/// comes out, which closes the count (specification section 19.35). The first entry
+/// writes this record, with the weights; the later ones only add bags.
 ///
 /// <b>No duplication.</b> Roll weight, length and thickness are on the paper form but
 /// are not here: they already exist in <see cref="RollTestReport"/>. The screen shows
@@ -32,7 +35,10 @@ public class ThermoTestReport
 
     public Product Product { get; set; } = null!;
 
-    /// <summary>عدد الأكياس المنتجة من الرول — the one count the man enters.</summary>
+    /// <summary>
+    /// عدد الأكياس المنتجة من الرول — every bag entered so far, the total of
+    /// <see cref="Additions"/> unless a correction has set it since.
+    /// </summary>
     public int BagCount { get; set; }
 
     /// <summary>
@@ -59,9 +65,23 @@ public class ThermoTestReport
     /// </summary>
     public decimal AbsorbentPercentage { get; set; }
 
+    /// <summary>Who entered the first bags, and when — the moment the weights were taken.</summary>
     public int TestedByUserId { get; set; }
 
     public DateTimeOffset TestedAt { get; set; }
+
+    /// <summary>
+    /// When the last entry was made, after the roll came out, and by whom. Null while bags
+    /// may still be added. Only a closed count says what the run made in full, so the
+    /// scrap and the yield wait for it: worked out from half a count, the rest of the roll
+    /// would read as lost.
+    /// </summary>
+    public DateTimeOffset? CountClosedAt { get; set; }
+
+    public int? CountClosedByUserId { get; set; }
+
+    /// <summary>Each entry of bags, in the order they were made.</summary>
+    public List<ThermoBagAddition> Additions { get; set; } = [];
 
     public string? Notes { get; set; }
 

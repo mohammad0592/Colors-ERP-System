@@ -65,7 +65,11 @@ public class ThermoShiftReportService(ColorsDbContext db) : IThermoShiftReportSe
         var earlier = await UnfinishedRuns.ForRollsAsync(db, runs.Select(p => p.RollId), cancellationToken);
         var productCodes = await ProductCodeBook.LoadAsync(db, cancellationToken);
         var rolls = runs.Select(p => ToRollRow(p, earlier[p.RollId])).ToList();
-        var counted = runs.Where(p => p.TestReport is not null && p.Roll.Weight is not null).ToList();
+        // Closed counts only (section 19.35): bags entered while a roll still runs are real,
+        // and its row shows them, but the yield waits for the whole count.
+        var counted = runs
+            .Where(p => p.TestReport?.CountClosedAt is not null && p.Roll.Weight is not null)
+            .ToList();
 
         // One line per product, as the form's yield block has. Only counted rolls: a roll
         // still in the machine has a weight but no plates yet, and counting it would read

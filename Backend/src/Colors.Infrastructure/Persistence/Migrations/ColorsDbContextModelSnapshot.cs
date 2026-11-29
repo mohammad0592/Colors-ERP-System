@@ -1319,6 +1319,41 @@ namespace Colors.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Colors.Domain.Entities.Production.ThermoBagAddition", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTimeOffset>("AddedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("AddedByUserId")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("AfterRunEnded")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("BagCount")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("ThermoTestReportId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AddedByUserId");
+
+                    b.HasIndex("ThermoTestReportId");
+
+                    b.ToTable("ThermoBagAdditions", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_thermo_bag_additions_count", "\"BagCount\" >= 0");
+                        });
+                });
+
             modelBuilder.Entity("Colors.Domain.Entities.Production.ThermoProduction", b =>
                 {
                     b.Property<int>("Id")
@@ -1401,6 +1436,12 @@ namespace Colors.Infrastructure.Persistence.Migrations
                     b.Property<string>("CorrectionReason")
                         .HasColumnType("text");
 
+                    b.Property<DateTimeOffset?>("CountClosedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("CountClosedByUserId")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Notes")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
@@ -1425,6 +1466,8 @@ namespace Colors.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CountClosedByUserId");
 
                     b.HasIndex("ProductId");
 
@@ -2630,6 +2673,23 @@ namespace Colors.Infrastructure.Persistence.Migrations
                     b.Navigation("Roll");
                 });
 
+            modelBuilder.Entity("Colors.Domain.Entities.Production.ThermoBagAddition", b =>
+                {
+                    b.HasOne("Colors.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("AddedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Colors.Domain.Entities.Production.ThermoTestReport", "ThermoTestReport")
+                        .WithMany("Additions")
+                        .HasForeignKey("ThermoTestReportId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ThermoTestReport");
+                });
+
             modelBuilder.Entity("Colors.Domain.Entities.Production.ThermoProduction", b =>
                 {
                     b.HasOne("Colors.Infrastructure.Identity.ApplicationUser", null)
@@ -2657,6 +2717,11 @@ namespace Colors.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("Colors.Domain.Entities.Production.ThermoTestReport", b =>
                 {
+                    b.HasOne("Colors.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("CountClosedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Colors.Domain.Entities.MasterData.Product", "Product")
                         .WithMany()
                         .HasForeignKey("ProductId")
@@ -2973,6 +3038,11 @@ namespace Colors.Infrastructure.Persistence.Migrations
                     b.Navigation("Bags");
 
                     b.Navigation("TestReport");
+                });
+
+            modelBuilder.Entity("Colors.Domain.Entities.Production.ThermoTestReport", b =>
+                {
+                    b.Navigation("Additions");
                 });
 
             modelBuilder.Entity("Colors.Domain.Entities.Recipes.RecipeFamily", b =>

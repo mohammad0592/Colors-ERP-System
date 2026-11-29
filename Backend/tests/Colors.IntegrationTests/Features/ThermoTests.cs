@@ -291,8 +291,11 @@ public class ThermoTests(DatabaseFixture fixture)
     }
 
     [Fact]
-    public async Task A_roll_still_in_the_machine_cannot_be_counted()
+    public async Task Bags_entered_while_the_roll_runs_add_up_and_the_entry_after_it_comes_out_closes_the_count()
     {
+        // The bags come off while the roll is still forming, so they are entered as they are
+        // packed, each entry adding to the total; the one after the roll comes out is the
+        // last (section 19.35).
         await using var db = fixture.CreateContext();
         var ids = await FactoryData.CreateAsync(db, "THR13");
         var roll = await AvailableRollAsync(db, ids, "THR13");
@@ -301,15 +304,69 @@ public class ThermoTests(DatabaseFixture fixture)
         var started = await service.StartRunAsync(
             new StartThermoRunRequest(roll.Barcode, null, ids.ThermoShiftLineId, null, null),
             ids.UserId);
+        var runId = started.Value!.Id;
 
-        // The bags are counted at the end of the run, so the run has to have ended.
-        var counted = await service.SaveTestReportAsync(
-            started.Value!.Id,
-            new SaveThermoTestRequest(10, 4.2m, 10.5m, 0m, null),
+        var first = await service.SaveTestReportAsync(
+            runId, new SaveThermoTestRequest(10, 4.2m, 10.5m, 0m, null), ids.UserId);
+        Assert.True(first.IsSuccess, first.Message);
+        Assert.Equal(10, first.Value!.Bags.Count);
+        Assert.Null(first.Value.TestReport!.CountClosedAt);
+        // Half a count is not a loss: the scrap waits for the whole of it.
+        Assert.Null(first.Value.ScrapWeight);
+
+        // Later entries are counts only, and their bags weigh what the first ones did.
+        var second = await service.SaveTestReportAsync(
+            runId, new SaveThermoTestRequest(5, null, null, null, null), ids.UserId);
+        Assert.True(second.IsSuccess, second.Message);
+        Assert.Equal(15, second.Value!.TestReport!.BagCount);
+        Assert.Equal(15, second.Value.Bags.Count);
+        Assert.All(second.Value.Bags, bag => Assert.Equal(10.5m, bag.Weight));
+
+        // Nothing is an entry only as the last one.
+        var nothing = await service.SaveTestReportAsync(
+            runId, new SaveThermoTestRequest(0, null, null, null, null), ids.UserId);
+        Assert.False(nothing.IsSuccess);
+
+        var waiting = await service.GetRunsAsync(openOnly: true);
+        Assert.True(waiting.Single(r => r.Id == runId).NeedsTest);
+
+        await service.FinishRunAsync(runId, new FinishThermoRunRequest(null));
+
+        // Out of the machine and nothing more came off: zero closes the count.
+        var last = await service.SaveTestReportAsync(
+            runId, new SaveThermoTestRequest(0, null, null, null, null), ids.UserId);
+        Assert.True(last.IsSuccess, last.Message);
+        Assert.Equal(15, last.Value!.TestReport!.BagCount);
+        Assert.NotNull(last.Value.TestReport.CountClosedAt);
+        Assert.Equal([10, 5, 0], last.Value.TestReport.Additions!.Select(a => a.BagCount));
+        Assert.True(last.Value.TestReport.Additions![2].AfterRunEnded);
+
+        Assert.DoesNotContain(await service.GetRunsAsync(openOnly: true), r => r.Id == runId);
+
+        var after = await service.SaveTestReportAsync(
+            runId, new SaveThermoTestRequest(2, null, null, null, null), ids.UserId);
+        Assert.False(after.IsSuccess);
+        Assert.Contains("already been counted", after.Message!, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task The_first_bags_need_the_weights()
+    {
+        await using var db = fixture.CreateContext();
+        var ids = await FactoryData.CreateAsync(db, "THR13W");
+        var roll = await AvailableRollAsync(db, ids, "THR13W");
+        var service = NewService(db);
+
+        var started = await service.StartRunAsync(
+            new StartThermoRunRequest(roll.Barcode, null, ids.ThermoShiftLineId, null, null),
             ids.UserId);
 
-        Assert.False(counted.IsSuccess);
-        Assert.Contains("still in the machine", counted.Message!, StringComparison.OrdinalIgnoreCase);
+        var bare = await service.SaveTestReportAsync(
+            started.Value!.Id, new SaveThermoTestRequest(10, null, null, null, null), ids.UserId);
+
+        Assert.False(bare.IsSuccess);
+        Assert.Contains("weight", bare.Message!, StringComparison.OrdinalIgnoreCase);
+        Assert.False(await db.ProducedBags.AnyAsync(b => b.ThermoProductionId == started.Value.Id));
     }
 
     [Fact]

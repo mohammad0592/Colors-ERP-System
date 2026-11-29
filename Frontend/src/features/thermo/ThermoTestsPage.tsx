@@ -11,10 +11,12 @@ import { CorrectCountsDialog } from './CorrectCountsDialog';
 import { ThermoTestDialog } from './ThermoTestDialog';
 
 /**
- * The thermo's counting form (specification section 9).
+ * The thermo's counting form (specification sections 9 and 19.35).
  *
- * Runs waiting to be counted lead, because until they are there are no bags — and with
- * no bags nobody can build a pallet.
+ * A roll is on this list from the moment it goes into the machine. Bags come off while it
+ * forms, so they are entered as they are packed — as often as the men like, each entry
+ * adding to the total — and once more after the roll comes out, which closes the count.
+ * Until then the bags made so far are real: they have labels and can go on a pallet.
  */
 export function ThermoTestsPage(): ReactElement {
   const { t } = useTranslation();
@@ -27,11 +29,13 @@ export function ThermoTestsPage(): ReactElement {
   // Saved counts that were wrong. It adds or cancels bags, so it is a supervisor's (19.27).
   const canCorrect = hasRole(RoleNames.Administrator, RoleNames.Supervisor);
   const [correcting, setCorrecting] = useState<ThermoRunSummaryDto | null>(null);
-  const [justSaved, setJustSaved] = useState<ThermoRunDto | null>(null);
+  const [justSaved, setJustSaved] = useState<{ run: ThermoRunDto; added: number } | null>(
+    null,
+  );
 
-  // Saving the form is what creates the bags, so the labels come up straight after it.
-  // A run makes a dozen or more at once and they print as one job — going to look each
-  // one up in a list of five hundred is not a thing anybody would do.
+  // Entering bags is what creates them, so their labels come up straight after — this
+  // entry's only, as one job. Going to look each one up in a list of five hundred is not
+  // a thing anybody would do.
   const [printing, setPrinting] = useState<{
     barcodes: string[];
     headline?: string;
@@ -56,12 +60,10 @@ export function ThermoTestsPage(): ReactElement {
     return <p className="p-6 text-bad">{t('thermo.loadFailedRuns')}</p>;
   }
 
-  // A run still in the machine stays on this list, marked as such. Only a finished one
-  // can be counted — the bags are counted at the end, so until then the number does not
-  // exist — but hiding the rest would tell the test person everything was done when a
-  // roll was still running.
+  // Every run whose count is still open: the ones in the machine take bags as they come
+  // off, the ones out of it wait for their last entry.
   const rows = runs.data;
-  const ready = rows.filter((run) => run.isFinished).length;
+  const waiting = rows.filter((run) => run.needsTest).length;
 
   // Only the runs that can say what they lost — a roll that was never weighed has no
   // waste figure, and counting it as zero would flatter the total.
@@ -91,7 +93,7 @@ export function ThermoTestsPage(): ReactElement {
 
       <section className="mb-6 flex flex-wrap gap-2">
         <Chip
-          label={`Waiting to be counted${waitingOnly ? ` (${String(ready)})` : ''}`}
+          label={`Waiting to be counted${waitingOnly ? ` (${String(waiting)})` : ''}`}
           active={waitingOnly}
           onClick={() => {
             setWaitingOnly(true);
@@ -108,11 +110,12 @@ export function ThermoTestsPage(): ReactElement {
 
       {justSaved !== null && (
         <p className="mb-4 rounded-control border border-s-4 border-ok/30 border-s-ok bg-ok-soft px-4 py-3 text-sm font-medium text-ok">
-          {t('term.roll')} <strong className="font-mono">{justSaved.rollCode}</strong>{' '}
-          made {justSaved.bags.length} bag{justSaved.bags.length === 1 ? '' : 's'} of{' '}
-          {justSaved.testReport?.productName} —{' '}
-          {justSaved.testReport?.pieceCount.toLocaleString('en-GB')} pieces. The labels
-          run from <strong className="font-mono">{justSaved.bags[0]?.barcode}</strong>.
+          {t('term.roll')} <strong className="font-mono">{justSaved.run.rollCode}</strong>
+          : {justSaved.added} bag{justSaved.added === 1 ? '' : 's'} added —{' '}
+          {justSaved.run.bags.length} of {justSaved.run.testReport?.productName} so far,{' '}
+          {justSaved.run.testReport?.pieceCount.toLocaleString('en-GB')} pieces.
+          {justSaved.run.testReport?.countClosedAt !== null &&
+            ` ${t('thermo.countClosedNow')}`}
         </p>
       )}
 
@@ -179,7 +182,8 @@ export function ThermoTestsPage(): ReactElement {
                 </td>
                 <td className="px-4 py-3">
                   <div className="flex justify-end gap-2">
-                    {!run.needsTest && canCorrect && (
+                    {/* Counted so far is enough to correct: the bags exist. */}
+                    {run.bagCount !== null && canCorrect && (
                       <button
                         type="button"
                         className="min-h-9 rounded-control border border-line px-3 text-sm font-medium whitespace-nowrap text-ink-soft transition-colors hover:border-brand-200 hover:bg-brand-50 hover:text-brand-700"
@@ -190,7 +194,9 @@ export function ThermoTestsPage(): ReactElement {
                         {t('correct.correct')}
                       </button>
                     )}
-                    {run.needsTest && run.isFinished && canTest && (
+                    {/* In the machine, bags as they come off; out of it, the last
+                        entry, which closes the count (section 19.35). */}
+                    {run.needsTest && canTest && (
                       <button
                         type="button"
                         className="min-h-9 rounded-control border border-brand-600 bg-brand-600 px-3 text-sm font-medium whitespace-nowrap text-white transition-colors hover:bg-brand-700"
@@ -198,17 +204,12 @@ export function ThermoTestsPage(): ReactElement {
                           setCounting(run);
                         }}
                       >
-                        {t('thermo.count')}
+                        {run.isFinished ? t('thermo.lastBags') : t('thermo.addBags')}
                       </button>
                     )}
-                    {run.needsTest && !run.isFinished && (
-                      <span className="text-xs text-ink-muted">
-                        {t('thermo.stillInMachine')}
-                      </span>
-                    )}
-                    {/* Already counted, so the bags exist. A torn label must not mean
-                        counting the run again. */}
-                    {!run.needsTest && (
+                    {/* Bags exist, so their labels can be printed again. A torn label
+                        must not mean entering the bags again. */}
+                    {(run.bagCount ?? 0) > 0 && (
                       <button
                         type="button"
                         className="min-h-9 rounded-control border border-line px-3 text-sm font-medium whitespace-nowrap text-ink-soft transition-colors hover:border-brand-200 hover:bg-brand-50 hover:text-brand-700"
@@ -286,14 +287,18 @@ export function ThermoTestsPage(): ReactElement {
           onClose={() => {
             setCounting(null);
           }}
-          onSaved={(run) => {
-            setJustSaved(run);
-            setPrinting({
-              barcodes: run.bags.map((bag) => bag.barcode),
-              headline:
-                `Roll ${run.rollCode} made ${String(run.bags.length)} bag` +
-                `${run.bags.length === 1 ? '' : 's'}. Print the labels and stick one on each.`,
-            });
+          onSaved={(run, newBarcodes) => {
+            setJustSaved({ run, added: newBarcodes.length });
+            // A last entry of nothing makes no bags, and so no labels.
+            if (newBarcodes.length > 0) {
+              setPrinting({
+                barcodes: newBarcodes,
+                headline:
+                  `${String(newBarcodes.length)} new bag` +
+                  `${newBarcodes.length === 1 ? '' : 's'} from roll ${run.rollCode}. ` +
+                  'Print the labels and stick one on each.',
+              });
+            }
             invalidate();
           }}
         />

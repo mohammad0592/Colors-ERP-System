@@ -493,6 +493,9 @@ public class ReportsService(ColorsDbContext db) : IReportsService
         // quietly rewrite the loss (specification section 13).
         var runs = await db.ThermoTestReports
             .Where(t => lineIds.Contains(t.ThermoProduction.ShiftLineId))
+            // Whole counts only: a roll still having bags entered would read as mostly lost
+            // (section 19.35).
+            .Where(t => t.CountClosedAt != null)
             .Select(t => new
             {
                 t.ProductId,

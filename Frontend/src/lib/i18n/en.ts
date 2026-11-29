@@ -1123,6 +1123,18 @@ export const en = {
     'Choose an active person as the supervisor.',
   'md.arabicName': 'Name in Arabic',
   'md.arabicNameHint': 'Printed on the bag\'s label under the English name.',
+  'thermo.addBags': 'Add bags',
+  'thermo.lastBags': 'Last bags',
+  'thermo.addBagsTitle': 'Add bags from roll',
+  'thermo.lastBagsTitle': 'Last bags from roll',
+  'thermo.bagsSoFar': 'Bags so far',
+  'thermo.bagsToAdd': 'Bags to add',
+  'thermo.totalAfterThis': 'Total after this entry',
+  'thermo.eachBagItsBarcode': 'Each new bag gets its own barcode. The pieces are worked out from the product this roll was made for.',
+  'thermo.runningEntryNote': 'The roll is still in the machine. Add the bags packed so far; add more as they come off.',
+  'thermo.lastEntryNote': 'The roll is out of the machine. Enter the bags made since the last entry, or 0 if there were none. This closes the count.',
+  'thermo.closeCount': 'Close the count',
+  'thermo.countClosedNow': 'The count is closed.',
 } as const;
 
 /** Every key the screens may ask for. */

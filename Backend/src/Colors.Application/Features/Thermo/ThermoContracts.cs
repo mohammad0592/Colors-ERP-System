@@ -53,7 +53,21 @@ public sealed record ThermoTestReportDto(
     // The last correction of the counts, if there was one (section 19.27).
     DateTimeOffset? CorrectedAt = null,
     string? CorrectedByName = null,
-    string? CorrectionReason = null);
+    string? CorrectionReason = null,
+    // When the last entry closed the count, after the roll came out. Null while bags may
+    // still be added (section 19.35).
+    DateTimeOffset? CountClosedAt = null,
+    string? CountClosedByName = null,
+    // Each entry of bags, oldest first, so the screen shows how the total was reached.
+    IReadOnlyList<ThermoBagAdditionDto>? Additions = null);
+
+/// <summary>One entry of bags against a run (section 19.35).</summary>
+public sealed record ThermoBagAdditionDto(
+    int BagCount,
+    DateTimeOffset AddedAt,
+    string AddedByName,
+    // Entered after the roll came out — the last entry.
+    bool AfterRunEnded);
 
 /// <summary>
 /// The roll's own measurements, shown read-only beside the thermo form.
@@ -193,11 +207,16 @@ public sealed record UndoThermoStartRequest(string Reason);
 /// <summary>Marks a bag not on a pallet defective, with why (section 19.27).</summary>
 public sealed record MarkBagDefectiveRequest(string Reason);
 
+/// <summary>
+/// Bags entered against a run (section 19.35): as many times as wanted while the roll is in
+/// the machine, and once after it comes out, which closes the count. The weights and the
+/// note are asked for with the first entry only; later ones need only the count.
+/// </summary>
 public sealed record SaveThermoTestRequest(
     int BagCount,
-    decimal PieceWeight,
-    decimal BagWeight,
-    decimal AbsorbentPercentage,
+    decimal? PieceWeight,
+    decimal? BagWeight,
+    decimal? AbsorbentPercentage,
     string? Notes,
     int UtcOffsetMinutes = 0);
 
@@ -247,7 +266,6 @@ public interface IThermoService
         LeaveRunUnfinishedRequest request,
         CancellationToken cancellationToken = default);
 
-    /// <summary>Records the counts, creates every bag and prints their barcodes — all or nothing.</summary>
     /// <summary>Corrects saved counts, adding or cancelling bags to match (section 19.27).</summary>
     Task<Result<ThermoRunDto>> CorrectTestReportAsync(
         int runId,
@@ -269,6 +287,11 @@ public interface IThermoService
         int userId,
         CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Enters bags against a run and creates them with their barcodes, all or nothing
+    /// (section 19.35). Any number of times while the roll is in the machine, each adding
+    /// to the total; once after it comes out, which closes the count.
+    /// </summary>
     Task<Result<ThermoRunDto>> SaveTestReportAsync(
         int runId,
         SaveThermoTestRequest request,

@@ -27,7 +27,9 @@ public static class ThermoScrap
 {
     /// <summary>
     /// Kilograms thrown away, or null where the run cannot say: an unweighed roll, a run
-    /// that has not been counted yet, or one that left its roll unfinished. Never zero for
+    /// whose count is not closed yet — bags may still be entered while the roll runs, and
+    /// half a count would read as half the roll lost (section 19.35) — or one that left
+    /// its roll unfinished. Never zero for
     /// those — zero would read as a run that wasted nothing.
     ///
     /// A roll worked more than once (section 19.23) is weighed once, so its scrap is said
@@ -40,7 +42,10 @@ public static class ThermoScrap
         var rollWeight = run.Roll.Weight;
         var counted = run.TestReport;
 
-        if (run.LeftUnfinished || rollWeight is null || counted is null || earlierPlatesKg is null)
+        if (run.LeftUnfinished
+            || rollWeight is null
+            || counted?.CountClosedAt is null
+            || earlierPlatesKg is null)
         {
             return null;
         }

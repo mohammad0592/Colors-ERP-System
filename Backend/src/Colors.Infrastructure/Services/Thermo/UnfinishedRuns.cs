@@ -41,8 +41,13 @@ public static class UnfinishedRuns
             .Select(p => new
             {
                 p.RollId,
-                Pieces = p.TestReport == null ? (int?)null : p.TestReport.PieceCount,
-                PieceWeight = p.TestReport == null ? (decimal?)null : p.TestReport.PieceWeight,
+                // Only a closed count says what the run made in full (section 19.35).
+                Pieces = p.TestReport == null || p.TestReport.CountClosedAt == null
+                    ? (int?)null
+                    : p.TestReport.PieceCount,
+                PieceWeight = p.TestReport == null || p.TestReport.CountClosedAt == null
+                    ? (decimal?)null
+                    : p.TestReport.PieceWeight,
             })
             .ToListAsync(cancellationToken);
 

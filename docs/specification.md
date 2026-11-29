@@ -943,7 +943,9 @@ This record is also the parent of the test report and of every bag the run produ
 
 ### The test report — the *measurements*
 
-Recorded by the **Thermo Operator** after the run, from the factory's own form (19.31).
+Recorded by the **Thermo Operator**, from the factory's own form (19.31). The bags are
+entered as they come off — while the roll is still in the machine, as often as needed,
+and once more after it comes out, which closes the count (19.35).
 
 **`ThermoTestReports`**
 
@@ -951,7 +953,7 @@ Recorded by the **Thermo Operator** after the run, from the factory's own form (
 |---|---|---|
 | Id · ThermoProductionId (FK, unique) | | |
 | **ProductId** (FK) | حجم الصنف | derived, not typed — see below |
-| **BagCount** | عدد الأكياس المنتجة من الرول | the one count the man enters |
+| **BagCount** | عدد الأكياس المنتجة من الرول | every bag entered so far — the sum of the entries (19.35) |
 | **PieceCount** | عدد الصحون المنتجة من الرول | plates, boxes or clamshells — worked out, then frozen |
 | **PieceWeight** | وزن الصحن المنتج، غرام | measured again after forming |
 | **AbsorbentPercentage** | نسبة الإمتصاص للصحن المنتج % | ABS recipes only; `0` for Normal |
@@ -1797,7 +1799,7 @@ The operators do **not** get this screen. Each of them gets a small screen showi
 
 ## 19. The next round
 
-Thirty-four changes, from watching the factory use the system. They are written here rather
+Thirty-five changes, from watching the factory use the system. They are written here rather
 than kept in a message so none of them is lost, and so the decisions behind them are
 recorded next to the rules they change.
 
@@ -2803,6 +2805,40 @@ Roll and pallet labels are unchanged.
 names in English and Arabic and the logo say what is in the bag; the drawing only took
 room from them. The code now starts at the label's left edge. Roll labels keep their roll
 drawing.
+
+### 19.35 Bags are entered while the roll is still forming
+
+**Built.** Bags come off the machine long before the roll is finished, and they are packed
+as they come. So a roll is on *Thermo Tests* from the moment it goes in, and its bags are
+entered in handfuls:
+
+- **While the roll is in the machine** — *Add bags*, as many times as needed. Each entry
+  makes that many bags, with their labels, and adds them to the roll's total, which the
+  form shows at the top with every entry before it: how many, who, and when. The bags are
+  real at once: they print, and they can go on a pallet.
+- **After it comes out** — finished or not — *Last bags*, once: the bags made since the
+  entry before, or **0** if there were none. That closes the count, and only a correction
+  changes it afterwards.
+
+The **weights** — plate, bag, and the absorbency on an absorbent roll — are taken once,
+with the first bags, with the note. Later entries are a count and nothing else, and their
+bags weigh what the first ones did. A wrong weight is corrected the usual way (19.27).
+
+**The scrap and the yield wait for the closed count.** Worked out from half a count, the
+rest of the roll would read as lost. Until the last entry the run shows its bags so far,
+and its waste as a dash; the shift report's yield and the shift summary leave it out. A
+run out of the machine with its last entry still to make is what *waiting to be counted*
+now means, on the list and on the dashboard.
+
+**`ThermoTestReports`** gains **CountClosedAt** and **CountClosedByUserId** — the last
+entry, after the roll came out. Null while bags may still be entered.
+
+**`ThermoBagAdditions`** — Id · ThermoTestReportId (FK) · **BagCount** (never negative;
+zero only as the last entry) · AddedAt · AddedByUserId · **AfterRunEnded**. One row an
+entry, so the form can show how the total was reached.
+
+Every count made before this was made once, after its roll came out, so each was marked
+closed at the time it was made, with the one entry it was.
 
 ---
 ---

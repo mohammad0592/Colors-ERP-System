@@ -163,8 +163,9 @@ export function ThermoProductionPage(): ReactElement {
       {justStarted !== null && (
         <p className="mb-4 rounded-control border border-s-4 border-ok/30 border-s-ok bg-ok-soft px-4 py-3 text-sm font-medium text-ok">
           {t('term.roll')} <strong className="font-mono">{justStarted.rollCode}</strong>{' '}
-          is in the machine, making {justStarted.productName ?? 'its product'}. Press{' '}
-          {t('thermo.takeItOut')} when the run is done, then count what it made.
+          is in the machine, making {justStarted.productName ?? 'its product'}. Add its
+          bags on Thermo Tests as they come off, and press {t('thermo.takeItOut')} when
+          the run is done.
         </p>
       )}
 

@@ -35,7 +35,9 @@ public class ThermoService(
         // the wire to display a number the test report already holds.
         var runs = await ListQuery()
             .Where(p => shiftLineId == null || p.ShiftLineId == shiftLineId)
-            .Where(p => !openOnly || p.TestReport == null)
+            // Waiting while bags may still be entered: not counted, or counted so far
+            // but not closed by the entry after the roll came out (section 19.35).
+            .Where(p => !openOnly || p.TestReport == null || p.TestReport.CountClosedAt == null)
             // One shift is open at a time, which the database enforces.
             .Where(p => !currentShiftOnly
                         || p.ShiftLine.ShiftReport.Status == ShiftReportStatus.Open)
@@ -67,7 +69,7 @@ public class ThermoService(
                 p.FinishedAt,
                 p.TotalTimeMinutes,
                 p.FinishedAt is not null,
-                p.TestReport is null,
+                p.TestReport is null || p.TestReport.CountClosedAt == null,
                 p.TestReport?.Product.Name,
                 p.TestReport?.BagCount,
                 p.TestReport?.PieceCount,
@@ -295,41 +297,71 @@ public class ThermoService(
             return RunNotFound();
         }
 
-        if (run.TestReport is not null)
+        var report = run.TestReport;
+
+        // The last entry was made after the roll came out: the count is whole, and only a
+        // correction changes it now.
+        if (report?.CountClosedAt is not null)
         {
             return InvalidRun(
                 $"Roll {run.Roll.RollCode} has already been counted. An administrator "
                 + "corrects a number that was written down wrong.");
         }
 
-        // The bags are counted at the end of the run, so the run has to have ended.
-        if (run.FinishedAt is null)
+        // Out of the machine, this is the last entry and closes the count (section 19.35).
+        var closing = run.FinishedAt is not null;
+        var first = report is null;
+
+        if (request.BagCount < 0)
         {
-            return InvalidRun(
-                $"Roll {run.Roll.RollCode} is still in the machine. Take it out first, "
-                + "then count what it made.");
+            return InvalidRun("The number of bags cannot be below zero.");
         }
 
-        var error = Validate(request);
-        if (error is not null)
+        // Zero says nothing more came off, which only means something as the last entry
+        // of a count that already has bags. Anywhere else it would be an entry of nothing.
+        if (request.BagCount == 0 && (first || !closing))
         {
-            return InvalidRun(error);
+            return InvalidRun("How many bags did the roll make?");
         }
 
-        var isAbsorbent = run.Roll.RecipeVersion.Family.IsAbsorbent;
-
-        // Absorbency comes from what was mixed, so a Normal roll cannot have absorbed
-        // anything. A number here would be somebody filling in the wrong row.
-        if (!isAbsorbent && request.AbsorbentPercentage != 0)
+        var total = (report?.BagCount ?? 0) + request.BagCount;
+        if (total > MaxBagsPerRoll)
         {
             return InvalidRun(
-                $"Roll {run.Roll.RollCode} was made to {run.Roll.RecipeVersion.Family.Name}, "
-                + "which is not absorbent. Leave the absorbency at zero.");
+                first
+                    ? $"One roll does not make {request.BagCount} bags. Check the number."
+                    : $"That would make {total} bags from one roll. Check the number.");
+        }
+
+        if (request.UtcOffsetMinutes is < MinUtcOffsetMinutes or > MaxUtcOffsetMinutes)
+        {
+            return InvalidRun("The tablet's time zone is not one that exists. Check its clock settings.");
+        }
+
+        // The weights are taken once, with the first bags. Later entries are counts only,
+        // and their bags weigh what the first ones did.
+        if (first)
+        {
+            var error = ValidateWeights(request.PieceWeight, request.BagWeight, request.AbsorbentPercentage);
+            if (error is not null)
+            {
+                return InvalidRun(error);
+            }
+
+            // Absorbency comes from what was mixed, so a Normal roll cannot have absorbed
+            // anything. A number here would be somebody filling in the wrong row.
+            if (!run.Roll.RecipeVersion.Family.IsAbsorbent && request.AbsorbentPercentage is not (null or 0))
+            {
+                return InvalidRun(
+                    $"Roll {run.Roll.RollCode} was made to {run.Roll.RecipeVersion.Family.Name}, "
+                    + "which is not absorbent. Leave the absorbency at zero.");
+            }
         }
 
         // Nobody chooses the product here. The roll named it at the extruder, or when it
-        // went into the machine if it was made before rolls did (specification 19.9).
-        var product = run.Roll.Product;
+        // went into the machine if it was made before rolls did (specification 19.9). Once
+        // counted, the report keeps what it counted, however the roll is corrected later.
+        var product = report?.Product ?? run.Roll.Product;
 
         if (product is null)
         {
@@ -338,30 +370,47 @@ public class ThermoService(
                 + "cannot be named.");
         }
 
-        var pieceCount = request.BagCount * product.PiecesPerBag;
         var now = timeProvider.GetUtcNow();
 
         // The factory's own clock, for the bag codes: the date and time in them, and the
         // day whose count the numbers come from (section 19.25).
         var local = now.ToOffset(TimeSpan.FromMinutes(request.UtcOffsetMinutes));
 
-        // The counts and the bags they describe are one act: bags with no report would
-        // belong to nothing, and a report claiming bags nobody can scan is worse.
+        // The count and the bags it describes are one act: bags with no count would belong
+        // to nothing, and a count claiming bags nobody can scan is worse.
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
-        db.ThermoTestReports.Add(new ThermoTestReport
+        if (report is null)
         {
-            ThermoProductionId = run.Id,
-            ProductId = product.Id,
+            report = new ThermoTestReport
+            {
+                ThermoProductionId = run.Id,
+                ProductId = product.Id,
+                PieceWeight = request.PieceWeight!.Value,
+                BagWeight = request.BagWeight!.Value,
+                AbsorbentPercentage = request.AbsorbentPercentage ?? 0,
+                TestedByUserId = userId,
+                TestedAt = now,
+                Notes = Trimmed(request.Notes),
+            };
+            db.ThermoTestReports.Add(report);
+        }
+
+        report.BagCount = total;
+        report.PieceCount = total * product.PiecesPerBag;
+        report.Additions.Add(new ThermoBagAddition
+        {
             BagCount = request.BagCount,
-            PieceCount = pieceCount,
-            PieceWeight = request.PieceWeight,
-            BagWeight = request.BagWeight,
-            AbsorbentPercentage = request.AbsorbentPercentage,
-            TestedByUserId = userId,
-            TestedAt = now,
-            Notes = Trimmed(request.Notes),
+            AddedAt = now,
+            AddedByUserId = userId,
+            AfterRunEnded = closing,
         });
+
+        if (closing)
+        {
+            report.CountClosedAt = now;
+            report.CountClosedByUserId = userId;
+        }
 
         var bags = Enumerable.Range(0, request.BagCount)
             .Select(_ => new ProducedBag
@@ -369,7 +418,7 @@ public class ThermoService(
                 ThermoProductionId = run.Id,
                 ColorId = run.Roll.ColorId,
                 ProductId = product.Id,
-                Weight = request.BagWeight,
+                Weight = report.BagWeight,
                 PieceCount = product.PiecesPerBag,
                 Status = ProducedBagStatus.Available,
                 CreatedAt = now,
@@ -419,13 +468,13 @@ public class ThermoService(
             return InvalidRun("Say why the counts are being corrected.", "correction.reasonRequired");
         }
 
-        var error = Validate(new SaveThermoTestRequest(
-            request.BagCount,
-            request.PieceWeight,
-            request.BagWeight,
-            request.AbsorbentPercentage,
-            request.Notes,
-            request.UtcOffsetMinutes));
+        var error = request.BagCount <= 0
+            ? "How many bags did the roll make?"
+            : request.BagCount > MaxBagsPerRoll
+                ? $"One roll does not make {request.BagCount} bags. Check the number."
+                : request.UtcOffsetMinutes is < MinUtcOffsetMinutes or > MaxUtcOffsetMinutes
+                    ? "The tablet's time zone is not one that exists. Check its clock settings."
+                    : ValidateWeights(request.PieceWeight, request.BagWeight, request.AbsorbentPercentage);
         if (error is not null)
         {
             return InvalidRun(error);
@@ -685,34 +734,24 @@ public class ThermoService(
     /// </summary>
     private const int MaxBagsPerRoll = 200;
 
-    private static string? Validate(SaveThermoTestRequest request)
+    /// <summary>
+    /// The weights taken with the first bags, or with a correction. Missing or nonsensical
+    /// is refused with what to fix; the count is checked by the caller, since an entry and a
+    /// correction mean different things by it.
+    /// </summary>
+    private static string? ValidateWeights(decimal? pieceWeight, decimal? bagWeight, decimal? absorbentPercentage)
     {
-        if (request.BagCount <= 0)
-        {
-            return "How many bags did the roll make?";
-        }
-
-        if (request.BagCount > MaxBagsPerRoll)
-        {
-            return $"One roll does not make {request.BagCount} bags. Check the number.";
-        }
-
-        if (request.PieceWeight <= 0)
+        if (pieceWeight is not > 0)
         {
             return "The weight of one piece is missing.";
         }
 
-        if (request.BagWeight <= 0)
+        if (bagWeight is not > 0)
         {
             return "The weight of one bag is missing.";
         }
 
-        if (request.UtcOffsetMinutes is < MinUtcOffsetMinutes or > MaxUtcOffsetMinutes)
-        {
-            return "The tablet's time zone is not one that exists. Check its clock settings.";
-        }
-
-        return request.AbsorbentPercentage is < 0 or > 100
+        return absorbentPercentage is < 0 or > 100
             ? "The absorbency is a percentage, between 0 and 100."
             : null;
     }
@@ -875,6 +914,7 @@ public class ThermoService(
         ListQuery()
             .Include(p => p.Bags).ThenInclude(b => b.Product)
             .Include(p => p.Bags).ThenInclude(b => b.Color)
+            .Include(p => p.TestReport).ThenInclude(t => t!.Additions)
             .AsSplitQuery();
 
     private async Task<Dictionary<int, string>> UserNamesAsync(
@@ -928,6 +968,13 @@ public class ThermoService(
             {
                 ids.Add(run.TestReport.CorrectedByUserId.Value);
             }
+
+            if (run.TestReport.CountClosedByUserId is not null)
+            {
+                ids.Add(run.TestReport.CountClosedByUserId.Value);
+            }
+
+            ids.AddRange(run.TestReport.Additions.Select(a => a.AddedByUserId));
         }
 
         var names = await UserNamesAsync(ids, cancellationToken);
@@ -978,7 +1025,20 @@ public class ThermoService(
                     run.TestReport.CorrectedByUserId is null
                         ? null
                         : names.GetValueOrDefault(run.TestReport.CorrectedByUserId.Value),
-                    run.TestReport.CorrectionReason),
+                    run.TestReport.CorrectionReason,
+                    run.TestReport.CountClosedAt,
+                    run.TestReport.CountClosedByUserId is null
+                        ? null
+                        : names.GetValueOrDefault(run.TestReport.CountClosedByUserId.Value),
+                    run.TestReport.Additions
+                        .OrderBy(a => a.AddedAt)
+                        .ThenBy(a => a.Id)
+                        .Select(a => new ThermoBagAdditionDto(
+                            a.BagCount,
+                            a.AddedAt,
+                            names.GetValueOrDefault(a.AddedByUserId, "—"),
+                            a.AfterRunEnded))
+                        .ToList()),
             ThermoScrap.For(run, (await UnfinishedRuns.ForRollsAsync(db, [run.RollId], cancellationToken))[run.RollId].PlatesKg),
             run.Bags
                 .Where(b => b.Status != ProducedBagStatus.Cancelled)

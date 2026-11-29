@@ -272,6 +272,34 @@ public class ThermoTestReportConfiguration : IEntityTypeConfiguration<ThermoTest
             .WithMany()
             .HasForeignKey(e => e.TestedByUserId)
             .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne<ApplicationUser>()
+            .WithMany()
+            .HasForeignKey(e => e.CountClosedByUserId)
+            .OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+public class ThermoBagAdditionConfiguration : IEntityTypeConfiguration<ThermoBagAddition>
+{
+    public void Configure(EntityTypeBuilder<ThermoBagAddition> builder)
+    {
+        // Never negative. Zero only closes a count that already has bags, which the
+        // service decides; a negative entry would be a correction by the back door.
+        builder.ToTable("ThermoBagAdditions", t => t.HasCheckConstraint(
+            "ck_thermo_bag_additions_count",
+            "\"BagCount\" >= 0"));
+
+        // An entry is part of its count, and goes with it.
+        builder.HasOne(e => e.ThermoTestReport)
+            .WithMany(r => r.Additions)
+            .HasForeignKey(e => e.ThermoTestReportId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasOne<ApplicationUser>()
+            .WithMany()
+            .HasForeignKey(e => e.AddedByUserId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }
 
