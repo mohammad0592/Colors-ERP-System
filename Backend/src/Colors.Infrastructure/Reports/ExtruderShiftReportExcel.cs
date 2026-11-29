@@ -124,11 +124,11 @@ public class ExtruderShiftReportExcel : IExtruderShiftReportExcel
         var summaryRow = totals + 2;
         WriteRecipes(sheet, summaryRow, report);
 
-        // ---- notes -------------------------------------------------------------------
+        // ---- the line's shift report (section 19.36) --------------------------------
         if (!string.IsNullOrWhiteSpace(report.Notes))
         {
             var notesRow = summaryRow + report.Recipes.Count + 3;
-            sheet.Cell($"A{notesRow}").Value = "Notes · ملاحظات";
+            sheet.Cell($"A{notesRow}").Value = "Shift Report · تقرير الوردية";
             sheet.Cell($"A{notesRow}").Style.Font.Bold = true;
             sheet.Cell($"A{notesRow + 1}").Value = report.Notes;
             sheet.Range($"A{notesRow + 1}:Z{notesRow + 1}").Merge().Style.Alignment.WrapText = true;

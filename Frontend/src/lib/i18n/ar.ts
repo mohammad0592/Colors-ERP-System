@@ -98,7 +98,7 @@ export const ar: Record<TranslationKey, string> = {
   'shiftCfg.saveElectricity': 'حفظ الكهرباء',
   'shiftCfg.electricityReadOnly':
     'لا يدخلها إلا مشغّل في هذه الوردية أو المشرف أو المدير.',
-  'shiftCfg.lineNotes': 'ملاحظات هذا الخط',
+  'shiftCfg.lineNotes': 'تقرير الوردية',
   'shifts.lineOperators': 'مشغّلو الخطوط',
   'shifts.operatorsHint':
     'اختر من يشغّل كل خط. هو من يُدخل أوقاته وموظفيه وعماله وملاحظاته من إعدادات الوردية لخطه، تحت الإنتاج.',
@@ -1102,4 +1102,5 @@ export const ar: Record<TranslationKey, string> = {
   'thermo.lastEntryNote': 'خرج الرول من الماكينة. أدخل الأكياس المصنوعة منذ آخر إضافة، أو 0 إن لم يكن هناك شيء. هذا يُغلق العدّ.',
   'thermo.closeCount': 'إغلاق العدّ',
   'thermo.countClosedNow': 'تم إغلاق العدّ.',
+  'shiftCfg.shiftReportHint': 'التقرير اليومي لوردية هذا الخط: ما حدث، وأي مشاكل، وما يجب أن تعرفه الوردية التالية. يُطبع في تقرير الخط في شاشة التقارير.',
 };

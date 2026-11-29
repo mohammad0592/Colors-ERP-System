@@ -83,7 +83,7 @@ export const en = {
   'shiftCfg.saveElectricity': 'Save electricity',
   'shiftCfg.electricityReadOnly':
     'Only an operator on this shift, the supervisor or an administrator can enter it.',
-  'shiftCfg.lineNotes': 'Notes for this line',
+  'shiftCfg.lineNotes': 'Shift Report',
   'shifts.lineOperators': 'Line operators',
   'shifts.operatorsHint':
     "Choose who runs each line. They fill in its times, staff, workers and notes on their line's Shift Configuration, under Production.",
@@ -1135,6 +1135,7 @@ export const en = {
   'thermo.lastEntryNote': 'The roll is out of the machine. Enter the bags made since the last entry, or 0 if there were none. This closes the count.',
   'thermo.closeCount': 'Close the count',
   'thermo.countClosedNow': 'The count is closed.',
+  'shiftCfg.shiftReportHint': 'The daily report of this line\'s shift: what happened, any problems, what the next shift should know. It is printed on the line\'s report in Reports.',
 } as const;
 
 /** Every key the screens may ask for. */

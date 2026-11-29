@@ -63,13 +63,71 @@ public class ThermoShiftReportExcel : IThermoShiftReportExcel
         WriteHeader(sheet, report);
         WriteRolls(sheet, report, RollFirstRow, rollLast, totalsRow);
         WritePallets(sheet, report, palletFirst, palletLast, palletTotalsRow);
-        sheet.Cell(notesRow, "H").Value = report.Notes ?? string.Empty;
+        WriteShiftReport(sheet, notesRow, report.Notes);
         WriteYield(sheet, report, yieldFirst, RollFirstRow, rollLast);
         WritePackaging(sheet, report, packagingHeader);
 
         using var output = new MemoryStream();
         workbook.SaveAs(output);
         return output.ToArray();
+    }
+
+    /// <summary>
+    /// The line's shift report (section 19.36), in the form's notes box — H to L, six rows
+    /// tall. A daily report runs longer than the short note the box was drawn for, so it
+    /// wraps from the top, and where it still would not fit the box's rows are made taller
+    /// until it does. Cut off at the edge, the end of a report is the part nobody reads.
+    /// </summary>
+    private static void WriteShiftReport(IXLWorksheet sheet, int row, string? text)
+    {
+        var cell = sheet.Cell(row, "H");
+        cell.Value = text ?? string.Empty;
+
+        var box = cell.MergedRange() ?? cell.AsRange();
+        box.Style.Alignment.WrapText = true;
+        box.Style.Alignment.Vertical = XLAlignmentVerticalValues.Top;
+
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return;
+        }
+
+        var first = box.RangeAddress.FirstAddress;
+        var last = box.RangeAddress.LastAddress;
+
+        // A column's width is roughly how many characters of the form's font fit across
+        // it, which is all a line count needs.
+        var width = 0d;
+        for (var column = first.ColumnNumber; column <= last.ColumnNumber; column++)
+        {
+            width += sheet.Column(column).Width;
+        }
+
+        var perLine = Math.Max(20, (int)width);
+        var lines = text
+            .Replace("\r", string.Empty, StringComparison.Ordinal)
+            .Split('\n')
+            .Sum(paragraph => Math.Max(1, (int)Math.Ceiling(paragraph.Length / (double)perLine)));
+
+        var rows = last.RowNumber - first.RowNumber + 1;
+        var have = 0d;
+        for (var r = first.RowNumber; r <= last.RowNumber; r++)
+        {
+            have += sheet.Row(r).Height;
+        }
+
+        // Fifteen points a line, the form's own row height for its 11-point text.
+        var needed = lines * 15d;
+        if (needed <= have)
+        {
+            return;
+        }
+
+        var extra = (needed - have) / rows;
+        for (var r = first.RowNumber; r <= last.RowNumber; r++)
+        {
+            sheet.Row(r).Height += extra;
+        }
     }
 
     /// <summary>

@@ -300,8 +300,9 @@ export function ThermoShiftReport({
         )}
       </Block>
 
+      {/* The line's shift report, written on its shift configuration (section 19.36). */}
       {report.notes !== null && (
-        <Block title={t('field.notes')}>
+        <Block title={t('shiftCfg.lineNotes')}>
           <p className="p-4 text-sm whitespace-pre-line text-ink-soft">{report.notes}</p>
         </Block>
       )}

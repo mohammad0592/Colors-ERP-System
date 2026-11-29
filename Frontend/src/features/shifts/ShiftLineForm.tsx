@@ -203,12 +203,15 @@ export function ShiftLineForm({
         />
       </div>
 
+      {/* The line's daily shift report (section 19.36): what happened, what went wrong,
+          what the next shift should know. Printed on the line's report in Reports. */}
       <Section title={t('shiftCfg.lineNotes')} />
 
       <div className="mb-4">
+        <p className="mb-2 text-xs text-ink-muted">{t('shiftCfg.shiftReportHint')}</p>
         <textarea
           aria-label={t('shiftCfg.lineNotes')}
-          rows={3}
+          rows={8}
           maxLength={1000}
           className="field-input"
           value={notes}

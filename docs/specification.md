@@ -273,7 +273,7 @@ ShiftReport         Shift A · 04/08/2026 · Open · meter 12000 → 12850
 | ProductionStartTime, ProductionEndTime | actual times worked, this line |
 | DowntimeHours | this line |
 | **OperatorUserId** (FK, nullable) | the line's operator for the shift, chosen by the supervisor — only he fills the line in (19.10) |
-| Notes | the operator's notes for this line |
+| Notes | the line's **Shift Report** — its daily report of the shift, written by its operator (19.36) |
 | MachineSpeed, FeedDistance, CycleTime | only where `RecordsMachineSettings` is true — cycles/hour, mm, **seconds** |
 
 ### Nothing on the shift says what is in the thermo
@@ -1799,7 +1799,7 @@ The operators do **not** get this screen. Each of them gets a small screen showi
 
 ## 19. The next round
 
-Thirty-five changes, from watching the factory use the system. They are written here rather
+Thirty-six changes, from watching the factory use the system. They are written here rather
 than kept in a message so none of them is lost, and so the decisions behind them are
 recorded next to the rules they change.
 
@@ -2839,6 +2839,23 @@ entry, so the form can show how the total was reached.
 
 Every count made before this was made once, after its roll came out, so each was marked
 closed at the time it was made, with the one entry it was.
+
+### 19.36 A shift report for each line
+
+**Built.** Each line's shift configuration has a **Shift Report** — the daily report of the
+shift on that line: what happened, any problems, what the next shift should know. It is
+the box that was *Notes for this line*, renamed and made bigger, so what was already
+written there became the shift report; there is one box, not two. Whoever may fill in the
+line's configuration may write it (section 2), up to 1000 characters.
+
+It is printed on the line's report in *Reports*:
+
+- **Thermoforming report** — on screen, and in the exported Excel in the factory form's
+  own notes box (H25 to L30, below the rolls). The box was drawn for a short note, so the
+  report wraps from the top, and where it still would not fit the box's rows are made
+  taller until it does, rather than cutting the end off.
+- **Extruder report** — on screen, and in its Excel under the recipes, as it already was,
+  now titled *Shift Report · تقرير الوردية*.
 
 ---
 ---

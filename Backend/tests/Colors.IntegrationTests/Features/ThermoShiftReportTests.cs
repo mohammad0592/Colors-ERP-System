@@ -10,6 +10,7 @@ using Colors.Infrastructure.Services.Production;
 using Colors.Infrastructure.Services.Reports;
 using Colors.Infrastructure.Services.Thermo;
 using Colors.IntegrationTests.Common;
+using Microsoft.EntityFrameworkCore;
 
 namespace Colors.IntegrationTests.Features;
 
@@ -165,5 +166,34 @@ public class ThermoShiftReportTests(DatabaseFixture fixture)
         // Everything below moved down by two, its words with it.
         Assert.Equal("عدد المشاتيح المنتجة", sheet.Cell("A26").GetString());
         Assert.True(sheet.Cell("K23").IsMerged());
+    }
+
+    [Fact]
+    public async Task The_lines_shift_report_fills_the_forms_notes_box_and_grows_it_to_fit()
+    {
+        // The shift report is written on the thermo's shift configuration and printed in
+        // the form's notes box, H25 to L30 (section 19.36). A full day's report runs longer
+        // than the box was drawn for, so the box grows rather than cutting it off.
+        await using var db = fixture.CreateContext();
+        var ids = await FactoryData.CreateAsync(db, "TSR4");
+        await FormedRollAsync(db, ids, "TSR4a");
+
+        var shiftReport = string.Join(
+            '\n',
+            Enumerable.Range(1, 12).Select(i => $"Line {i}: the mould was cleaned and the speed checked again."));
+
+        var line = await db.ShiftLines.FirstAsync(l => l.Id == ids.ThermoShiftLineId);
+        line.Notes = shiftReport;
+        await db.SaveChangesAsync();
+
+        var report = (await new ThermoShiftReportService(db).GetAsync(ids.ShiftReportId)).Value!;
+        using var book = new XLWorkbook(new MemoryStream(new ThermoShiftReportExcel().Build(report)));
+        var sheet = book.Worksheet(1);
+
+        Assert.Equal(shiftReport, sheet.Cell("H25").GetString());
+        Assert.True(sheet.Cell("H25").Style.Alignment.WrapText);
+
+        var height = Enumerable.Range(25, 6).Sum(row => sheet.Row(row).Height);
+        Assert.True(height >= 12 * 15, $"The box is {height} points tall for twelve lines.");
     }
 }
