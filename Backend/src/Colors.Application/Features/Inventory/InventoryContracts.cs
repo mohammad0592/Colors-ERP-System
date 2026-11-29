@@ -75,17 +75,28 @@ public sealed record ReceivingUnitDto(
     decimal QuantityInBaseUnit,
     bool IsDefault);
 
+/// <summary>
+/// Which of the store's materials a person deals with (sections 19.32 and 19.37). Raw
+/// material is what goes on an issue ticket; packing is everything else — the bags, the
+/// wooden pallets, the consumables.
+/// </summary>
+public enum MaterialScope
+{
+    All,
+    RawOnly,
+    PackingOnly,
+}
+
 /// <summary>The store. Declared here, implemented in Infrastructure (section 0.1).</summary>
 public interface IInventoryService
 {
     /// <summary>
-    /// Every material with its balance, including those never yet received.
-    /// <paramref name="packingOnly"/> leaves out the raw material, for the thermo operator,
-    /// who sees the packing he uses and nothing that goes into the mixer (section 19.32).
+    /// Every material with its balance, including those never yet received, cut down to
+    /// the materials the person deals with (<paramref name="scope"/>).
     /// </summary>
     Task<IReadOnlyList<MaterialStockDto>> GetStockAsync(
         bool belowMinimumOnly = false,
-        bool packingOnly = false,
+        MaterialScope scope = MaterialScope.All,
         CancellationToken cancellationToken = default);
 
     /// <summary>The units a material may be received in, largest first.</summary>
@@ -93,16 +104,21 @@ public interface IInventoryService
         int materialId,
         CancellationToken cancellationToken = default);
 
-    /// <summary>The latest movements, newest first. <paramref name="packingOnly"/> as above.</summary>
+    /// <summary>The latest movements, newest first. <paramref name="scope"/> as above.</summary>
     Task<IReadOnlyList<InventoryMovementDto>> GetMovementsAsync(
         int? materialId = null,
         int take = 100,
-        bool packingOnly = false,
+        MaterialScope scope = MaterialScope.All,
         CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Books a delivery into the store. <paramref name="scope"/> is the kind of material the
+    /// person may receive; the other kind is refused (section 19.37).
+    /// </summary>
     Task<Result<MaterialStockDto>> ReceiveAsync(
         ReceiveMaterialRequest request,
         int userId,
+        MaterialScope scope = MaterialScope.All,
         CancellationToken cancellationToken = default);
 
     /// <summary>

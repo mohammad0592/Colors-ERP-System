@@ -18,11 +18,12 @@ namespace Colors.Api.Controllers;
 [Authorize]
 public class MaterialIssueController(IMaterialIssueService tickets) : ApiControllerBase
 {
-    private const string CanIssue = $"{RoleNames.Administrator},{RoleNames.InventoryManager}";
+    // Tickets carry raw material only, so they are the raw storekeeper's (section 19.37).
+    private const string CanIssue = $"{RoleNames.Administrator},{RoleNames.InventoryManagerR}";
 
     // The storekeeper who issued it may cancel his own mistake (19.27). The supervisor once
     // could too; the store is the storekeeper's alone now (19.31).
-    private const string CanCancel = $"{RoleNames.Administrator},{RoleNames.InventoryManager}";
+    private const string CanCancel = $"{RoleNames.Administrator},{RoleNames.InventoryManagerR}";
 
     [HttpGet]
     public async Task<IActionResult> GetAll(

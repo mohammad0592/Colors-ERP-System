@@ -129,7 +129,7 @@ public class ShiftScheduleTests(DatabaseFixture fixture)
         var setup = await SetupAsync(db, "SCH2");
         var service = NewService(db, setup.Clock);
 
-        var storekeeper = await PersonWithJobAsync(db, "SCH2S", RoleNames.InventoryManager);
+        var storekeeper = await PersonWithJobAsync(db, "SCH2S", RoleNames.InventoryManagerR);
         var former = await PersonWithJobAsync(db, "SCH2T", RoleNames.ThermoOperator);
 
         var wrong = await service.ScheduleAsync(

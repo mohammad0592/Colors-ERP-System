@@ -1136,6 +1136,8 @@ export const en = {
   'thermo.closeCount': 'Close the count',
   'thermo.countClosedNow': 'The count is closed.',
   'shiftCfg.shiftReportHint': 'The daily report of this line\'s shift: what happened, any problems, what the next shift should know. It is printed on the line\'s report in Reports.',
+  'refusal.inventory.receiveRawOnly': '{0} is not raw material. Inventory Manager - P receives it.',
+  'refusal.inventory.receivePackingOnly': '{0} is raw material. Inventory Manager - R receives it.',
 } as const;
 
 /** Every key the screens may ask for. */

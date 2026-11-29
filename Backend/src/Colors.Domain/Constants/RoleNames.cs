@@ -1,7 +1,7 @@
 namespace Colors.Domain.Constants;
 
 /// <summary>
-/// The seven roles from specification section 3.
+/// The eight roles from specification section 3.
 ///
 /// These names are written into the database, into every JWT, and into every
 /// <c>[Authorize(Roles = ...)]</c> attribute. A typo in a literal string would make an
@@ -21,16 +21,23 @@ public static class RoleNames
     /// <summary>Opening, closing and planning shifts, inventory adjustments, approving corrections.</summary>
     public const string Supervisor = "Supervisor";
 
-    /// <summary>Receives materials, issues tickets, records returns.</summary>
-    public const string InventoryManager = "InventoryManager";
+    /// <summary>
+    /// Inventory Manager - P: the store, all but the raw material — receives packing and
+    /// consumables, and sees the rolls, bags and pallets (section 19.37).
+    /// </summary>
+    public const string InventoryManagerP = "InventoryManagerP";
+
+    /// <summary>
+    /// Inventory Manager - R: the raw material only — receives it, issues it on tickets and
+    /// takes the leftover back (section 19.37). A storekeeper who holds both manages it all.
+    /// </summary>
+    public const string InventoryManagerR = "InventoryManagerR";
 
     /// <summary>Line 1 — batches and rolls, weighing them and testing them.</summary>
     public const string ExtruderOperator = "ExtruderOperator";
 
-
     /// <summary>Line 2 — forming rolls, counting and testing what came out, pallets and packaging.</summary>
     public const string ThermoOperator = "ThermoOperator";
-
 
     /// <summary>Line 3 — records scrap weight and recycled output.</summary>
     public const string RecyclerOperator = "RecyclerOperator";
@@ -46,7 +53,8 @@ public static class RoleNames
     [
         Administrator,
         Supervisor,
-        InventoryManager,
+        InventoryManagerP,
+        InventoryManagerR,
         ExtruderOperator,
         ThermoOperator,
         RecyclerOperator,

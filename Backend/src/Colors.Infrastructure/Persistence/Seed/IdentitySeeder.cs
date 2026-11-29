@@ -21,7 +21,8 @@ public static class IdentitySeeder
     {
         [RoleNames.Administrator] = "Users, master data, recipes, system settings, backups, corrections.",
         [RoleNames.Supervisor] = "Opening, closing and planning shifts, inventory adjustments, approving corrections.",
-        [RoleNames.InventoryManager] = "Receives materials, issues tickets, records returns.",
+        [RoleNames.InventoryManagerP] = "Store, all but raw material: receives packing and consumables; sees rolls, bags and pallets.",
+        [RoleNames.InventoryManagerR] = "Store, raw material only: receives it, issues it on tickets, takes the leftover back.",
         [RoleNames.ExtruderOperator] = "Line 1 — batches and rolls, weighing them and testing them.",
         [RoleNames.ThermoOperator] = "Line 2 — forming rolls, counting and testing what came out, pallets and packaging.",
         [RoleNames.RecyclerOperator] = "Line 3 — records scrap weight and recycled output.",

@@ -5,6 +5,7 @@ import {
   bagAndPalletRoles,
   packingMaterialRoles,
   rawMaterialRoles,
+  rollRoles,
   rolesFor,
   screenAccess,
   type ScreenPath,
@@ -94,14 +95,39 @@ describe('who may open what', () => {
     }
   });
 
-  it('gives the inventory manager the reports he answers for', () => {
-    // The waste control report is his (specification section 7). This was the bug:
-    // the guard let him in and the menu gave him no way to get there.
-    expect(guardAllows('/reports', RoleNames.InventoryManager)).toBe(true);
-
+  it('gives both storekeepers the reports', () => {
+    // The waste control report is the store's (specification section 7). This was the
+    // bug once: the guard let him in and the menu gave him no way to get there.
     const reports = menuItems.find((item) => item.path === '/reports');
     expect(reports).toBeDefined();
-    expect(menuShows(reports?.roles, RoleNames.InventoryManager)).toBe(true);
+
+    for (const role of [RoleNames.InventoryManagerP, RoleNames.InventoryManagerR]) {
+      expect(guardAllows('/reports', role)).toBe(true);
+      expect(menuShows(reports?.roles, role)).toBe(true);
+    }
+  });
+
+  it('gives each storekeeper his own part of the store', () => {
+    // Section 19.37: R the raw material and its tickets, P everything else.
+    const raw = RoleNames.InventoryManagerR;
+    const packing = RoleNames.InventoryManagerP;
+    const includes = (list: readonly string[], role: string): boolean =>
+      list.includes(role);
+
+    expect(guardAllows('/inventory/issue', raw)).toBe(true);
+    expect(guardAllows('/inventory/issue', packing)).toBe(false);
+    expect(guardAllows('/inventory/receive', raw)).toBe(true);
+    expect(guardAllows('/inventory/receive', packing)).toBe(true);
+
+    expect(includes(rawMaterialRoles, raw)).toBe(true);
+    expect(includes(packingMaterialRoles, raw)).toBe(false);
+    expect(includes(rollRoles, raw)).toBe(false);
+    expect(includes(bagAndPalletRoles, raw)).toBe(false);
+
+    expect(includes(rawMaterialRoles, packing)).toBe(false);
+    expect(includes(packingMaterialRoles, packing)).toBe(true);
+    expect(includes(rollRoles, packing)).toBe(true);
+    expect(includes(bagAndPalletRoles, packing)).toBe(true);
   });
 
   it('keeps the supervisor out of the store, the recipes and the audit log', () => {
@@ -142,14 +168,15 @@ describe('who may open what', () => {
   });
 
   it('does not let a role with no production job onto a production screen', () => {
-    // The inventory manager receives and issues. He does not run a machine.
+    // The storekeepers receive and issue. They do not run a machine.
     for (const path of [
       '/production/rolls',
       '/production/thermo',
       '/production/pallets',
       '/production/recycler',
     ] as const) {
-      expect(guardAllows(path, RoleNames.InventoryManager)).toBe(false);
+      expect(guardAllows(path, RoleNames.InventoryManagerP)).toBe(false);
+      expect(guardAllows(path, RoleNames.InventoryManagerR)).toBe(false);
     }
   });
 

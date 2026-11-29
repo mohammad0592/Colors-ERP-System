@@ -30,7 +30,7 @@ import { RoleNames } from '../lib/roles';
 /** `undefined` means every signed-in worker. */
 export type ScreenRoles = readonly string[] | undefined;
 
-const { Administrator, Supervisor, InventoryManager } = RoleNames;
+const { Administrator, Supervisor, InventoryManagerP, InventoryManagerR } = RoleNames;
 const { ExtruderOperator, ThermoOperator, RecyclerOperator } = RoleNames;
 const { LabelPrinter } = RoleNames;
 
@@ -51,12 +51,14 @@ export const screenAccess = {
   // it to see what is waiting.
   '/print-queue': [Administrator, Supervisor, LabelPrinter],
 
-  '/inventory/receive': [Administrator, InventoryManager],
+  // Each storekeeper receives his own kind of material; the screen lists only his
+  // kind, and the server refuses the other (section 19.37).
+  '/inventory/receive': [Administrator, InventoryManagerP, InventoryManagerR],
 
   // The store's own business. The supervisor once had it too, to see the tickets that
   // stop a shift closing; the close names them, and the store is the storekeeper's
   // (section 19.31).
-  '/inventory/issue': [Administrator, InventoryManager],
+  '/inventory/issue': [Administrator, InventoryManagerR],
 
   // Line 1. One role for the line (section 19.31): the man who makes the rolls tests them.
   '/production/rolls': [Administrator, Supervisor, ExtruderOperator],
@@ -91,7 +93,7 @@ export const screenAccess = {
 
   // Reports account for the shift, so they are for the people who answer for it. The
   // inventory manager is here for the waste control report, which is his (section 7).
-  '/reports': [Administrator, Supervisor, InventoryManager],
+  '/reports': [Administrator, Supervisor, InventoryManagerP, InventoryManagerR],
 
   // Who changed what, and what was refused. The administrator answers for the system
   // (sections 15 and 19.31).
@@ -128,17 +130,34 @@ export type ScreenPath = keyof typeof screenAccess;
 export const rawMaterialRoles = [
   Administrator,
   Supervisor,
-  InventoryManager,
+  InventoryManagerR,
   ExtruderOperator,
   RecyclerOperator,
 ] as const;
 
-export const packingMaterialRoles = [...rawMaterialRoles, ThermoOperator] as const;
+/** Not the raw storekeeper: his store is the raw material and nothing else (19.37). */
+export const packingMaterialRoles = [
+  Administrator,
+  Supervisor,
+  InventoryManagerP,
+  ExtruderOperator,
+  RecyclerOperator,
+  ThermoOperator,
+] as const;
+
+export const rollRoles = [
+  Administrator,
+  Supervisor,
+  InventoryManagerP,
+  ExtruderOperator,
+  ThermoOperator,
+  RecyclerOperator,
+] as const;
 
 export const bagAndPalletRoles = [
   Administrator,
   Supervisor,
-  InventoryManager,
+  InventoryManagerP,
   ThermoOperator,
   RecyclerOperator,
 ] as const;

@@ -22,7 +22,8 @@ public class ReportsController(
     IExtruderShiftReportExcel extruderExcel) : ApiControllerBase
 {
     private const string CanRead =
-        $"{RoleNames.Administrator},{RoleNames.Supervisor},{RoleNames.InventoryManager}";
+        $"{RoleNames.Administrator},{RoleNames.Supervisor},"
+        + $"{RoleNames.InventoryManagerP},{RoleNames.InventoryManagerR}";
 
     /// <summary>What the shift took out of the store against what its recipe asks for.</summary>
     [HttpGet("material-waste/{shiftReportId:int}")]

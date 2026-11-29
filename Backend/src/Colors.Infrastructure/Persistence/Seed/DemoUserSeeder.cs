@@ -28,7 +28,7 @@ public static class DemoUserSeeder
     private static readonly DemoUser[] Users =
     [
         new("SUP001", "Shift Supervisor", [RoleNames.Supervisor]),
-        new("INV001", "Inventory Manager", [RoleNames.InventoryManager]),
+        new("INV001", "Inventory Manager", [RoleNames.InventoryManagerP, RoleNames.InventoryManagerR]),
 
         // One person, both extruder jobs — the real arrangement in the factory today.
         new("EXT001", "علي حمدان", [RoleNames.ExtruderOperator]),

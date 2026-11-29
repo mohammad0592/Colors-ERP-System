@@ -23,36 +23,62 @@ public class InventoryController(
     IInventoryService inventory,
     IProducedStockService produced) : ApiControllerBase
 {
-    private const string CanReceive = $"{RoleNames.Administrator},{RoleNames.InventoryManager}";
+    // Each storekeeper receives his own kind of material (section 19.37); which kind is
+    // checked on the material itself, below.
+    private const string CanReceive =
+        $"{RoleNames.Administrator},{RoleNames.InventoryManagerP},{RoleNames.InventoryManagerR}";
     private const string CanAdjust = $"{RoleNames.Administrator},{RoleNames.Supervisor}";
 
-    // Who may see the materials in the store (section 19.32). Listed rather than "all but
-    // one", so a job added later sees nothing until it is given it.
-    //
-    // The thermo operator is let in for the packing he uses — the bags and the wooden
-    // pallets — and the list is cut down to packing for him below. The raw material goes
-    // into the extruder's mixer and is none of his line's business.
+    // Who may see the materials in the store (sections 19.32 and 19.37). Listed rather than
+    // "all but one", so a job added later sees nothing until it is given it. Each is cut
+    // down below to the kind he deals with.
     private const string CanSeeMaterials =
-        $"{RoleNames.Administrator},{RoleNames.Supervisor},{RoleNames.InventoryManager},"
+        $"{RoleNames.Administrator},{RoleNames.Supervisor},"
+        + $"{RoleNames.InventoryManagerP},{RoleNames.InventoryManagerR},"
         + $"{RoleNames.ExtruderOperator},{RoleNames.RecyclerOperator},{RoleNames.ThermoOperator}";
 
+    // The raw material goes into the extruder's mixer. The thermo operator and the packing
+    // storekeeper have nothing to do with it.
     private static readonly string[] SeeRawMaterial =
     [
         RoleNames.Administrator,
         RoleNames.Supervisor,
-        RoleNames.InventoryManager,
+        RoleNames.InventoryManagerR,
         RoleNames.ExtruderOperator,
         RoleNames.RecyclerOperator,
     ];
 
-    // Who may see the bags and pallets in the store: everyone but the extruder operator,
-    // whose line makes rolls and never touches a bag (section 19.32). A man who also holds
-    // the thermo's role sees them through that.
+    // The packing — bags, wooden pallets, consumables. The raw storekeeper's store is the
+    // raw material and nothing else.
+    private static readonly string[] SeePackingMaterial =
+    [
+        RoleNames.Administrator,
+        RoleNames.Supervisor,
+        RoleNames.InventoryManagerP,
+        RoleNames.ExtruderOperator,
+        RoleNames.RecyclerOperator,
+        RoleNames.ThermoOperator,
+    ];
+
+    // The rolls: everyone with a part of the store but the raw storekeeper (section 19.37).
+    private static readonly string[] SeeRolls =
+    [
+        RoleNames.Administrator,
+        RoleNames.Supervisor,
+        RoleNames.InventoryManagerP,
+        RoleNames.ExtruderOperator,
+        RoleNames.ThermoOperator,
+        RoleNames.RecyclerOperator,
+    ];
+
+    // Who may see the bags and pallets in the store: not the extruder operator, whose line
+    // makes rolls and never touches a bag (section 19.32), nor the raw storekeeper. A man
+    // who also holds another role sees them through that.
     private static readonly string[] SeeBagsAndPallets =
     [
         RoleNames.Administrator,
         RoleNames.Supervisor,
-        RoleNames.InventoryManager,
+        RoleNames.InventoryManagerP,
         RoleNames.ThermoOperator,
         RoleNames.RecyclerOperator,
     ];
@@ -63,14 +89,13 @@ public class InventoryController(
         [FromQuery] bool belowMinimumOnly = false,
         CancellationToken cancellationToken = default)
     {
-        return Ok(await inventory.GetStockAsync(belowMinimumOnly, PackingOnly(), cancellationToken));
+        return Ok(await inventory.GetStockAsync(belowMinimumOnly, SeenScope(), cancellationToken));
     }
 
     /// <summary>
-    /// Rolls, bags and pallets in one list. Rolls are open to any signed-in worker: anyone
-    /// may need to find where a label went. Bags and pallets are kept from the extruder
-    /// operator, whose line never handles them (section 19.32) — Trace a label still
-    /// answers him about a label in his hand.
+    /// Rolls, bags and pallets in one list. Each kind to the jobs that deal with it
+    /// (sections 19.32 and 19.37) — Trace a label still answers anybody about a label in
+    /// his hand.
     /// </summary>
     [HttpGet("produced")]
     public async Task<IActionResult> GetProduced(
@@ -81,7 +106,7 @@ public class InventoryController(
         CancellationToken cancellationToken = default)
     {
         var rollsOnly = string.Equals(kind?.Trim(), "Roll", StringComparison.OrdinalIgnoreCase);
-        if (!rollsOnly && !SeeBagsAndPallets.Any(User.IsInRole))
+        if (!SeeRolls.Any(User.IsInRole) || (!rollsOnly && !SeeBagsAndPallets.Any(User.IsInRole)))
         {
             return Forbid();
         }
@@ -126,7 +151,7 @@ public class InventoryController(
         [FromQuery] int take = 100,
         CancellationToken cancellationToken = default)
     {
-        return Ok(await inventory.GetMovementsAsync(materialId, take, PackingOnly(), cancellationToken));
+        return Ok(await inventory.GetMovementsAsync(materialId, take, SeenScope(), cancellationToken));
     }
 
     [HttpPost("receive")]
@@ -135,7 +160,7 @@ public class InventoryController(
         [FromBody] ReceiveMaterialRequest request,
         CancellationToken cancellationToken)
     {
-        return ToResponse(await inventory.ReceiveAsync(request, CurrentUserId(), cancellationToken));
+        return ToResponse(await inventory.ReceiveAsync(request, CurrentUserId(), ReceivedScope(), cancellationToken));
     }
 
     /// <summary>
@@ -168,9 +193,31 @@ public class InventoryController(
     private int CurrentUserId() =>
         int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : 0;
 
+    /// <summary>The materials this person sees: raw, packing, or both.</summary>
+    private MaterialScope SeenScope()
+    {
+        var raw = SeeRawMaterial.Any(User.IsInRole);
+        var packing = SeePackingMaterial.Any(User.IsInRole);
+        return raw && packing ? MaterialScope.All
+            : raw ? MaterialScope.RawOnly
+            : MaterialScope.PackingOnly;
+    }
+
     /// <summary>
-    /// Only the packing material, for someone let in to see the store's materials for the
-    /// packing alone — the thermo operator holding no other role that shows the raw.
+    /// The materials this person may receive: the administrator any, each storekeeper his
+    /// own kind, and one holding both roles any (section 19.37).
     /// </summary>
-    private bool PackingOnly() => !SeeRawMaterial.Any(User.IsInRole);
+    private MaterialScope ReceivedScope()
+    {
+        if (User.IsInRole(RoleNames.Administrator))
+        {
+            return MaterialScope.All;
+        }
+
+        var raw = User.IsInRole(RoleNames.InventoryManagerR);
+        var packing = User.IsInRole(RoleNames.InventoryManagerP);
+        return raw && packing ? MaterialScope.All
+            : raw ? MaterialScope.RawOnly
+            : MaterialScope.PackingOnly;
+    }
 }

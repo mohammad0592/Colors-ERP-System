@@ -1103,4 +1103,6 @@ export const ar: Record<TranslationKey, string> = {
   'thermo.closeCount': 'إغلاق العدّ',
   'thermo.countClosedNow': 'تم إغلاق العدّ.',
   'shiftCfg.shiftReportHint': 'التقرير اليومي لوردية هذا الخط: ما حدث، وأي مشاكل، وما يجب أن تعرفه الوردية التالية. يُطبع في تقرير الخط في شاشة التقارير.',
+  'refusal.inventory.receiveRawOnly': '{0} ليست مادة خام. يستلمها مدير المخزون - P.',
+  'refusal.inventory.receivePackingOnly': '{0} مادة خام. يستلمها مدير المخزون - R.',
 };

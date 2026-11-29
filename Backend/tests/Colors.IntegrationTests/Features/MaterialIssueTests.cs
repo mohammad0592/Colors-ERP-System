@@ -434,17 +434,50 @@ public class MaterialIssueTests(DatabaseFixture fixture)
         await StockUp(db, ids.LargeBagsId, ids.UserId, 20);
         var inventory = NewInventory(db);
 
-        var stock = await inventory.GetStockAsync(packingOnly: true);
+        var stock = await inventory.GetStockAsync(scope: MaterialScope.PackingOnly);
         Assert.Contains(stock, row => row.MaterialId == ids.LargeBagsId);
         Assert.DoesNotContain(stock, row => row.MaterialId == ids.GppsId);
         Assert.All(stock, row => Assert.False(row.IssuedOnTickets));
 
-        var moves = await inventory.GetMovementsAsync(take: 500, packingOnly: true);
+        var moves = await inventory.GetMovementsAsync(take: 500, scope: MaterialScope.PackingOnly);
         Assert.Contains(moves, move => move.MaterialId == ids.LargeBagsId);
         Assert.DoesNotContain(moves, move => move.MaterialId == ids.GppsId);
 
         // Everyone else still sees both.
         var everything = await inventory.GetStockAsync();
         Assert.Contains(everything, row => row.MaterialId == ids.GppsId);
+    }
+
+    [Fact]
+    public async Task Each_storekeeper_receives_his_own_kind_of_material()
+    {
+        // Inventory Manager - R the raw material, Inventory Manager - P everything else, and
+        // one holding both, or the administrator, either (section 19.37).
+        await using var db = fixture.CreateContext();
+        var ids = await FactoryData.CreateAsync(db, "INV2");
+        var inventory = NewInventory(db);
+
+        var gpps = await db.Materials.FirstAsync(m => m.Id == ids.GppsId);
+        var bags = await db.Materials.FirstAsync(m => m.Id == ids.LargeBagsId);
+
+        var rawByPacker = await inventory.ReceiveAsync(
+            new ReceiveMaterialRequest(gpps.Id, gpps.BaseUnitId, 10, null), ids.UserId, MaterialScope.PackingOnly);
+        Assert.Equal("inventory.receivePackingOnly", rawByPacker.MessageCode);
+
+        var bagsByRawKeeper = await inventory.ReceiveAsync(
+            new ReceiveMaterialRequest(bags.Id, bags.BaseUnitId, 10, null), ids.UserId, MaterialScope.RawOnly);
+        Assert.Equal("inventory.receiveRawOnly", bagsByRawKeeper.MessageCode);
+
+        Assert.True((await inventory.ReceiveAsync(
+            new ReceiveMaterialRequest(gpps.Id, gpps.BaseUnitId, 10, null), ids.UserId, MaterialScope.RawOnly)).IsSuccess);
+        Assert.True((await inventory.ReceiveAsync(
+            new ReceiveMaterialRequest(bags.Id, bags.BaseUnitId, 10, null), ids.UserId, MaterialScope.PackingOnly)).IsSuccess);
+        Assert.True((await inventory.ReceiveAsync(
+            new ReceiveMaterialRequest(bags.Id, bags.BaseUnitId, 10, null), ids.UserId, MaterialScope.All)).IsSuccess);
+
+        // And each sees only his own kind in the store.
+        var raw = await inventory.GetStockAsync(scope: MaterialScope.RawOnly);
+        Assert.Contains(raw, row => row.MaterialId == gpps.Id);
+        Assert.DoesNotContain(raw, row => row.MaterialId == bags.Id);
     }
 }

@@ -1,7 +1,7 @@
 import { wordFor } from './words';
 
 /**
- * The seven roles, mirroring Colors.Domain.Constants.RoleNames on the server.
+ * The eight roles, mirroring Colors.Domain.Constants.RoleNames on the server.
  *
  * Written as constants, never as loose strings: a typo in a role name would hide a
  * menu item with no error and nothing to search for. The `as const` makes any typo
@@ -10,7 +10,10 @@ import { wordFor } from './words';
 export const RoleNames = {
   Administrator: 'Administrator',
   Supervisor: 'Supervisor',
-  InventoryManager: 'InventoryManager',
+  /** The store, all but the raw material (section 19.37). */
+  InventoryManagerP: 'InventoryManagerP',
+  /** The raw material only (section 19.37). */
+  InventoryManagerR: 'InventoryManagerR',
   ExtruderOperator: 'ExtruderOperator',
   ThermoOperator: 'ThermoOperator',
   RecyclerOperator: 'RecyclerOperator',
@@ -24,7 +27,8 @@ export type RoleName = (typeof RoleNames)[keyof typeof RoleNames];
 export const roleLabels: Record<RoleName, string> = {
   Administrator: 'Administrator',
   Supervisor: 'Supervisor',
-  InventoryManager: 'Inventory Manager',
+  InventoryManagerP: 'Inventory Manager - P',
+  InventoryManagerR: 'Inventory Manager - R',
   ExtruderOperator: 'Extruder Operator',
   ThermoOperator: 'Thermo Operator',
   RecyclerOperator: 'Recycler Operator',

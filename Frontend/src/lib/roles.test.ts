@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { labelForRole, roleLabels, RoleNames, type RoleName } from './roles';
 
 /**
- * The seven roles, and the words for them.
+ * The eight roles, and the words for them.
  *
  * The names themselves have to match the server exactly. A typo would not throw
  * anything — it would quietly hide a menu item and refuse a screen, with nothing in the
@@ -10,14 +10,15 @@ import { labelForRole, roleLabels, RoleNames, type RoleName } from './roles';
  */
 
 describe('the role names', () => {
-  it('are the seven the specification lists', () => {
+  it('are the eight the specification lists', () => {
     // One role a line (section 19.31): the line's operator also tests what it makes,
     // and on the thermo packs it too.
     expect(Object.values(RoleNames).sort()).toEqual(
       [
         'Administrator',
         'ExtruderOperator',
-        'InventoryManager',
+        'InventoryManagerP',
+        'InventoryManagerR',
         'RecyclerOperator',
         'LabelPrinter',
         'Supervisor',
@@ -43,7 +44,7 @@ describe('the role names', () => {
 
 describe('labelForRole', () => {
   it('spaces out the run-together names', () => {
-    expect(labelForRole(RoleNames.InventoryManager)).toBe('Inventory Manager');
+    expect(labelForRole(RoleNames.InventoryManagerR)).toBe('Inventory Manager - R');
     expect(labelForRole(RoleNames.ExtruderOperator)).toBe('Extruder Operator');
   });
 
@@ -66,6 +67,6 @@ describe('RoleName', () => {
   it('is the type of every value in the list', () => {
     // A compile-time check written as a test so it is not deleted as unused.
     const everyRole: RoleName[] = Object.values(RoleNames);
-    expect(everyRole).toHaveLength(7);
+    expect(everyRole).toHaveLength(8);
   });
 });

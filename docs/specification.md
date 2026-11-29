@@ -356,7 +356,8 @@ counting and testing what came out, and building the pallets.
 |---|---|---|
 | Administrator | Users, master data, **recipes**, the **audit log**, system settings, backups, corrections | — |
 | Supervisor | Opens, closes and plans shifts, inventory adjustments, approves corrections, ships pallets. **Not** material issue, recipes or the audit log (19.31) | — |
-| Inventory Manager | Receives materials, issues tickets, records returns, cancels a ticket issued by mistake | Store |
+| Inventory Manager - P | The store, all but the raw material: receives packing and consumables; sees the packing, rolls, bags and pallets (19.37) | Store |
+| Inventory Manager - R | The raw material only: receives it, issues tickets, records returns, cancels a ticket issued by mistake; sees the raw material (19.37) | Store |
 | Extruder Operator | Creates batches and rolls, prints roll barcodes, weighs the rolls and records the **roll test reports** — plate weight, four thickness readings, absorbency. Sees the materials and the rolls in Inventory — **not** the bags or pallets (19.32) | 1 |
 | Thermo Operator | Consumes rolls, records forming, **counts the bags** and records the **thermo test reports**, builds the pallets and records the packaging, fills in his line's shift configuration. Sees the packing material, rolls, bags and pallets in Inventory — **not** the raw material (19.32) | 2 |
 | Recycler Operator | Records scrap and recycled output | 3 |
@@ -1799,7 +1800,7 @@ The operators do **not** get this screen. Each of them gets a small screen showi
 
 ## 19. The next round
 
-Thirty-six changes, from watching the factory use the system. They are written here rather
+Thirty-seven changes, from watching the factory use the system. They are written here rather
 than kept in a message so none of them is lost, and so the decisions behind them are
 recorded next to the rules they change.
 
@@ -2754,7 +2755,9 @@ bags and pallets. Each job sees the ones that touch its work:
 
 | | Raw | Packing | Rolls | Bags, pallets |
 |---|---|---|---|---|
-| Administrator, Supervisor, Inventory Manager, Recycler Operator | ✓ | ✓ | ✓ | ✓ |
+| Administrator, Supervisor, Recycler Operator | ✓ | ✓ | ✓ | ✓ |
+| Inventory Manager - P (19.37) | — | ✓ | ✓ | ✓ |
+| Inventory Manager - R (19.37) | ✓ | — | — | — |
 | Extruder Operator | ✓ | ✓ | ✓ | — |
 | Thermo Operator | — | ✓ | ✓ | ✓ |
 
@@ -2856,6 +2859,33 @@ It is printed on the line's report in *Reports*:
   taller until it does, rather than cutting the end off.
 - **Extruder report** — on screen, and in its Excel under the recipes, as it already was,
   now titled *Shift Report · تقرير الوردية*.
+
+### 19.37 Two storekeepers: packing and raw
+
+**Built.** The Inventory Manager is two roles, because the factory keeps the raw material
+and the rest of the store apart:
+
+| | Inventory Manager - P | Inventory Manager - R |
+|---|---|---|
+| Sees in Inventory | packing material, rolls, bags, pallets | raw material |
+| Receives deliveries | packing and consumables | raw material |
+| Issue tickets (issue, take back, cancel) | — | ✓ |
+| Reports | all | all |
+
+**Raw** is whatever goes on an issue ticket — the category's *issued on tickets* flag,
+never its name — and **packing** is everything else. A storekeeper who holds **both** roles
+does everything either does, which is what the one role used to.
+
+The server keeps to the same split: each sees only his kind of material and its movements,
+receiving the other kind is refused with the name of who receives it, the bag, pallet and
+roll lists are refused to the raw storekeeper, and only Inventory Manager - R and the
+administrator issue or cancel tickets. Adjusting a balance and taking back a wrong delivery
+stay with the supervisor and the administrator (19.27).
+
+**Existing users** who were an Inventory Manager were given both roles, so nobody lost
+anything overnight; the administrator takes one off whoever should have only the other.
+Shift records that listed the old role as a job list both. Not undone by rolling back —
+the backup `Migrate.ps1` takes is the way back.
 
 ---
 ---

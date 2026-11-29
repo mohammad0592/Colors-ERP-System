@@ -23,13 +23,10 @@ export function MaterialIssuePage(): ReactElement {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const { hasRole } = useAuth();
-  const canIssue = hasRole(RoleNames.Administrator, RoleNames.InventoryManager);
-  // The storekeeper's own mistake, or a supervisor's correction (section 19.27).
-  const canCancel = hasRole(
-    RoleNames.Administrator,
-    RoleNames.InventoryManager,
-    RoleNames.Supervisor,
-  );
+  // Tickets carry raw material, so they are the raw storekeeper's (section 19.37).
+  const canIssue = hasRole(RoleNames.Administrator, RoleNames.InventoryManagerR);
+  // The storekeeper's own mistake (section 19.27).
+  const canCancel = hasRole(RoleNames.Administrator, RoleNames.InventoryManagerR);
 
   const [openOnly, setOpenOnly] = useState(true);
   const [creating, setCreating] = useState(false);

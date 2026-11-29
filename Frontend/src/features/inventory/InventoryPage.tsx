@@ -9,6 +9,7 @@ import {
   bagAndPalletRoles,
   packingMaterialRoles,
   rawMaterialRoles,
+  rollRoles,
 } from '../../routes/access';
 import { ProducedStockTab } from '../labels/ProducedStockTab';
 import { AdjustStockDialog } from './AdjustStockDialog';
@@ -33,16 +34,23 @@ export function InventoryPage(): ReactElement {
   const queryClient = useQueryClient();
   const { hasRole } = useAuth();
   const canAdjust = hasRole(RoleNames.Administrator, RoleNames.Supervisor);
-  const canReceive = hasRole(RoleNames.Administrator, RoleNames.InventoryManager);
-  // Each job sees its own part of the store (section 19.32): the thermo operator the
-  // packing but not the raw material, the extruder operator no bags or pallets. The
-  // server sends the thermo operator only the packing, and refuses the rest.
+  const canReceive = hasRole(
+    RoleNames.Administrator,
+    RoleNames.InventoryManagerP,
+    RoleNames.InventoryManagerR,
+  );
+  // Each job sees its own part of the store (sections 19.32 and 19.37): the thermo
+  // operator the packing but not the raw material, the extruder operator no bags or
+  // pallets, the raw storekeeper the raw material and nothing else. The server sends each
+  // only his kind of material, and refuses the rest.
   const seesRaw = hasRole(...rawMaterialRoles);
-  const seesMaterials = hasRole(...packingMaterialRoles);
+  const seesPacking = hasRole(...packingMaterialRoles);
+  const seesMaterials = seesRaw || seesPacking;
+  const seesRolls = hasRole(...rollRoles);
   const seesBags = hasRole(...bagAndPalletRoles);
 
   const [section, setSection] = useState<Section>(() =>
-    seesRaw ? 'raw' : seesMaterials ? 'packing' : 'Roll',
+    seesRaw ? 'raw' : seesPacking ? 'packing' : 'Roll',
   );
   const [lowOnly, setLowOnly] = useState(false);
   const [adjusting, setAdjusting] = useState<MaterialStockDto | null>(null);
@@ -95,10 +103,10 @@ export function InventoryPage(): ReactElement {
 
   const tabs: { key: Section; label: string }[] = [
     ...(seesRaw ? [{ key: 'raw' as const, label: t('inventory.rawMaterials') }] : []),
-    ...(seesMaterials
+    ...(seesPacking
       ? [{ key: 'packing' as const, label: t('inventory.packingMaterials') }]
       : []),
-    { key: 'Roll', label: t('term.rolls') },
+    ...(seesRolls ? [{ key: 'Roll' as const, label: t('term.rolls') }] : []),
     ...(seesBags
       ? [
           { key: 'Bag' as const, label: t('term.bags') },

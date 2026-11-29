@@ -24,7 +24,7 @@ public class InventoryService(
 {
     public async Task<IReadOnlyList<MaterialStockDto>> GetStockAsync(
         bool belowMinimumOnly = false,
-        bool packingOnly = false,
+        MaterialScope scope = MaterialScope.All,
         CancellationToken cancellationToken = default)
     {
         // A left join, so a material that has never been received still appears — at
@@ -32,7 +32,8 @@ public class InventoryService(
         // see rather than a blank row missing from the list.
         var rows = await db.Materials
             .Where(m => m.IsActive)
-            .Where(m => !packingOnly || !m.Category.IssuedOnTickets)
+            .Where(m => scope == MaterialScope.All
+                        || m.Category.IssuedOnTickets == (scope == MaterialScope.RawOnly))
             .Include(m => m.Category)
             .Include(m => m.BaseUnit)
             .Select(m => new
@@ -104,14 +105,15 @@ public class InventoryService(
     public async Task<IReadOnlyList<InventoryMovementDto>> GetMovementsAsync(
         int? materialId = null,
         int take = 100,
-        bool packingOnly = false,
+        MaterialScope scope = MaterialScope.All,
         CancellationToken cancellationToken = default)
     {
         var movements = await db.MaterialInventoryMovements
             .Include(m => m.Material).ThenInclude(m => m.BaseUnit)
             .Include(m => m.MovementType)
             .Where(m => materialId == null || m.MaterialId == materialId)
-            .Where(m => !packingOnly || !m.Material.Category.IssuedOnTickets)
+            .Where(m => scope == MaterialScope.All
+                        || m.Material.Category.IssuedOnTickets == (scope == MaterialScope.RawOnly))
             .OrderByDescending(m => m.MovementDate)
             .ThenByDescending(m => m.Id)
             .Take(Math.Clamp(take, 1, 500))
@@ -205,6 +207,7 @@ public class InventoryService(
     public async Task<Result<MaterialStockDto>> ReceiveAsync(
         ReceiveMaterialRequest request,
         int userId,
+        MaterialScope scope = MaterialScope.All,
         CancellationToken cancellationToken = default)
     {
         if (request.Quantity <= 0)
@@ -214,11 +217,31 @@ public class InventoryService(
 
         var material = await db.Materials
             .Include(m => m.BaseUnit)
+            .Include(m => m.Category)
             .FirstOrDefaultAsync(m => m.Id == request.MaterialId && m.IsActive, cancellationToken);
 
         if (material is null)
         {
             return Invalid("Choose an active material.", "inventory.chooseActiveMaterial");
+        }
+
+        // The raw material and the packing have a storekeeper each (section 19.37). Raw is
+        // whatever goes on an issue ticket — read off the category's flag, never its name.
+        var isRaw = material.Category.IssuedOnTickets;
+        if (scope == MaterialScope.RawOnly && !isRaw)
+        {
+            return Invalid(
+                $"{material.Name} is not raw material. Inventory Manager - P receives it.",
+                "inventory.receiveRawOnly",
+                material.Name);
+        }
+
+        if (scope == MaterialScope.PackingOnly && isRaw)
+        {
+            return Invalid(
+                $"{material.Name} is raw material. Inventory Manager - R receives it.",
+                "inventory.receivePackingOnly",
+                material.Name);
         }
 
         // How much of the base unit one delivered unit is worth. Receiving in the base
