@@ -225,9 +225,11 @@ public class TraceService(ColorsDbContext db) : ITraceService
     {
         // A line has no navigation back to its ticket, so the tickets are read and
         // their lines come with them.
+        // The mix is raw material: a packing ticket to the same line is not in it (19.38).
         var tickets = await db.MaterialIssueTickets
             .Include(t => t.Lines).ThenInclude(l => l.Material).ThenInclude(m => m.BaseUnit)
             .Where(t => t.ShiftLineId == roll.Batch.ShiftLineId)
+            .Where(t => t.Lines.Any(l => l.Material.Category.IssuedOnTickets))
             .OrderBy(t => t.TicketNumber)
             .ToListAsync(cancellationToken);
 

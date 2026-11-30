@@ -119,6 +119,8 @@ export interface MaterialDto {
   isActive: boolean;
   canDelete: boolean;
   packagings: MaterialPackagingDto[];
+  /** Packing that goes out by its weight, the bags; other packing by its count (19.39). */
+  weighedWhenIssued: boolean;
 }
 
 export interface SaveMaterialPackaging {
@@ -136,6 +138,7 @@ export interface SaveMaterial {
   unitWeight: number | null;
   notes: string | null;
   packagings: SaveMaterialPackaging[];
+  weighedWhenIssued: boolean;
 }
 
 /** The four endpoints every list shares. TSave is the body POST and PUT expect. */

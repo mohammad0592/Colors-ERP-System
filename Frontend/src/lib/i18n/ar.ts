@@ -149,7 +149,7 @@ export const ar: Record<TranslationKey, string> = {
   'page.pallets.title': 'المنصات',
   'page.pallets.subtitle': 'المنصات قيد التجهيز، والأكياس عليها.',
   'page.packaging.title': 'التغليف',
-  'page.packaging.subtitle': 'ما استهلكه كل خط للتغليف.',
+  'page.packaging.subtitle': 'ما صرفه المخزن للخط في هذه الوردية للتغليف.',
   'page.dispatch.title': 'الشحن',
   'page.dispatch.subtitle': 'المنصات الجاهزة الخارجة من المصنع.',
   'page.recycler.title': 'إعادة التدوير',
@@ -251,7 +251,6 @@ export const ar: Record<TranslationKey, string> = {
 
   // The floor: pallets, dispatch, the three lines.
   'pallets.whyCancel': 'لماذا يتم إلغاؤها؟',
-  'pallets.woodGoesBack': 'تعود المنصة الخشبية إلى المخزن.',
   'pallets.wrongLine': 'بُدئت على الخط الخطأ',
   'pallets.nothingOnIt': 'لا شيء عليها بعد',
   'pallets.firstBagDecidesLong': 'أول كيس يُمسح يحدد ما هي هذه المنصة، وكم كيساً يملؤها.',
@@ -492,9 +491,9 @@ export const ar: Record<TranslationKey, string> = {
   'thermoRpt.pallet': 'المشتاح',
   'thermoRpt.colour': 'اللون',
   'thermoRpt.fromRolls': 'من الرولات',
-  'thermoRpt.packaging': 'مواد التغليف المستخدمة',
+  'thermoRpt.packaging': 'مواد التغليف المصروفة',
   'thermoRpt.quantity': 'الكمية',
-  'thermoRpt.packagingNotRecorded': 'لم تُسجَّل مواد التغليف لهذه الوردية بعد.',
+  'thermoRpt.packagingNotRecorded': 'لم تُصرف مواد تغليف لهذا الخط في هذه الوردية.',
   'thermoRpt.noRolls': 'لم يُشكَّل أي رول في هذه الوردية.',
   'thermoRpt.noPallets': 'لم يُبنَ أي مشتاح في هذه الوردية.',
   'thermoRpt.notSet': 'غير محدد',
@@ -729,8 +728,7 @@ export const ar: Record<TranslationKey, string> = {
     'هذه المنصة مغلقة وغير ممتلئة. أعد فتحها لإضافة أكياس أخرى.',
   'reports.closedNotFullNote': 'مخزّنة كما هي، لا تُحسب تحت منتج',
   'refusal.pallet.closedReopenFirst': 'المنصة {0} مغلقة. أعد فتحها لإضافة أكياس أخرى.',
-  'refusal.pallet.closeEmpty':
-    'لا شيء على المنصة {0}. ألغها بدلاً من ذلك، فيعود لوحها الخشبي إلى المخزن.',
+  'refusal.pallet.closeEmpty': 'لا شيء على المنصة {0}. ألغها بدلاً من ذلك.',
   'refusal.pallet.closeNotBuilding': 'المنصة {0} ليست قيد البناء، فلا شيء لإغلاقه.',
   'refusal.pallet.reopenNotClosed': 'المنصة {0} ليست مغلقة، فلا يمكن إعادة فتحها.',
   'status.pallet.shipped': 'شُحنت',
@@ -916,8 +914,7 @@ export const ar: Record<TranslationKey, string> = {
   'refusal.pallet.finishedTakeBagsOff':
     'المنصة {0} مكتملة. أزل أكياسها أولاً إن كانت قد جُهّزت بالخطأ.',
   'refusal.pallet.hasBagsOn': 'المنصة {0} عليها أكياس. أزلها قبل إلغائها.',
-  'refusal.pallet.cancelledStartNew':
-    'المنصة {0} أُلغيت وعادت منصتها الخشبية إلى المخزن. ابدأ واحدة جديدة.',
+  'refusal.pallet.cancelledStartNew': 'المنصة {0} أُلغيت. ابدأ واحدة جديدة.',
   'refusal.pallet.alreadyShipped': 'المنصة {0} شُحنت مسبقاً.',
   'refusal.pallet.isFull': 'المنصة {0} ممتلئة. ابدأ واحدة جديدة للكيس التالي.',
   'refusal.pallet.bagDoesNotFit': 'المنصة {0} هي {1}. هذا الكيس {2}، فمكانه منصة أخرى.',
@@ -1097,12 +1094,48 @@ export const ar: Record<TranslationKey, string> = {
   'thermo.bagsSoFar': 'الأكياس حتى الآن',
   'thermo.bagsToAdd': 'الأكياس المضافة',
   'thermo.totalAfterThis': 'المجموع بعد هذه الإضافة',
-  'thermo.eachBagItsBarcode': 'لكل كيس جديد ملصقه الخاص. يُحسب عدد القطع من المنتج الذي صُنع له الرول.',
-  'thermo.runningEntryNote': 'الرول ما زال في الماكينة. أضف الأكياس المعبأة حتى الآن، وأضف المزيد كلما خرجت.',
-  'thermo.lastEntryNote': 'خرج الرول من الماكينة. أدخل الأكياس المصنوعة منذ آخر إضافة، أو 0 إن لم يكن هناك شيء. هذا يُغلق العدّ.',
+  'thermo.eachBagItsBarcode':
+    'لكل كيس جديد ملصقه الخاص. يُحسب عدد القطع من المنتج الذي صُنع له الرول.',
+  'thermo.runningEntryNote':
+    'الرول ما زال في الماكينة. أضف الأكياس المعبأة حتى الآن، وأضف المزيد كلما خرجت.',
+  'thermo.lastEntryNote':
+    'خرج الرول من الماكينة. أدخل الأكياس المصنوعة منذ آخر إضافة، أو 0 إن لم يكن هناك شيء. هذا يُغلق العدّ.',
   'thermo.closeCount': 'إغلاق العدّ',
   'thermo.countClosedNow': 'تم إغلاق العدّ.',
-  'shiftCfg.shiftReportHint': 'التقرير اليومي لوردية هذا الخط: ما حدث، وأي مشاكل، وما يجب أن تعرفه الوردية التالية. يُطبع في تقرير الخط في شاشة التقارير.',
+  'shiftCfg.shiftReportHint':
+    'التقرير اليومي لوردية هذا الخط: ما حدث، وأي مشاكل، وما يجب أن تعرفه الوردية التالية. يُطبع في تقرير الخط في شاشة التقارير.',
   'refusal.inventory.receiveRawOnly': '{0} ليست مادة خام. يستلمها مدير المخزون - P.',
   'refusal.inventory.receivePackingOnly': '{0} مادة خام. يستلمها مدير المخزون - R.',
+  'issue.kind': 'النوع',
+  'issue.kindRaw': 'مواد خام',
+  'issue.kindPacking': 'تغليف',
+  'issue.countBackIn': 'عدّ المرتجع',
+  'issue.goingOutCounted': 'ما سيخرج: العدد والوزن',
+  'issue.packingOnly':
+    'مواد التغليف فقط — الأكياس والمشاتيح الخشبية والشرنك واللاصق وغيرها.',
+  'refusal.issue.oneKindOnly':
+    'التذكرة تحمل مواد خام أو تغليفاً، لا الاثنين معاً. اصرفهما على تذكرتين.',
+  'refusal.issue.rawIsR': 'هذه مواد خام. يصرفها مدير المخزون - R.',
+  'refusal.issue.packingIsP': 'هذه مواد تغليف. يصرفها مدير المخزون - P.',
+  'packaging.noShift': 'لا توجد وردية جارية، فلا يوجد تغليف لعرضه.',
+  'packaging.issuedByStore': 'صرفها مدير المخزون - P',
+  'packaging.nothingIssued': 'لم تُصرف مواد تغليف لهذا الخط في هذه الوردية.',
+  'packaging.tickets': 'التذاكر:',
+  'extruderRpt.rawIssued': 'المواد الخام المصروفة',
+  'extruderRpt.noRawIssued': 'لم تُصرف مواد خام لهذا الخط في هذه الوردية.',
+  'issue.count': 'العدد',
+  'issue.weightKg': 'الوزن (كغ)',
+  'issue.required': 'إلزامي',
+  'issue.byWeight': 'بالوزن',
+  'issue.byCount': 'بالعدد',
+  'issue.packingMeasureHint':
+    'لكل مادة رقمها الإلزامي: الوزن للأكياس، والعدد لغيرها. أدخل الآخر أيضاً إن توفر — يُحفظ بجانبه.',
+  'issue.backIn': 'المرتجع',
+  'refusal.issue.weightRequired': '{0} تُصرف بالوزن. أدخل وزنها بالكيلوغرام.',
+  'refusal.issue.countRequired': '{0} تُصرف بالعدد. أدخل كم قطعة.',
+  'refusal.issue.measureBelowZero': '{0}: لا يمكن أن يكون العدد أو الوزن أقل من صفر.',
+  'issue.pieces': 'قطعة',
+  'materials.weighedWhenIssued': 'الوزن إلزامي عند الصرف',
+  'materials.weighedWhenIssuedHint':
+    'للأكياس: تُصرف وتُرجع بوزنها، لذا اجعل وحدة هذه المادة كغ. بدونه يكون العدد إلزامياً والوزن اختيارياً.',
 };

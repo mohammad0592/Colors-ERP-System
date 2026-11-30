@@ -124,10 +124,15 @@ public class ExtruderShiftReportExcel : IExtruderShiftReportExcel
         var summaryRow = totals + 2;
         WriteRecipes(sheet, summaryRow, report);
 
+        // ---- the raw material the store issued the line (section 19.38) --------------
+        var issuedRow = summaryRow + report.Recipes.Count + 3;
+        var issued = report.RawIssued ?? [];
+        WriteRawIssued(sheet, issuedRow, issued);
+
         // ---- the line's shift report (section 19.36) --------------------------------
         if (!string.IsNullOrWhiteSpace(report.Notes))
         {
-            var notesRow = summaryRow + report.Recipes.Count + 3;
+            var notesRow = issuedRow + Math.Max(1, issued.Count) + 3;
             sheet.Cell($"A{notesRow}").Value = "Shift Report · تقرير الوردية";
             sheet.Cell($"A{notesRow}").Style.Font.Bold = true;
             sheet.Cell($"A{notesRow + 1}").Value = report.Notes;
@@ -255,6 +260,63 @@ public class ExtruderShiftReportExcel : IExtruderShiftReportExcel
             : $"{roll.FormedOnDate.Value.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)} shift {roll.FormedOnShiftName}";
         sheet.Cell($"Z{row}").Value = string.Join(" · ", new[] { roll.Notes, roll.TestNotes }
             .Where(n => !string.IsNullOrWhiteSpace(n)));
+    }
+
+    /// <summary>
+    /// What Inventory Manager - R issued the line this shift, by material: out, back, and
+    /// so used (section 19.38). Laid out like the recipe table above it.
+    /// </summary>
+    private static void WriteRawIssued(
+        IXLWorksheet sheet,
+        int row,
+        IReadOnlyList<ExtruderReportIssuedDto> issued)
+    {
+        sheet.Cell($"A{row}").Value = "Raw material issued · المواد الخام المصروفة";
+        sheet.Cell($"A{row}").Style.Font.Bold = true;
+
+        var head = row + 1;
+        string[] captions =
+        [
+            "Material\nالمادة", "", "Unit\nالوحدة", "Issued\nالمصروف", "Returned\nالمرتجع",
+            "Used\nالمستهلك",
+        ];
+        string[] letters = ["B", "C", "D", "E", "F", "G"];
+        for (var i = 0; i < captions.Length; i++)
+        {
+            sheet.Cell($"{letters[i]}{head}").Value = captions[i];
+        }
+
+        sheet.Range($"B{head}:C{head}").Merge();
+        var headRange = sheet.Range($"B{head}:G{head}");
+        headRange.Style.Font.Bold = true;
+        headRange.Style.Fill.BackgroundColor = HeaderFill;
+        headRange.Style.Alignment.WrapText = true;
+        sheet.Row(head).Height = 32;
+
+        var line = head + 1;
+        if (issued.Count == 0)
+        {
+            sheet.Cell($"B{line}").Value = "No raw material was issued to this line · لم تُصرف مواد خام";
+            sheet.Range($"B{line}:G{line}").Merge();
+            line++;
+        }
+
+        foreach (var material in issued)
+        {
+            sheet.Cell($"B{line}").Value = $"{material.MaterialCode} — {material.MaterialName}";
+            sheet.Range($"B{line}:C{line}").Merge();
+            sheet.Cell($"D{line}").Value = material.UnitSymbol;
+            sheet.Cell($"E{line}").Value = material.Issued;
+            sheet.Cell($"F{line}").Value = material.Returned;
+            sheet.Cell($"G{line}").Value = material.Used;
+            line++;
+        }
+
+        var all = sheet.Range($"B{head}:G{line - 1}");
+        all.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+        all.Style.Border.InsideBorder = XLBorderStyleValues.Thin;
+        all.Style.Border.InsideBorderColor = XLColor.FromHtml("#D1D5DB");
+        sheet.Range($"E{head + 1}:G{line - 1}").Style.NumberFormat.Format = "0.###";
     }
 
     private static void WriteRecipes(IXLWorksheet sheet, int row, ExtruderShiftReportDto report)

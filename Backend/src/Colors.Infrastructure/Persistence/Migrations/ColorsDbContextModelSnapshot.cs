@@ -267,14 +267,30 @@ namespace Colors.Infrastructure.Persistence.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<decimal?>("IssuedCount")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)");
+
                     b.Property<decimal>("IssuedQuantity")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)");
+
+                    b.Property<decimal?>("IssuedWeight")
                         .HasPrecision(18, 3)
                         .HasColumnType("numeric(18,3)");
 
                     b.Property<int>("MaterialId")
                         .HasColumnType("integer");
 
+                    b.Property<decimal?>("ReturnedCount")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)");
+
                     b.Property<decimal>("ReturnedQuantity")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)");
+
+                    b.Property<decimal?>("ReturnedWeight")
                         .HasPrecision(18, 3)
                         .HasColumnType("numeric(18,3)");
 
@@ -382,6 +398,9 @@ namespace Colors.Infrastructure.Persistence.Migrations
                     b.Property<decimal?>("UnitWeight")
                         .HasPrecision(18, 4)
                         .HasColumnType("numeric(18,4)");
+
+                    b.Property<bool>("WeighedWhenIssued")
+                        .HasColumnType("boolean");
 
                     b.HasKey("Id");
 

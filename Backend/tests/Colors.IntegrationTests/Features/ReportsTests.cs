@@ -503,7 +503,6 @@ public class ReportsTests(DatabaseFixture fixture)
         var pallets = new PalletService(
             db,
             new BarcodeService(db, TimeProvider.System),
-            new StockLedger(db, TimeProvider.System),
             TimeProvider.System);
 
         var codes = await db.Barcodes

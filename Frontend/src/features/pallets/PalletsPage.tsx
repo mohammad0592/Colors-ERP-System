@@ -85,10 +85,8 @@ export function PalletsPage(): ReactElement {
     void queryClient.invalidateQueries({ queryKey: ['pallet'] });
     void queryClient.invalidateQueries({ queryKey: ['available-bags'] });
 
-    // Starting a pallet takes a wooden pallet out of the store and cancelling puts it
-    // back, so the store's figure is now wrong until it is asked again. Without this the
-    // inventory screen serves its cached number and the movement seems not to have
-    // happened (specification section 10).
+    // The bags' places in the store change as they go on and off pallets, so the
+    // inventory screen asks again rather than serving its cached figures.
     void queryClient.invalidateQueries({ queryKey: ['inventory'] });
     void queryClient.invalidateQueries({ queryKey: ['inventory-movements'] });
   }
@@ -316,8 +314,7 @@ export function PalletsPage(): ReactElement {
 
               {open.cancelledAt !== null && (
                 <p className="mb-5 rounded-control border border-line bg-canvas px-4 py-3 text-sm text-ink-soft">
-                  Cancelled by {open.cancelledByName} — {open.cancellationReason}. Its
-                  wooden pallet went back to the store.
+                  Cancelled by {open.cancelledByName} — {open.cancellationReason}.
                 </p>
               )}
 

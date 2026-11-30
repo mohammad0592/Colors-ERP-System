@@ -75,7 +75,7 @@ public sealed record PalletDto(
     DateTimeOffset? ShippingReversedAt,
     string? ShippingReversedByName,
     string? ShippingReversalReason,
-    // Set only on a cancelled pallet. Its wooden pallet went back to the store.
+    // Set only on a cancelled pallet.
     DateTimeOffset? CancelledAt,
     string? CancelledByName,
     string? CancellationReason,

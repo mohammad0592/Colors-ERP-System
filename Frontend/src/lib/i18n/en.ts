@@ -134,7 +134,7 @@ export const en = {
   'page.pallets.title': 'Pallets',
   'page.pallets.subtitle': 'Pallets being built, and the bags on them.',
   'page.packaging.title': 'Packaging',
-  'page.packaging.subtitle': 'What each line used for packing.',
+  'page.packaging.subtitle': 'What the store gave the line this shift for packing.',
   'page.dispatch.title': 'Dispatch',
   'page.dispatch.subtitle': 'Finished pallets leaving the factory.',
   'page.recycler.title': 'Recycler',
@@ -238,7 +238,6 @@ export const en = {
 
   // The floor: pallets, dispatch, the three lines.
   'pallets.whyCancel': 'Why is it being cancelled?',
-  'pallets.woodGoesBack': 'The wooden pallet goes back to the store.',
   'pallets.wrongLine': 'Started on the wrong line',
   'pallets.nothingOnIt': 'Nothing on it yet',
   'pallets.firstBagDecidesLong':
@@ -488,9 +487,9 @@ export const en = {
   'thermoRpt.pallet': 'Pallet',
   'thermoRpt.colour': 'Colour',
   'thermoRpt.fromRolls': 'From rolls',
-  'thermoRpt.packaging': 'Packaging used',
+  'thermoRpt.packaging': 'Packing issued',
   'thermoRpt.quantity': 'Quantity',
-  'thermoRpt.packagingNotRecorded': 'Packaging has not been recorded for this shift yet.',
+  'thermoRpt.packagingNotRecorded': 'No packing was issued to this line this shift.',
   'thermoRpt.noRolls': 'No roll was formed on this shift.',
   'thermoRpt.noPallets': 'No pallet was built on this shift.',
   'thermoRpt.notSet': 'not set',
@@ -731,8 +730,7 @@ export const en = {
     'This pallet is closed, not full. Reopen it to add more bags.',
   'reports.closedNotFullNote': 'stored as they are, not counted under a product',
   'refusal.pallet.closedReopenFirst': 'Pallet {0} is closed. Reopen it to add more bags.',
-  'refusal.pallet.closeEmpty':
-    'Pallet {0} has nothing on it. Cancel it instead, and its wooden pallet goes back to the store.',
+  'refusal.pallet.closeEmpty': 'Pallet {0} has nothing on it. Cancel it instead.',
   'refusal.pallet.closeNotBuilding':
     'Pallet {0} is not being built, so there is nothing to close.',
   'refusal.pallet.reopenNotClosed': 'Pallet {0} is not closed, so it cannot be reopened.',
@@ -921,8 +919,7 @@ export const en = {
     'Pallet {0} is finished. Take its bags off first if it was built by mistake.',
   'refusal.pallet.hasBagsOn':
     'Pallet {0} has bags on it. Take them off before cancelling it.',
-  'refusal.pallet.cancelledStartNew':
-    'Pallet {0} was cancelled and its wooden pallet went back to the store. Start a new one.',
+  'refusal.pallet.cancelledStartNew': 'Pallet {0} was cancelled. Start a new one.',
   'refusal.pallet.alreadyShipped': 'Pallet {0} has already been shipped.',
   'refusal.pallet.isFull': 'Pallet {0} is full. Start a new one for the next bag.',
   'refusal.pallet.bagDoesNotFit':
@@ -1122,7 +1119,7 @@ export const en = {
   'refusal.shiftSchedule.chooseActiveSupervisor':
     'Choose an active person as the supervisor.',
   'md.arabicName': 'Name in Arabic',
-  'md.arabicNameHint': 'Printed on the bag\'s label under the English name.',
+  'md.arabicNameHint': "Printed on the bag's label under the English name.",
   'thermo.addBags': 'Add bags',
   'thermo.lastBags': 'Last bags',
   'thermo.addBagsTitle': 'Add bags from roll',
@@ -1130,14 +1127,51 @@ export const en = {
   'thermo.bagsSoFar': 'Bags so far',
   'thermo.bagsToAdd': 'Bags to add',
   'thermo.totalAfterThis': 'Total after this entry',
-  'thermo.eachBagItsBarcode': 'Each new bag gets its own barcode. The pieces are worked out from the product this roll was made for.',
-  'thermo.runningEntryNote': 'The roll is still in the machine. Add the bags packed so far; add more as they come off.',
-  'thermo.lastEntryNote': 'The roll is out of the machine. Enter the bags made since the last entry, or 0 if there were none. This closes the count.',
+  'thermo.eachBagItsBarcode':
+    'Each new bag gets its own barcode. The pieces are worked out from the product this roll was made for.',
+  'thermo.runningEntryNote':
+    'The roll is still in the machine. Add the bags packed so far; add more as they come off.',
+  'thermo.lastEntryNote':
+    'The roll is out of the machine. Enter the bags made since the last entry, or 0 if there were none. This closes the count.',
   'thermo.closeCount': 'Close the count',
   'thermo.countClosedNow': 'The count is closed.',
-  'shiftCfg.shiftReportHint': 'The daily report of this line\'s shift: what happened, any problems, what the next shift should know. It is printed on the line\'s report in Reports.',
-  'refusal.inventory.receiveRawOnly': '{0} is not raw material. Inventory Manager - P receives it.',
-  'refusal.inventory.receivePackingOnly': '{0} is raw material. Inventory Manager - R receives it.',
+  'shiftCfg.shiftReportHint':
+    "The daily report of this line's shift: what happened, any problems, what the next shift should know. It is printed on the line's report in Reports.",
+  'refusal.inventory.receiveRawOnly':
+    '{0} is not raw material. Inventory Manager - P receives it.',
+  'refusal.inventory.receivePackingOnly':
+    '{0} is raw material. Inventory Manager - R receives it.',
+  'issue.kind': 'Kind',
+  'issue.kindRaw': 'Raw material',
+  'issue.kindPacking': 'Packing',
+  'issue.countBackIn': 'Count back in',
+  'issue.goingOutCounted': 'What is going out: how many, and their weight',
+  'issue.packingOnly': 'Packing only — bags, wooden pallets, shrink, tape and the rest.',
+  'refusal.issue.oneKindOnly':
+    'A ticket carries raw material or packing, not both. Issue them on two tickets.',
+  'refusal.issue.rawIsR': 'This is raw material. Inventory Manager - R issues it.',
+  'refusal.issue.packingIsP': 'This is packing. Inventory Manager - P issues it.',
+  'packaging.noShift': 'No shift is running, so there is no packing to show.',
+  'packaging.issuedByStore': 'Issued by Inventory Manager - P',
+  'packaging.nothingIssued': 'No packing has been issued to this line this shift.',
+  'packaging.tickets': 'Tickets:',
+  'extruderRpt.rawIssued': 'Raw material issued',
+  'extruderRpt.noRawIssued': 'No raw material was issued to this line this shift.',
+  'issue.count': 'Count',
+  'issue.weightKg': 'Weight (kg)',
+  'issue.required': 'required',
+  'issue.byWeight': 'by weight',
+  'issue.byCount': 'by count',
+  'issue.packingMeasureHint':
+    'Each needs its required figure: the weight for bags, the count for the rest. Give the other too — it is kept beside it.',
+  'issue.backIn': 'Back in',
+  'refusal.issue.weightRequired': '{0} goes by its weight. Give its weight in kg.',
+  'refusal.issue.countRequired': '{0} goes by its count. Give how many.',
+  'refusal.issue.measureBelowZero': '{0}: a count or a weight cannot be below nothing.',
+  'issue.pieces': 'pcs',
+  'materials.weighedWhenIssued': 'Weight required when issued',
+  'materials.weighedWhenIssuedHint':
+    'For the bags: they go out and come back by their weight, so keep this material in kg. Without it the count is required and the weight is optional.',
 } as const;
 
 /** Every key the screens may ask for. */

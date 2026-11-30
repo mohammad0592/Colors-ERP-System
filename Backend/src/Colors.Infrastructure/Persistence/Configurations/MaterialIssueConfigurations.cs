@@ -62,6 +62,10 @@ public class MaterialIssueTicketLineConfiguration
 
         builder.Property(e => e.IssuedQuantity).HasPrecision(18, 3);
         builder.Property(e => e.ReturnedQuantity).HasPrecision(18, 3);
+        builder.Property(e => e.IssuedCount).HasPrecision(18, 3);
+        builder.Property(e => e.IssuedWeight).HasPrecision(18, 3);
+        builder.Property(e => e.ReturnedCount).HasPrecision(18, 3);
+        builder.Property(e => e.ReturnedWeight).HasPrecision(18, 3);
 
         // Calculated from the two weighings, never stored.
         builder.Ignore(e => e.NetUsed);

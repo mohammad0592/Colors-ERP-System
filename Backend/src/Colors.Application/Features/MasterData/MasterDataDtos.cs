@@ -147,7 +147,9 @@ public sealed record MaterialDto(
     string? Notes,
     bool IsActive,
     bool CanDelete,
-    IReadOnlyList<MaterialPackagingDto> Packagings);
+    IReadOnlyList<MaterialPackagingDto> Packagings,
+    // Packing issued by weight — the bags (section 19.39).
+    bool WeighedWhenIssued = false);
 
 public sealed record SaveMaterialRequest(
     string Code,
@@ -157,7 +159,8 @@ public sealed record SaveMaterialRequest(
     decimal MinQuantity,
     decimal? UnitWeight,
     string? Notes,
-    IReadOnlyList<SaveMaterialPackagingRequest> Packagings);
+    IReadOnlyList<SaveMaterialPackagingRequest> Packagings,
+    bool WeighedWhenIssued = false);
 
 /// <summary>Body of the activate/deactivate endpoint. Master data is never deleted.</summary>
 public sealed record SetActiveRequest(bool IsActive);

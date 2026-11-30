@@ -1,5 +1,4 @@
 ﻿using Colors.Infrastructure.Services.Pallets;
-using Colors.Infrastructure.Services.Inventory;
 using Colors.Application.Features.Pallets;
 using Colors.Application.Features.Production;
 using Colors.Application.Features.Thermo;
@@ -911,7 +910,7 @@ public class ThermoTests(DatabaseFixture fixture)
         var ids = await FactoryData.CreateAsync(db, "CRX3");
         var run = await CountedAsync(db, ids, "CRX3", 2);
         var pallets = new PalletService(
-            db, new BarcodeService(db, TimeProvider.System), new StockLedger(db, TimeProvider.System), TimeProvider.System);
+            db, new BarcodeService(db, TimeProvider.System), TimeProvider.System);
         var pallet = (await pallets.StartPalletAsync(new StartPalletRequest(ids.ThermoShiftLineId, null), ids.UserId)).Value!;
         foreach (var bag in run.Bags)
         {
@@ -984,7 +983,7 @@ public class ThermoTests(DatabaseFixture fixture)
         Assert.Equal(ProducedBagStatus.Defective.ToString(), marked.Value!.Status);
 
         var pallets = new PalletService(
-            db, new BarcodeService(db, TimeProvider.System), new StockLedger(db, TimeProvider.System), TimeProvider.System);
+            db, new BarcodeService(db, TimeProvider.System), TimeProvider.System);
         var pallet = (await pallets.StartPalletAsync(new StartPalletRequest(ids.ThermoShiftLineId, null), ids.UserId)).Value!;
         var scanned = await pallets.ScanBagAsync(pallet.Id, new ScanBagRequest(bag.Barcode, null), ids.UserId);
         Assert.False(scanned.IsSuccess);
@@ -1076,7 +1075,7 @@ public class ThermoTests(DatabaseFixture fixture)
         var run = await CountedAsync(db, ids, "TRC2", 1);
         var bag = run.Bags[0];
         var pallets = new PalletService(
-            db, new BarcodeService(db, TimeProvider.System), new StockLedger(db, TimeProvider.System), TimeProvider.System);
+            db, new BarcodeService(db, TimeProvider.System), TimeProvider.System);
 
         var first = (await pallets.StartPalletAsync(new StartPalletRequest(ids.ThermoShiftLineId, null), ids.UserId)).Value!;
         var onFirst = await pallets.ScanBagAsync(first.Id, new ScanBagRequest(bag.Barcode, null), ids.UserId);

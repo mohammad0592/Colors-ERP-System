@@ -2,99 +2,65 @@
 
 namespace Colors.Application.Features.Packaging;
 
-// Shapes crossing the API for packaging. Specification section 10.
+// Shapes crossing the API for packaging. Specification sections 10 and 19.38.
 
 /// <summary>
-/// One packaging material on the form, ready to be filled in.
-///
-/// Three of them arrive already answered, because what the shift produced says how many
-/// were used. The rest are blank and typed, as the paper form has them.
+/// One packing material a line was given in a shift, over all its packing tickets: how
+/// much went out, how much came back, and so how much was used.
 /// </summary>
-public sealed record PackagingLineDto(
+public sealed record PackingIssuedMaterialDto(
     int MaterialId,
     string MaterialCode,
     string MaterialName,
     string UnitSymbol,
-    // LargeBag · SmallBag · WoodenPallet · None.
-    string CountedAs,
-    bool IsCounted,
-    decimal Quantity,
-    decimal? Weight,
-    // Quantity × the material's unit weight, when it has one. The gap against the
-    // weighed figure is packaging torn, wasted or used elsewhere.
-    decimal? ExpectedWeight,
-    decimal? WeightDifference,
-    // In stock now, so a figure larger than the store holds is obvious before saving.
-    decimal InStock);
+    decimal Issued,
+    decimal Returned,
+    // Issued less returned. Calculated, never stored.
+    decimal Used,
+    // The count and the weight, out, back and used (section 19.39). Null where none of
+    // its tickets gave that figure.
+    decimal? IssuedCount = null,
+    decimal? ReturnedCount = null,
+    decimal? UsedCount = null,
+    decimal? IssuedWeight = null,
+    decimal? ReturnedWeight = null,
+    decimal? UsedWeight = null);
 
-public sealed record PackagingConsumptionDto(
+/// <summary>One packing ticket behind those figures.</summary>
+public sealed record PackingTicketDto(
     int Id,
+    int TicketNumber,
+    string Status,
+    string IssuedByName,
+    DateTimeOffset CreatedAt);
+
+/// <summary>
+/// The packing one line of a shift was given by Inventory Manager - P (section 19.38).
+/// Read only: the store issues it and takes the leftover back; the line only sees it.
+/// </summary>
+public sealed record PackingIssuedDto(
     int ShiftLineId,
     string ProductionLineName,
     string ShiftName,
     DateOnly ProductionDate,
-    string RecordedByName,
-    DateTimeOffset RecordedAt,
-    string? Notes,
-    IReadOnlyList<PackagingLineDto> Lines);
+    IReadOnlyList<PackingIssuedMaterialDto> Materials,
+    IReadOnlyList<PackingTicketDto> Tickets);
 
 /// <summary>
-/// The form before it is saved: every packaging material, with the counted ones already
-/// filled in from the shift's own production.
-///
-/// The wooden pallet is not on it. That one leaves the store as each pallet is started,
-/// so there is nothing left to record here (specification section 10).
-/// </summary>
-public sealed record PackagingDraftDto(
-    int ShiftLineId,
-    string ProductionLineName,
-    string ShiftName,
-    DateOnly ProductionDate,
-    // What the counts were worked out from, so the operator can see why they are what
-    // they are rather than being handed a number to trust.
-    int BagsProduced,
-    // Shown for the shift's shape only — the wood for these is already out of the store.
-    int PalletsStarted,
-    bool AlreadyRecorded,
-    IReadOnlyList<PackagingLineDto> Lines);
-
-/// <summary>
-/// One line as the operator leaves it. The counted ones come back unchanged — the
-/// server works them out again rather than believing the screen.
-/// </summary>
-public sealed record SavePackagingLineRequest(
-    int MaterialId,
-    decimal Quantity,
-    decimal? Weight);
-
-public sealed record SavePackagingRequest(
-    int ShiftLineId,
-    IReadOnlyList<SavePackagingLineRequest> Lines,
-    string? Notes);
-
-/// <summary>
-/// Packaging consumption (specification section 10).
+/// The packing given to the lines (specification section 19.38).
 ///
 /// Declared here, implemented in Infrastructure.
 /// </summary>
 public interface IPackagingService
 {
-    Task<IReadOnlyList<PackagingConsumptionDto>> GetAllAsync(
-        int? shiftReportId = null,
-        CancellationToken cancellationToken = default);
-
     /// <summary>
-    /// The form for one line of a shift, with the counted materials already worked out.
+    /// The shift that is running: each of its lines that packs, with the packing it has been
+    /// given so far. Empty when no shift is open.
     /// </summary>
-    Task<Result<PackagingDraftDto>> GetDraftAsync(
+    Task<IReadOnlyList<PackingIssuedDto>> GetCurrentAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>The packing one line of a shift was given.</summary>
+    Task<Result<PackingIssuedDto>> GetForLineAsync(
         int shiftLineId,
-        CancellationToken cancellationToken = default);
-
-    /// <summary>
-    /// Records what the shift used and takes it out of the store — every line, or none.
-    /// </summary>
-    Task<Result<PackagingConsumptionDto>> SaveAsync(
-        SavePackagingRequest request,
-        int userId,
         CancellationToken cancellationToken = default);
 }

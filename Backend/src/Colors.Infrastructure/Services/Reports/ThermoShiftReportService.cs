@@ -2,9 +2,11 @@ using System.Globalization;
 using Colors.Application.Common.Models;
 using Colors.Application.Features.Reports;
 using Colors.Domain.Common;
+using Colors.Domain.Enums;
 using Colors.Infrastructure.Identity;
 using Colors.Infrastructure.Persistence;
 using Colors.Infrastructure.Services.MasterData;
+using Colors.Infrastructure.Services.Packaging;
 using Colors.Infrastructure.Services.Thermo;
 using Microsoft.EntityFrameworkCore;
 
@@ -109,7 +111,7 @@ public class ThermoShiftReportService(ColorsDbContext db) : IThermoShiftReportSe
             .ToList();
 
         var pallets = await PalletsAsync(line.Id, cancellationToken);
-        var (recorded, packaging) = await PackagingAsync(line.Id, cancellationToken);
+        var packaging = await PackagingAsync(line.Id, cancellationToken);
 
         var userIds = line.Workers.Where(w => w.UserId is not null).Select(w => w.UserId!.Value)
             .Concat(line.OperatorUserId is null ? [] : [line.OperatorUserId.Value])
@@ -156,7 +158,7 @@ public class ThermoShiftReportService(ColorsDbContext db) : IThermoShiftReportSe
             counted.Sum(p => p.TestReport!.PieceCount),
             products,
             pallets,
-            recorded,
+            packaging.Count > 0,
             packaging));
     }
 
@@ -235,29 +237,56 @@ public class ThermoShiftReportService(ColorsDbContext db) : IThermoShiftReportSe
             .ToList();
     }
 
-    /// <summary>What was recorded as used at the end of the shift, largest first.</summary>
-    private async Task<(bool Recorded, IReadOnlyList<ThermoReportPackagingDto> Lines)> PackagingAsync(
+    /// <summary>
+    /// The packing Inventory Manager - P issued the line this shift, by material: what went
+    /// out, what came back, and so what was used (section 19.38). A cancelled ticket was a
+    /// mistake and used nothing, so it is left out.
+    /// </summary>
+    private async Task<IReadOnlyList<ThermoReportPackagingDto>> PackagingAsync(
         int shiftLineId,
         CancellationToken cancellationToken)
     {
-        var consumption = await db.PackagingConsumptions
-            .Include(c => c.Lines).ThenInclude(l => l.Material).ThenInclude(m => m.BaseUnit)
-            .FirstOrDefaultAsync(c => c.ShiftLineId == shiftLineId, cancellationToken);
-
-        if (consumption is null)
-        {
-            return (false, []);
-        }
-
-        return (true, consumption.Lines
-            .Where(l => l.Quantity > 0)
-            .OrderBy(l => l.Material.Name)
-            .Select(l => new ThermoReportPackagingDto(
+        var lines = await db.MaterialIssueTicketLines
+            .Where(l => db.MaterialIssueTickets.Any(t => t.Id == l.TicketId
+                                                         && t.ShiftLineId == shiftLineId
+                                                         && t.Status != IssueTicketStatus.Cancelled))
+            .Where(l => !l.Material.Category.IssuedOnTickets)
+            .Select(l => new
+            {
                 l.Material.Name,
                 l.Material.BaseUnit.Symbol,
-                l.Quantity,
-                l.Weight))
-            .ToList());
+                l.IssuedQuantity,
+                l.ReturnedQuantity,
+                l.IssuedCount,
+                l.ReturnedCount,
+                l.IssuedWeight,
+                l.ReturnedWeight,
+            })
+            .ToListAsync(cancellationToken);
+
+        return lines
+            .GroupBy(l => new { l.Name, l.Symbol })
+            .Select(g =>
+            {
+                var issuedCount = PackingFigures.Sum(g.Select(l => l.IssuedCount));
+                var returnedCount = PackingFigures.Sum(g.Select(l => l.ReturnedCount));
+                var issuedWeight = PackingFigures.Sum(g.Select(l => l.IssuedWeight));
+                var returnedWeight = PackingFigures.Sum(g.Select(l => l.ReturnedWeight));
+                return new ThermoReportPackagingDto(
+                    g.Key.Name,
+                    g.Key.Symbol,
+                    g.Sum(l => l.IssuedQuantity),
+                    g.Sum(l => l.ReturnedQuantity),
+                    g.Sum(l => l.IssuedQuantity - l.ReturnedQuantity),
+                    issuedCount,
+                    returnedCount,
+                    PackingFigures.Used(issuedCount, returnedCount),
+                    issuedWeight,
+                    returnedWeight,
+                    PackingFigures.Used(issuedWeight, returnedWeight));
+            })
+            .OrderBy(p => p.MaterialName)
+            .ToList();
     }
 
     private static string? Format(TimeOnly? time) =>

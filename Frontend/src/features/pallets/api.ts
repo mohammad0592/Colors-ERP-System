@@ -61,7 +61,7 @@ export interface PalletDto extends PalletSummaryDto {
   shippingReversedAt: string | null;
   shippingReversedByName: string | null;
   shippingReversalReason: string | null;
-  /** Set only on a cancelled pallet. Its wooden pallet went back to the store. */
+  /** Set only on a cancelled pallet. */
   cancelledAt: string | null;
   cancelledByName: string | null;
   cancellationReason: string | null;

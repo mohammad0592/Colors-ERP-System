@@ -17,6 +17,28 @@ export interface IssueTicketLineDto {
   returnedQuantity: number;
   /** Issued minus returned — what was really used. Calculated, never stored. */
   netUsed: number;
+  /**
+   * Packing's two figures, out and back (section 19.39). The required one is also the
+   * quantity above; the other is null where it was not given. Null on raw material.
+   */
+  issuedCount: number | null;
+  issuedWeight: number | null;
+  returnedCount: number | null;
+  returnedWeight: number | null;
+  /** Packing that goes by its weight — the bags. Otherwise packing goes by its count. */
+  weighedWhenIssued: boolean;
+}
+
+/**
+ * One material going out or coming back. Raw material gives its weight as the quantity.
+ * Packing gives a count and a weight instead, the material's required one at least, and
+ * the server moves the store by that one (section 19.39).
+ */
+export interface MeasuredLine {
+  materialId: number;
+  quantity: number;
+  count?: number | null;
+  weight?: number | null;
 }
 
 export interface IssueTicketSummaryDto {
@@ -34,6 +56,8 @@ export interface IssueTicketSummaryDto {
   totalReturned: number;
   createdAt: string;
   closedAt: string | null;
+  /** Packing from Inventory Manager - P, not raw material (section 19.38). */
+  isPacking: boolean;
 }
 
 export interface IssueTicketDto {
@@ -53,12 +77,20 @@ export interface IssueTicketDto {
   lines: IssueTicketLineDto[];
   /** Why a ticket issued by mistake was cancelled (section 19.27). */
   cancellationReason: string | null;
+  /** Packing from Inventory Manager - P, not raw material (section 19.38). */
+  isPacking: boolean;
 }
 
+/** Which tickets to list: both kinds, or one storekeeper's own (section 19.38). */
+export type TicketScope = 'All' | 'RawOnly' | 'PackingOnly';
+
 export const materialIssueApi = {
-  list: (openOnly = false): Promise<IssueTicketSummaryDto[]> =>
+  list: (
+    openOnly = false,
+    scope: TicketScope = 'All',
+  ): Promise<IssueTicketSummaryDto[]> =>
     apiRequest<IssueTicketSummaryDto[]>(
-      `/api/material-issue?openOnly=${String(openOnly)}`,
+      `/api/material-issue?openOnly=${String(openOnly)}&scope=${scope}`,
     ),
 
   get: (id: number): Promise<IssueTicketDto> =>
@@ -67,15 +99,12 @@ export const materialIssueApi = {
   create: (body: {
     shiftLineId: number;
     notes: string | null;
-    lines: { materialId: number; quantity: number }[];
+    lines: MeasuredLine[];
   }): Promise<IssueTicketDto> =>
     apiRequest<IssueTicketDto>('/api/material-issue', { method: 'POST', body }),
 
   /** Weighs the leftover back in. May be called again as more comes back. */
-  recordReturns: (
-    id: number,
-    lines: { materialId: number; quantity: number }[],
-  ): Promise<IssueTicketDto> =>
+  recordReturns: (id: number, lines: MeasuredLine[]): Promise<IssueTicketDto> =>
     apiRequest<IssueTicketDto>(`/api/material-issue/${String(id)}/returns`, {
       method: 'POST',
       body: { lines },

@@ -8,25 +8,30 @@ import { RoleNames } from '../../lib/roles';
 import { inventoryApi } from '../inventory/api';
 import { shiftReportsApi } from '../shifts/api';
 import { formatDate } from '../shifts/shiftFormat';
-import { materialIssueApi, type IssueTicketDto } from './api';
+import { materialIssueApi, type IssueTicketDto, type TicketScope } from './api';
 import { IssueTicketDialog } from './IssueTicketDialog';
 import { NewTicketDialog } from './NewTicketDialog';
 
 /**
- * Material issue and return (specification section 7).
+ * Material issue and return (specification sections 7 and 19.38).
  *
- * The heart of the waste control: material out is weighed, leftover back is weighed,
- * and the difference is what was really used. A ticket left open is what stops its
- * shift from closing, so the open ones lead.
+ * Two kinds of ticket, the same steps. Raw material from Inventory Manager - R, weighed out
+ * and weighed back — the heart of the waste control. Packing from Inventory Manager - P,
+ * counted out and counted back, and shown on the line's Packaging screen and its report.
+ * Each storekeeper sees his own kind; one holding both sees both. A ticket left open is
+ * what stops its shift from closing, so the open ones lead.
  */
 export function MaterialIssuePage(): ReactElement {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const { hasRole } = useAuth();
-  // Tickets carry raw material, so they are the raw storekeeper's (section 19.37).
-  const canIssue = hasRole(RoleNames.Administrator, RoleNames.InventoryManagerR);
-  // The storekeeper's own mistake (section 19.27).
-  const canCancel = hasRole(RoleNames.Administrator, RoleNames.InventoryManagerR);
+  // Raw tickets are the raw storekeeper's, packing tickets the packing storekeeper's
+  // (sections 19.37 and 19.38). Each may also cancel his own mistake (section 19.27).
+  const canRaw = hasRole(RoleNames.Administrator, RoleNames.InventoryManagerR);
+  const canPacking = hasRole(RoleNames.Administrator, RoleNames.InventoryManagerP);
+  const canIssue = canRaw || canPacking;
+  const scope: TicketScope =
+    canRaw && canPacking ? 'All' : canRaw ? 'RawOnly' : 'PackingOnly';
 
   const [openOnly, setOpenOnly] = useState(true);
   const [creating, setCreating] = useState(false);
@@ -34,8 +39,8 @@ export function MaterialIssuePage(): ReactElement {
   const [actionError, setActionError] = useState<string | null>(null);
 
   const tickets = useQuery({
-    queryKey: ['issue-tickets', openOnly],
-    queryFn: () => materialIssueApi.list(openOnly),
+    queryKey: ['issue-tickets', openOnly, scope],
+    queryFn: () => materialIssueApi.list(openOnly, scope),
   });
 
   const shifts = useQuery({
@@ -58,15 +63,15 @@ export function MaterialIssuePage(): ReactElement {
     },
   });
 
-  // Only the lines that take raw material. Which those are is a tick box in Master
-  // Data, not a rule about a line's name (specification section 4).
+  // Every line of the open shift. Raw material goes only to the lines that take it —
+  // a tick box in Master Data, not a rule about a line's name (section 4); packing may go
+  // to any line. The dialog keeps to the right ones for the kind being issued.
   const openLines = (openShifts.data ?? []).flatMap((shift) =>
-    shift.lines
-      .filter((line) => line.takesRawMaterial)
-      .map((line) => ({
-        shiftLineId: line.id,
-        label: `${line.productionLineName} — shift ${shift.shiftName}, ${formatDate(shift.productionDate)}`,
-      })),
+    shift.lines.map((line) => ({
+      shiftLineId: line.id,
+      takesRawMaterial: line.takesRawMaterial,
+      label: `${line.productionLineName} — shift ${shift.shiftName}, ${formatDate(shift.productionDate)}`,
+    })),
   );
 
   function invalidate(): void {
@@ -148,6 +153,7 @@ export function MaterialIssuePage(): ReactElement {
           <thead>
             <tr className="border-b border-line text-xs tracking-wider text-ink-muted uppercase">
               <th className="px-4 py-3 font-semibold">{t('term.ticket')}</th>
+              <th className="px-4 py-3 font-semibold">{t('issue.kind')}</th>
               <th className="px-4 py-3 font-semibold">{t('field.goingTo')}</th>
               <th className="px-4 py-3 font-semibold">{t('term.shift')}</th>
               <th className="px-4 py-3 font-semibold">{t('field.status')}</th>
@@ -161,7 +167,7 @@ export function MaterialIssuePage(): ReactElement {
           <tbody>
             {tickets.data.length === 0 && (
               <tr>
-                <td colSpan={9} className="px-4 py-8 text-center text-ink-muted">
+                <td colSpan={10} className="px-4 py-8 text-center text-ink-muted">
                   {openOnly ? t('issue.nothingOutstanding') : t('issue.noTickets')}
                 </td>
               </tr>
@@ -169,6 +175,9 @@ export function MaterialIssuePage(): ReactElement {
             {tickets.data.map((ticket) => (
               <tr key={ticket.id} className="border-b border-line last:border-0">
                 <td className="px-4 py-3 font-bold text-ink">{ticket.ticketNumber}</td>
+                <td className="px-4 py-3">
+                  <KindBadge isPacking={ticket.isPacking} />
+                </td>
                 <td className="px-4 py-3 text-ink-soft">{ticket.productionLineName}</td>
                 <td className="px-4 py-3 text-ink-soft">
                   {ticket.shiftName} · {formatDate(ticket.productionDate)}
@@ -184,14 +193,16 @@ export function MaterialIssuePage(): ReactElement {
                   </span>
                 </td>
                 <td className="px-4 py-3 text-ink-soft">{ticket.lineCount}</td>
+                {/* Packing mixes pieces and kilograms (section 19.39), so a total
+                    across it means nothing; its figures are on the ticket itself. */}
                 <td className="px-4 py-3 text-end tabular-nums text-ink-soft">
-                  {ticket.totalIssued}
+                  {ticket.isPacking ? '—' : ticket.totalIssued}
                 </td>
                 <td className="px-4 py-3 text-end tabular-nums text-ink-soft">
-                  {ticket.totalReturned}
+                  {ticket.isPacking ? '—' : ticket.totalReturned}
                 </td>
                 <td className="px-4 py-3 text-end font-semibold tabular-nums text-ink">
-                  {ticket.totalIssued - ticket.totalReturned}
+                  {ticket.isPacking ? '—' : ticket.totalIssued - ticket.totalReturned}
                 </td>
                 <td className="px-4 py-3">
                   <div className="flex justify-end">
@@ -202,8 +213,10 @@ export function MaterialIssuePage(): ReactElement {
                         open.mutate(ticket.id);
                       }}
                     >
-                      {ticket.isOpen && canIssue
-                        ? t('issue.weighBackIn')
+                      {ticket.isOpen && (ticket.isPacking ? canPacking : canRaw)
+                        ? ticket.isPacking
+                          ? t('issue.countBackIn')
+                          : t('issue.weighBackIn')
                         : t('common.view')}
                     </button>
                   </div>
@@ -218,9 +231,10 @@ export function MaterialIssuePage(): ReactElement {
         <NewTicketDialog
           openLines={openLines}
           shifts={shifts.data}
-          // Raw material only. Offering packaging would invite a double count
-          // against the end-of-shift figures the system works out itself.
-          stock={stock.data.filter((m) => m.issuedOnTickets)}
+          // The server sends each storekeeper only his own kind of material.
+          stock={stock.data}
+          canRaw={canRaw}
+          canPacking={canPacking}
           onClose={() => {
             setCreating(false);
           }}
@@ -234,8 +248,8 @@ export function MaterialIssuePage(): ReactElement {
       {viewing !== null && (
         <IssueTicketDialog
           ticket={viewing}
-          canIssue={canIssue}
-          canCancel={canCancel}
+          canIssue={viewing.isPacking ? canPacking : canRaw}
+          canCancel={viewing.isPacking ? canPacking : canRaw}
           onClose={() => {
             setViewing(null);
           }}
@@ -246,6 +260,21 @@ export function MaterialIssuePage(): ReactElement {
         />
       )}
     </>
+  );
+}
+
+/** Raw material or packing — whose ticket it is (section 19.38). */
+function KindBadge({ isPacking }: { isPacking: boolean }): ReactElement {
+  const { t } = useTranslation();
+  return (
+    <span
+      className={[
+        'rounded-full px-2.5 py-0.5 text-xs font-semibold',
+        isPacking ? 'bg-brand-50 text-brand-700' : 'bg-canvas text-ink-soft',
+      ].join(' ')}
+    >
+      {isPacking ? t('issue.kindPacking') : t('issue.kindRaw')}
+    </span>
   );
 }
 

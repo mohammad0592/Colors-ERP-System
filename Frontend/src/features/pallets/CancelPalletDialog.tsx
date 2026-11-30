@@ -14,9 +14,9 @@ interface CancelPalletDialogProps {
 /**
  * Cancelling a pallet started by mistake (specification section 10).
  *
- * The wooden pallet came out of the store the moment this one was started, so cancelling
- * puts it back. Only ever offered on an empty pallet — once a bag is on it the wood is
- * under the bags, and taking the bags off is the way back.
+ * Only ever offered on an empty pallet — once a bag is on it, taking the bags off is the
+ * way back. Nothing moves in the store: the wood came on a packing ticket, and what the line
+ * does not use goes back on that ticket (section 19.38).
  */
 export function CancelPalletDialog({
   palletId,
@@ -87,9 +87,6 @@ export function CancelPalletDialog({
         >
           {isSaving ? 'Saving…' : t('pallets.cancelThis')}
         </button>
-        <p className="mt-2 text-xs text-ink-muted">
-          {t('pallets.woodGoesBack')}
-        </p>
       </form>
     </Modal>
   );

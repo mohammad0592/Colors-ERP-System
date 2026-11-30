@@ -22,7 +22,9 @@ public sealed record MaterialStockDto(
     decimal CurrentQuantity,
     decimal MinQuantity,
     bool IsBelowMinimum,
-    DateTimeOffset? LastUpdated);
+    DateTimeOffset? LastUpdated,
+    // Packing issued by weight — the bags (section 19.39).
+    bool WeighedWhenIssued = false);
 
 /// <summary>A line of the ledger — what moved, which way, who did it and why.</summary>
 public sealed record InventoryMovementDto(

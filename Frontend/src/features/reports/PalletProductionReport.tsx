@@ -44,7 +44,7 @@ export function PalletProductionReport({ range }: { range: DateRange }): ReactEl
           {t('reports.closedNotFullNote')}
         </Figure>
         <Figure label={t('reports.cancelled')} value={String(data.palletsCancelled)}>
-          their wood went back to the store
+          started by mistake, before any bag
         </Figure>
         <Figure
           label={t('reports.startedAltogether')}

@@ -1,72 +1,56 @@
 import { apiRequest } from '../../lib/apiClient';
 
 /**
- * Packaging consumption, mirroring Colors.Application.Features.Packaging.
- * Specification section 10.
+ * The packing given to the lines, mirroring Colors.Application.Features.Packaging.
+ * Specification sections 10 and 19.38.
+ *
+ * Read only: packing leaves the store on a packing ticket from Inventory Manager - P, and
+ * the line sees what it was given.
  */
 
-export type CountedAs = 'None' | 'LargeBag' | 'SmallBag' | 'WoodenPallet';
-
-export interface PackagingLineDto {
+/** One packing material a line was given in a shift, over all its packing tickets. */
+export interface PackingIssuedMaterialDto {
   materialId: number;
   materialCode: string;
   materialName: string;
   unitSymbol: string;
-  countedAs: CountedAs;
-  /** True when the quantity comes from what the shift produced, not from a person. */
-  isCounted: boolean;
-  quantity: number;
-  weight: number | null;
-  /** Quantity × the material's unit weight, where it has one. */
-  expectedWeight: number | null;
-  /** Weighed minus expected. The gap is packaging torn, wasted or used elsewhere. */
-  weightDifference: number | null;
-  inStock: number;
-}
-
-export interface PackagingConsumptionDto {
-  id: number;
-  shiftLineId: number;
-  productionLineName: string;
-  shiftName: string;
-  productionDate: string;
-  recordedByName: string;
-  recordedAt: string;
-  notes: string | null;
-  lines: PackagingLineDto[];
-}
-
-export interface PackagingDraftDto {
-  shiftLineId: number;
-  productionLineName: string;
-  shiftName: string;
-  productionDate: string;
-  /** Shown so the operator can see why the counts are what they are. */
-  bagsProduced: number;
+  issued: number;
+  returned: number;
+  /** Issued less returned. */
+  used: number;
   /**
-   * Shown for the shift's shape only. The wood for these pallets is already out of the
-   * store — it left as each one was started, so it is not a line on this form.
+   * The count and the weight, out, back and used (section 19.39). Null where none of
+   * its tickets gave that figure.
    */
-  palletsStarted: number;
-  alreadyRecorded: boolean;
-  lines: PackagingLineDto[];
+  issuedCount: number | null;
+  returnedCount: number | null;
+  usedCount: number | null;
+  issuedWeight: number | null;
+  returnedWeight: number | null;
+  usedWeight: number | null;
+}
+
+export interface PackingTicketDto {
+  id: number;
+  ticketNumber: number;
+  status: string;
+  issuedByName: string;
+  createdAt: string;
+}
+
+/** The packing one line of a shift was given. */
+export interface PackingIssuedDto {
+  shiftLineId: number;
+  productionLineName: string;
+  shiftName: string;
+  /** "yyyy-MM-dd" */
+  productionDate: string;
+  materials: PackingIssuedMaterialDto[];
+  tickets: PackingTicketDto[];
 }
 
 export const packagingApi = {
-  list: (shiftReportId?: number): Promise<PackagingConsumptionDto[]> => {
-    const query =
-      shiftReportId === undefined ? '' : `?shiftReportId=${String(shiftReportId)}`;
-    return apiRequest<PackagingConsumptionDto[]>(`/api/packaging${query}`);
-  },
-
-  /** The form, with the three counted materials already worked out. */
-  draft: (shiftLineId: number): Promise<PackagingDraftDto> =>
-    apiRequest<PackagingDraftDto>(`/api/packaging/draft/${String(shiftLineId)}`),
-
-  save: (body: {
-    shiftLineId: number;
-    lines: { materialId: number; quantity: number; weight: number | null }[];
-    notes: string | null;
-  }): Promise<PackagingConsumptionDto> =>
-    apiRequest<PackagingConsumptionDto>('/api/packaging', { method: 'POST', body }),
+  /** The running shift's packing lines, with what each has been given so far. */
+  current: (): Promise<PackingIssuedDto[]> =>
+    apiRequest<PackingIssuedDto[]>('/api/packaging/current'),
 };

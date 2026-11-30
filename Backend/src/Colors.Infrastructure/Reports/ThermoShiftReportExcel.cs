@@ -327,10 +327,15 @@ public class ThermoShiftReportExcel : IThermoShiftReportExcel
     /// The packaging used, under the factory's own material names. The form has six boxes;
     /// a seventh material would have nowhere to go, so the six largest are kept.
     /// </summary>
+    /// <summary>
+    /// The form's packaging block: a material a column, its count under it and its weight
+    /// below that — what the line used of what Inventory Manager - P issued it, issued less
+    /// brought back (sections 19.38 and 19.39). A figure nobody gave is a dash.
+    /// </summary>
     private static void WritePackaging(IXLWorksheet sheet, ThermoShiftReportDto report, int headerRow)
     {
         var used = report.Packaging
-            .OrderByDescending(p => p.Quantity)
+            .OrderByDescending(p => p.Used)
             .Take(PackagingColumns)
             .ToList();
 
@@ -350,8 +355,8 @@ public class ThermoShiftReportExcel : IThermoShiftReportExcel
             }
 
             header.Value = used[i].MaterialName;
-            count.Value = used[i].Quantity;
-            weight.Value = used[i].Weight is null ? "-" : (XLCellValue)used[i].Weight!.Value;
+            count.Value = used[i].UsedCount is { } usedCount ? usedCount : "-";
+            weight.Value = used[i].UsedWeight is { } usedWeight ? usedWeight : "-";
         }
     }
 

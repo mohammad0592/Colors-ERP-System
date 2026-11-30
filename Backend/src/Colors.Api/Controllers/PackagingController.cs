@@ -1,53 +1,32 @@
-using System.Security.Claims;
 using Colors.Application.Features.Packaging;
-using Colors.Domain.Constants;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Colors.Api.Controllers;
 
 /// <summary>
-/// Packaging consumption (specification section 10).
+/// The packing given to the lines (specification sections 10 and 19.38).
 ///
-/// Recorded by the Thermo Operator at the end of the shift. Reading is open wider:
-/// the supervisor closing a shift needs to see whether it was written down.
+/// Read only. Packing leaves the store on a packing ticket from Inventory Manager - P —
+/// Material Issue is where it is written — and the line only sees what it was given.
+/// Open to anyone signed in, as the line's other records are.
 /// </summary>
 [ApiController]
 [Route("api/packaging")]
 [Authorize]
 public class PackagingController(IPackagingService packaging) : ApiControllerBase
 {
-    private const string CanRecord = $"{RoleNames.Administrator},{RoleNames.ThermoOperator}";
-
-    [HttpGet]
-    public async Task<IActionResult> GetAll(
-        [FromQuery] int? shiftReportId = null,
-        CancellationToken cancellationToken = default)
+    /// <summary>The running shift's packing lines, with what each has been given so far.</summary>
+    [HttpGet("current")]
+    public async Task<IActionResult> GetCurrent(CancellationToken cancellationToken)
     {
-        return Ok(await packaging.GetAllAsync(shiftReportId, cancellationToken));
+        return Ok(await packaging.GetCurrentAsync(cancellationToken));
     }
 
-    /// <summary>
-    /// The form for one line of a shift, with the three counted materials already worked
-    /// out from what it produced.
-    /// </summary>
-    [HttpGet("draft/{shiftLineId:int}")]
-    public async Task<IActionResult> GetDraft(int shiftLineId, CancellationToken cancellationToken)
+    /// <summary>What one line of a shift was given.</summary>
+    [HttpGet("lines/{shiftLineId:int}")]
+    public async Task<IActionResult> GetForLine(int shiftLineId, CancellationToken cancellationToken)
     {
-        return ToResponse(await packaging.GetDraftAsync(shiftLineId, cancellationToken));
+        return ToResponse(await packaging.GetForLineAsync(shiftLineId, cancellationToken));
     }
-
-    /// <summary>Records what was used and takes it out of the store — every line, or none.</summary>
-    [HttpPost]
-    [Authorize(Roles = CanRecord)]
-    public async Task<IActionResult> Save(
-        [FromBody] SavePackagingRequest request,
-        CancellationToken cancellationToken)
-    {
-        return ToResponse(await packaging.SaveAsync(request, CurrentUserId(), cancellationToken));
-    }
-
-    /// <summary>Who is acting. From the token, never from the body.</summary>
-    private int CurrentUserId() =>
-        int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : 0;
 }

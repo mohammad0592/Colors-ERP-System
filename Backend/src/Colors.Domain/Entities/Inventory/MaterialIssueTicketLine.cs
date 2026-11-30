@@ -32,4 +32,18 @@ public class MaterialIssueTicketLine
     /// two weighings, and a third column could only ever disagree with them.
     /// </summary>
     public decimal NetUsed => IssuedQuantity - ReturnedQuantity;
+
+    // Packing is recorded by both its count and its weight (specification section 19.39):
+    // seven plastic hoods, 2 kg. One of the two is required — the weight for a material
+    // issued by weight, the count for any other — and it is also the quantity above, the
+    // figure the store moves by. The other is kept beside it when somebody gives it.
+    // Raw material is weighed only, so on its lines both stay empty.
+
+    public decimal? IssuedCount { get; set; }
+
+    public decimal? IssuedWeight { get; set; }
+
+    public decimal? ReturnedCount { get; set; }
+
+    public decimal? ReturnedWeight { get; set; }
 }

@@ -1,15 +1,12 @@
 ﻿using Colors.Application.Common.Models;
 using Colors.Application.Features.Barcodes;
 using Colors.Application.Features.Pallets;
-using Colors.Domain.Constants;
-using Colors.Domain.Entities.MasterData;
 using Colors.Domain.Entities.Packaging;
 using Colors.Domain.Entities.Production;
 using Colors.Domain.Common;
 using Colors.Domain.Enums;
 using Colors.Infrastructure.Identity;
 using Colors.Infrastructure.Persistence;
-using Colors.Infrastructure.Services.Inventory;
 using Microsoft.EntityFrameworkCore;
 
 namespace Colors.Infrastructure.Services.Pallets;
@@ -25,7 +22,6 @@ namespace Colors.Infrastructure.Services.Pallets;
 public class PalletService(
     ColorsDbContext db,
     IBarcodeService barcodes,
-    StockLedger ledger,
     TimeProvider timeProvider) : IPalletService
 {
     public async Task<IReadOnlyList<PalletSummaryDto>> GetPalletsAsync(
@@ -132,11 +128,12 @@ public class PalletService(
             return Invalid(ShiftWork.RefusalFor(shiftLine.ShiftReport));
         }
 
-        // The pallet and the wood it is built on are one act. It has no code yet: a
-        // pallet's code carries the time it was finished, so it is given one when it is
-        // full or closed, and its label is printed then (section 19.26).
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-
+        // No code yet: a pallet's code carries the time it was finished, so it is given one
+        // when it is full or closed, and its label is printed then (section 19.26).
+        //
+        // No wood leaves the store here either. The wooden pallets go out on a packing
+        // ticket from Inventory Manager - P with the rest of the line's packing (section
+        // 19.38); taking one off again as the pallet starts would count each one twice.
         var pallet = new WoodenPallet
         {
             PalletNumber = await NextNumberAsync(
@@ -149,39 +146,6 @@ public class PalletService(
 
         db.WoodenPallets.Add(pallet);
         await db.SaveChangesAsync(cancellationToken);
-
-        // The wood leaves the store now, not at the end of the shift. That is when the
-        // operator picks it up, and it is what makes the store's figure true all day
-        // instead of only after a shift closes (specification section 10).
-        //
-        // It is also the whole guard. The ledger refuses to go below nothing, so a
-        // factory out of wooden pallets cannot start one — no separate check needed,
-        // and no way for the two to disagree.
-        var wood = await WoodenPalletMaterialAsync(cancellationToken);
-
-        if (wood is not null)
-        {
-            var taken = await ledger.PostAsync(
-                wood.Id,
-                MovementTypeNames.PackagingConsumption,
-                1m,
-                userId,
-                $"Pallet {pallet.PalletNumber} started on {shiftLine.ProductionLine.Name}, "
-                + $"shift {shiftLine.ShiftReport.Shift.Name} "
-                + $"{shiftLine.ShiftReport.ProductionDate:dd/MM/yyyy}",
-                null,
-                shiftLine.ShiftReportId,
-                cancellationToken);
-
-            if (!taken.IsSuccess)
-            {
-                await transaction.RollbackAsync(cancellationToken);
-                db.ChangeTracker.Clear();
-                return Invalid(taken.Message ?? "There is no wooden pallet to build on.");
-            }
-        }
-
-        await transaction.CommitAsync(cancellationToken);
 
         return await LoadAsync(pallet.Id, cancellationToken);
     }
@@ -242,48 +206,16 @@ public class PalletService(
             return Invalid(ShiftWork.RefusalFor(shiftLine.ShiftReport));
         }
 
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-
+        // Nothing goes back to the store: the wood was issued on a packing ticket, and what
+        // the line did not use comes back on that ticket (section 19.38).
         pallet.CancelledAt = timeProvider.GetUtcNow();
         pallet.CancelledByUserId = userId;
         pallet.CancellationReason = reason;
 
         await db.SaveChangesAsync(cancellationToken);
 
-        var wood = await WoodenPalletMaterialAsync(cancellationToken);
-
-        if (wood is not null)
-        {
-            var returned = await ledger.PostAsync(
-                wood.Id,
-                MovementTypeNames.Return,
-                1m,
-                userId,
-                $"Pallet {pallet.PalletNumber} cancelled: {reason}",
-                null,
-                shiftLine.ShiftReportId,
-                cancellationToken);
-
-            if (!returned.IsSuccess)
-            {
-                await transaction.RollbackAsync(cancellationToken);
-                db.ChangeTracker.Clear();
-                return Invalid(returned.Message ?? "The wooden pallet could not go back.");
-            }
-        }
-
-        await transaction.CommitAsync(cancellationToken);
-
         return await LoadAsync(pallet.Id, cancellationToken);
     }
-
-    /// <summary>
-    /// The material a pallet is built on, or null where the factory has not said which
-    /// one it is. Only one material can be it — a unique index sees to that.
-    /// </summary>
-    private Task<Material?> WoodenPalletMaterialAsync(CancellationToken cancellationToken) =>
-        db.Materials.FirstOrDefaultAsync(
-            m => m.CountedAs == CountedPackaging.WoodenPallet && m.IsActive, cancellationToken);
 
     public async Task<Result<PalletDto>> ClosePalletAsync(
         int palletId,
@@ -308,7 +240,7 @@ public class PalletService(
         {
             case PalletStatus.Empty:
                 return Invalid(
-                    $"Pallet {pallet.PalletNumber} has nothing on it. Cancel it instead, and its wooden pallet goes back to the store.",
+                    $"Pallet {pallet.PalletNumber} has nothing on it. Cancel it instead.",
                     "pallet.closeEmpty",
                     pallet.PalletNumber.ToString());
             case PalletStatus.Opened:
@@ -380,8 +312,7 @@ public class PalletService(
         if (pallet.CancelledAt is not null)
         {
             return Invalid(
-                $"Pallet {pallet.PalletNumber} was cancelled and its wooden pallet went "
-                + "back to the store. Start a new one.",
+                $"Pallet {pallet.PalletNumber} was cancelled. Start a new one.",
                 "pallet.cancelledStartNew",
                 pallet.PalletNumber.ToString());
         }

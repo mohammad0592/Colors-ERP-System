@@ -54,6 +54,14 @@ public class Material : MasterEntity
     /// </summary>
     public bool IsRecycledOutput { get; set; }
 
+    /// <summary>
+    /// Packing issued by its weight (specification section 19.39) — the bags. Its weight is
+    /// required on a packing ticket and its count is optional; any other packing is the
+    /// other way round. Kept in kilograms for the same reason: the required figure is the
+    /// one the store moves by, so a weighed material's stock is a weight.
+    /// </summary>
+    public bool WeighedWhenIssued { get; set; }
+
     /// <summary>Reserved for a future version; v1 barcodes rolls, bags and pallets only.</summary>
     public bool BarcodeTracked { get; set; }
 

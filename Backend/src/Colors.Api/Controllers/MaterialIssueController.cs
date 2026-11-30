@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Colors.Application.Features.Inventory;
 using Colors.Application.Features.MaterialIssue;
 using Colors.Domain.Constants;
 using Microsoft.AspNetCore.Authorization;
@@ -18,20 +19,23 @@ namespace Colors.Api.Controllers;
 [Authorize]
 public class MaterialIssueController(IMaterialIssueService tickets) : ApiControllerBase
 {
-    // Tickets carry raw material only, so they are the raw storekeeper's (section 19.37).
-    private const string CanIssue = $"{RoleNames.Administrator},{RoleNames.InventoryManagerR}";
+    // Raw tickets are the raw storekeeper's, packing tickets the packing storekeeper's
+    // (sections 19.37 and 19.38). Which kind each may touch is checked on the ticket.
+    private const string CanIssue =
+        $"{RoleNames.Administrator},{RoleNames.InventoryManagerR},{RoleNames.InventoryManagerP}";
 
     // The storekeeper who issued it may cancel his own mistake (19.27). The supervisor once
     // could too; the store is the storekeeper's alone now (19.31).
-    private const string CanCancel = $"{RoleNames.Administrator},{RoleNames.InventoryManagerR}";
+    private const string CanCancel = CanIssue;
 
     [HttpGet]
     public async Task<IActionResult> GetAll(
         [FromQuery] int? shiftReportId = null,
         [FromQuery] bool openOnly = false,
+        [FromQuery] MaterialScope scope = MaterialScope.All,
         CancellationToken cancellationToken = default)
     {
-        return Ok(await tickets.GetAllAsync(shiftReportId, openOnly, cancellationToken));
+        return Ok(await tickets.GetAllAsync(shiftReportId, openOnly, scope, cancellationToken));
     }
 
     [HttpGet("{id:int}")]
@@ -47,7 +51,7 @@ public class MaterialIssueController(IMaterialIssueService tickets) : ApiControl
         [FromBody] CreateIssueTicketRequest request,
         CancellationToken cancellationToken)
     {
-        return ToResponse(await tickets.CreateAsync(request, CurrentUserId(), cancellationToken));
+        return ToResponse(await tickets.CreateAsync(request, CurrentUserId(), Scope(), cancellationToken));
     }
 
     /// <summary>Weighs the leftover back in. May be called again as more comes back.</summary>
@@ -59,7 +63,7 @@ public class MaterialIssueController(IMaterialIssueService tickets) : ApiControl
         CancellationToken cancellationToken)
     {
         return ToResponse(
-            await tickets.RecordReturnsAsync(id, request, CurrentUserId(), cancellationToken));
+            await tickets.RecordReturnsAsync(id, request, CurrentUserId(), Scope(), cancellationToken));
     }
 
     /// <summary>
@@ -72,7 +76,7 @@ public class MaterialIssueController(IMaterialIssueService tickets) : ApiControl
         [FromBody] CancelTicketRequest request,
         CancellationToken cancellationToken)
     {
-        return ToResponse(await tickets.CancelAsync(id, request, CurrentUserId(), cancellationToken));
+        return ToResponse(await tickets.CancelAsync(id, request, CurrentUserId(), Scope(), cancellationToken));
     }
 
     /// <summary>Closes the ticket. Whatever has not come back counts as used.</summary>
@@ -80,10 +84,28 @@ public class MaterialIssueController(IMaterialIssueService tickets) : ApiControl
     [Authorize(Roles = CanIssue)]
     public async Task<IActionResult> Close(int id, CancellationToken cancellationToken)
     {
-        return ToResponse(await tickets.CloseAsync(id, CurrentUserId(), cancellationToken));
+        return ToResponse(await tickets.CloseAsync(id, CurrentUserId(), Scope(), cancellationToken));
     }
 
     /// <summary>Who is acting. From the token, never from the body.</summary>
     private int CurrentUserId() =>
         int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : 0;
+
+    /// <summary>
+    /// The kind of ticket this person may handle: the administrator either, each
+    /// storekeeper his own, one holding both roles either (section 19.38).
+    /// </summary>
+    private MaterialScope Scope()
+    {
+        if (User.IsInRole(RoleNames.Administrator))
+        {
+            return MaterialScope.All;
+        }
+
+        var raw = User.IsInRole(RoleNames.InventoryManagerR);
+        var packing = User.IsInRole(RoleNames.InventoryManagerP);
+        return raw && packing ? MaterialScope.All
+            : raw ? MaterialScope.RawOnly
+            : MaterialScope.PackingOnly;
+    }
 }

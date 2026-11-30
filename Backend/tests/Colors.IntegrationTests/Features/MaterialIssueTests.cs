@@ -283,25 +283,6 @@ public class MaterialIssueTests(DatabaseFixture fixture)
     }
 
     [Fact]
-    public async Task Packaging_cannot_go_out_on_a_ticket()
-    {
-        await using var db = fixture.CreateContext();
-        var ids = await FactoryData.CreateAsync(db, "ISS13");
-        await StockUp(db, ids.GppsId, ids.UserId, 1000);
-        await StockUp(db, ids.LargeBagsId, ids.UserId, 500);
-
-        // It would be counted twice — the system already works packaging out from what
-        // was produced — and it would ask somebody to weigh bags counted in pieces.
-        var ticket = await NewService(db).CreateAsync(
-            new CreateIssueTicketRequest(ids.ShiftLineId, null,
-                [new IssueLineRequest(ids.LargeBagsId, 20)]),
-            ids.UserId);
-
-        Assert.False(ticket.IsSuccess);
-        Assert.Contains("raw material", ticket.Message!, StringComparison.OrdinalIgnoreCase);
-    }
-
-    [Fact]
     public async Task A_ticket_mixing_raw_material_and_packaging_issues_neither()
     {
         await using var db = fixture.CreateContext();
@@ -309,6 +290,7 @@ public class MaterialIssueTests(DatabaseFixture fixture)
         await StockUp(db, ids.GppsId, ids.UserId, 1000);
         await StockUp(db, ids.LargeBagsId, ids.UserId, 500);
 
+        // Raw material and packing come from different storekeepers (section 19.38).
         var ticket = await NewService(db).CreateAsync(
             new CreateIssueTicketRequest(ids.ShiftLineId, null,
             [

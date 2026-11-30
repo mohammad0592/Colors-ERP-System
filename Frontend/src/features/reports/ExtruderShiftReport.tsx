@@ -265,6 +265,42 @@ export function ExtruderShiftReport({
         </Block>
       )}
 
+      {/* What Inventory Manager - R issued the line this shift (section 19.38). */}
+      <Block title={t('extruderRpt.rawIssued')}>
+        {(report.rawIssued ?? []).length === 0 ? (
+          <p className="p-4 text-sm text-ink-muted">{t('extruderRpt.noRawIssued')}</p>
+        ) : (
+          <table className="w-full text-start text-sm">
+            <thead>
+              <tr className="border-b border-line text-xs tracking-wider text-ink-muted uppercase">
+                <Th>{t('term.material')}</Th>
+                <Th end>{t('field.out')}</Th>
+                <Th end>{t('action.back')}</Th>
+                <Th end>{t('field.used')}</Th>
+              </tr>
+            </thead>
+            <tbody>
+              {(report.rawIssued ?? []).map((material) => (
+                <tr
+                  key={material.materialCode}
+                  className="border-b border-line last:border-0"
+                >
+                  <td className="px-3 py-2 font-medium text-ink">
+                    {material.materialName}{' '}
+                    <span className="text-xs text-ink-muted">
+                      {material.materialCode} · {material.unitSymbol}
+                    </span>
+                  </td>
+                  <Num value={material.issued} />
+                  <Num value={material.returned} />
+                  <Num value={material.used} />
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Block>
+
       {/* The line's shift report, written on its shift configuration (section 19.36). */}
       {report.notes !== null && (
         <Block title={t('shiftCfg.lineNotes')}>

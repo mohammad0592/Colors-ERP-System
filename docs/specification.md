@@ -356,7 +356,7 @@ counting and testing what came out, and building the pallets.
 |---|---|---|
 | Administrator | Users, master data, **recipes**, the **audit log**, system settings, backups, corrections | — |
 | Supervisor | Opens, closes and plans shifts, inventory adjustments, approves corrections, ships pallets. **Not** material issue, recipes or the audit log (19.31) | — |
-| Inventory Manager - P | The store, all but the raw material: receives packing and consumables; sees the packing, rolls, bags and pallets (19.37) | Store |
+| Inventory Manager - P | The store, all but the raw material: receives packing and consumables, issues them to the lines on packing tickets and takes back what is not used; sees the packing, rolls, bags and pallets (19.37, 19.38) | Store |
 | Inventory Manager - R | The raw material only: receives it, issues tickets, records returns, cancels a ticket issued by mistake; sees the raw material (19.37) | Store |
 | Extruder Operator | Creates batches and rolls, prints roll barcodes, weighs the rolls and records the **roll test reports** — plate weight, four thickness readings, absorbency. Sees the materials and the rolls in Inventory — **not** the bags or pallets (19.32) | 1 |
 | Thermo Operator | Consumes rolls, records forming, **counts the bags** and records the **thermo test reports**, builds the pallets and records the packaging, fills in his line's shift configuration. Sees the packing material, rolls, bags and pallets in Inventory — **not** the raw material (19.32) | 2 |
@@ -413,9 +413,11 @@ A flag on the line, not a check on its name: renaming a line, or adding a second
 **`MaterialCategories`** — Id · Name · **IssuedOnTickets** · IsActive
 Three rows: Raw Material, Packaging Material, Consumable.
 
-`IssuedOnTickets` is true for **Raw Material only**. It decides what may go out on an
-issue ticket (section 7), and it exists because the two kinds of material leave the
-store in completely different ways:
+`IssuedOnTickets` is true for **Raw Material only**. It marks what is **raw** — what goes
+to the mixer and feeds the waste control (section 7). *Changed in 19.38:* packing now goes
+out on a ticket too, from its own storekeeper, so the flag no longer decides **whether** a
+material may go on a ticket but **which** kind of ticket and which storekeeper. The table
+below is how the two left the store before that change:
 
 | | Raw material | Packaging |
 |---|---|---|
@@ -708,12 +710,14 @@ The reason it exists, in the owner's words: *"the workers are not careful about 
 | Status | `Open` · `Closed` |
 | CreatedAt · ClosedAt · Notes | |
 
-**Raw material only.** A ticket may only carry materials whose category has
-`IssuedOnTickets` set — in practice, resin and additives. Packaging never appears here:
-it does not go to the mixer, nothing comes back from it, and the system already counts
-it from what was produced (section 11).
+**One kind a ticket** (19.38). A **raw** ticket carries materials whose category has
+`IssuedOnTickets` set — resin and additives — goes to a line that takes raw material, and
+is Inventory Manager - R's. A **packing** ticket carries everything else — bags, wooden
+pallets, shrink, tape — goes to any line, goes out by its count and its weight (19.39),
+and is Inventory Manager - P's. The two never share a ticket, and only raw tickets reach the waste control,
+the consumption report and the trace of a roll's mix.
 
-**`MaterialIssueTicketLines`** — Id · TicketId (FK) · MaterialId (FK) · **IssuedQuantity** · **ReturnedQuantity** · unique on (TicketId, MaterialId)
+**`MaterialIssueTicketLines`** — Id · TicketId (FK) · MaterialId (FK) · **IssuedQuantity** · **ReturnedQuantity** · IssuedCount · IssuedWeight · ReturnedCount · ReturnedWeight (nullable, packing's two figures — 19.39) · unique on (TicketId, MaterialId)
 
 `NetUsed = IssuedQuantity − ReturnedQuantity`, calculated.
 
@@ -1104,6 +1108,11 @@ Shipping, completing and cancelling are *events*, so they are dates. Empty and O
 
 ### A pallet needs a pallet
 
+*Changed in 19.38:* starting a pallet no longer takes a wooden pallet out of the store. The
+wooden pallets go out on a packing ticket from Inventory Manager - P with the rest of the
+line's packing, and taking one again as each pallet starts would count it twice. What
+follows is how it worked before.
+
 **One empty wooden pallet leaves the store the moment a pallet is started**, charged to the shift it was started on. That is when the operator picks it up off the stack, so that is when the store should say so.
 
 It follows the floor rather than the paperwork. A pallet that was started used a pallet of wood whether or not it was ever filled — the wood is under the bags either way. And the store's figure is true all day instead of only after a shift closes.
@@ -1218,6 +1227,12 @@ This is the rule the database enforces, not the application. Application code al
 **Partial pallets are normal.** The two unnumbered groups on the paper form (14 bags and 2 bags) are simply `Opened` pallets waiting for more bags. Nothing needs to force them closed.
 
 ### Packaging materials
+
+*Changed in 19.38:* packing is no longer recorded by the line at the end of the shift. It
+leaves the store on a packing ticket from Inventory Manager - P, and what is not used comes
+back on that ticket; the thermo's *Packaging* screen only shows what it was given. The old
+records are kept in the database but no longer shown. What follows is how it worked
+before.
 
 Recorded once at the end of the shift by the **Thermo Operator** (19.31). The real form shows **fractional** quantities (small bags 4.14, large bags 6.1) alongside weights — so the factory *does* measure partial use, by weighing.
 
@@ -1800,7 +1815,7 @@ The operators do **not** get this screen. Each of them gets a small screen showi
 
 ## 19. The next round
 
-Thirty-seven changes, from watching the factory use the system. They are written here rather
+Thirty-nine changes, from watching the factory use the system. They are written here rather
 than kept in a message so none of them is lost, and so the decisions behind them are
 recorded next to the rules they change.
 
@@ -2869,7 +2884,7 @@ and the rest of the store apart:
 |---|---|---|
 | Sees in Inventory | packing material, rolls, bags, pallets | raw material |
 | Receives deliveries | packing and consumables | raw material |
-| Issue tickets (issue, take back, cancel) | — | ✓ |
+| Issue tickets (issue, take back, cancel) | packing (19.38) | raw material |
 | Reports | all | all |
 
 **Raw** is whatever goes on an issue ticket — the category's *issued on tickets* flag,
@@ -2886,6 +2901,86 @@ stay with the supervisor and the administrator (19.27).
 anything overnight; the administrator takes one off whoever should have only the other.
 Shift records that listed the old role as a job list both. Not undone by rolling back —
 the backup `Migrate.ps1` takes is the way back.
+
+### 19.38 Packing leaves the store on its own ticket
+
+**Built.** Packing is handed out the way raw material is: **Inventory Manager - P issues it
+to a line in the running shift on a ticket**, counted out of the store, and takes back what
+the line did not use, counted back in. Used is issued less returned. Material Issue holds
+both kinds of ticket; each storekeeper sees and handles only his own, and one holding both
+roles picks which kind each new ticket is.
+
+| | Raw ticket | Packing ticket |
+|---|---|---|
+| Issued by | Inventory Manager - R | Inventory Manager - P |
+| Carries | raw material (resin, additives) | bags, wooden pallets, shrink, tape, … |
+| Goes to | a line that takes raw material | any line |
+| Out and back | weighed | counted and weighed (19.39) |
+| Shown on | the extruder report, the waste control | the line's Packaging screen, the thermoforming report |
+
+A ticket is one kind or the other; mixing them is refused. An open ticket of either kind
+holds its shift open, as before (section 2).
+
+**Wooden pallets are issued too.** Starting a pallet no longer takes one out of the store,
+so each is counted once — when P issues it. The store's never-negative rule therefore no
+longer stops a pallet being started with no wood in stock; the packing storekeeper's ticket
+is what accounts for the wood.
+
+**The Packaging screen is read only.** It shows the running shift's packing line (the
+thermo): every packing material it was given, what came back, what it used, and the
+tickets behind it. The line no longer records packaging at the end of the shift, so nothing
+is taken out of the store twice.
+
+**In the reports:**
+
+- **Thermoforming report** — *Packing issued* replaces *Packaging used*: per material, out,
+  back and used. In the exported form the packaging block's count row holds the count used
+  and its weight row the weight used (19.39); a figure no ticket gave is a dash.
+- **Extruder report** — a new *Raw material issued* section, on screen and in the Excel:
+  per material, out, back and used on the extruder line that shift.
+
+No table changes: the tickets carry both kinds. The old end-of-shift packaging records stay
+in the database, but no screen or report reads them any more.
+
+### 19.39 Packing has a count and a weight
+
+**Built.** Every packing material goes out — and comes back — with **two figures: how many,
+and what they weigh**. "Seven plastic hoods, 2 kg." One of the two is required, and that one
+is the quantity that moves the store; the other is kept beside it when the storekeeper has
+it.
+
+| | Required | Optional | Store kept in |
+|---|---|---|---|
+| The bags | the weight | the count | kilograms |
+| Everything else — hoods, tape, shrink, wooden pallets | the count | the weight | its own unit |
+
+**Which is which is a setting on the material**, *Weight required when issued*, in Master
+Data on the packaging tab — not read off the material's name, which can be rewritten. The
+factory weighs bags because a sack of them is never counted bag by bag; everything else is
+handled in whole pieces.
+
+**The bags are kept in kilograms.** The store moves by the required figure, so a material
+that goes out by weight has to be held by weight; otherwise the balance would mix pieces and
+kilograms. The change turned the existing bag materials over once: every figure held for
+them in pieces — the balance, the movements, the minimum, the packs they arrive in, the
+tickets — was multiplied by the weight of one bag that Master Data already had, the unit
+became kilograms, and the setting was ticked. A bag material with no weight per piece was
+left as it was for the administrator to set rather than guessed. Packing lines issued
+before this were all counted, so their count is their quantity.
+
+**Returns follow the same rule.** What comes back is given the same way — the required
+figure at least — and neither figure may come back above what went out, where both ends of
+it were given.
+
+**Shown as both.** The ticket, the line's Packaging screen and the thermoforming report
+show each figure as its count and its weight side by side — "7 pcs · 2 kg" out, "2 pcs ·
+0.5 kg" back, "5 pcs · 1.5 kg" used. The ticket list leaves a packing ticket's totals as a
+dash: pieces and kilograms do not add up to anything. In the exported form the packaging
+block's count row holds the count used and the weight row the weight used.
+
+**Columns added:** `Materials.WeighedWhenIssued`; on `MaterialIssueTicketLines`,
+`IssuedCount`, `IssuedWeight`, `ReturnedCount` and `ReturnedWeight`, all nullable — raw
+material's lines leave them empty, since its quantity is already its weight.
 
 ---
 ---

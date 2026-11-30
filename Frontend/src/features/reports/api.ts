@@ -215,11 +215,32 @@ export interface ThermoReportPalletDto {
   rollCodes: string[];
 }
 
+/** Packing Inventory Manager - P issued the line on the shift (section 19.38). */
 export interface ThermoReportPackagingDto {
   materialName: string;
   unitSymbol: string;
-  quantity: number;
-  weight: number | null;
+  issued: number;
+  returned: number;
+  /** Issued less returned. */
+  used: number;
+  /** The count and the weight, out, back and used (section 19.39). Null where not given. */
+  issuedCount: number | null;
+  returnedCount: number | null;
+  usedCount: number | null;
+  issuedWeight: number | null;
+  returnedWeight: number | null;
+  usedWeight: number | null;
+}
+
+/** Raw material Inventory Manager - R issued the extruder on the shift (section 19.38). */
+export interface ExtruderReportIssuedDto {
+  materialCode: string;
+  materialName: string;
+  unitSymbol: string;
+  issued: number;
+  returned: number;
+  /** Issued less returned. */
+  used: number;
 }
 
 /** The thermoforming line's report for one shift (specification section 13). */
@@ -302,6 +323,7 @@ export interface ExtruderShiftReportDto {
   totalWeight: number;
   totalLength: number;
   recipes: ExtruderReportRecipeDto[];
+  rawIssued: ExtruderReportIssuedDto[] | null;
 }
 
 export interface ThermoShiftReportDto {
@@ -331,7 +353,8 @@ export interface ThermoShiftReportDto {
   totalPieceCount: number;
   products: ThermoReportProductDto[];
   pallets: ThermoReportPalletDto[];
-  packagingRecorded: boolean;
+  /** False while Inventory Manager - P has issued the line no packing this shift. */
+  packingIssued: boolean;
   packaging: ThermoReportPackagingDto[];
 }
 

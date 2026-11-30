@@ -63,12 +63,24 @@ public sealed record ThermoReportPalletDto(
     // The rolls its bags came from.
     IReadOnlyList<string> RollCodes);
 
-/// <summary>A packaging material used on the shift, as recorded at the end of it.</summary>
+/// <summary>
+/// A packing material the line was given on the shift by Inventory Manager - P: issued,
+/// brought back, and so used (section 19.38).
+/// </summary>
 public sealed record ThermoReportPackagingDto(
     string MaterialName,
     string UnitSymbol,
-    decimal Quantity,
-    decimal? Weight);
+    decimal Issued,
+    decimal Returned,
+    decimal Used,
+    // The count and the weight, out, back and used (section 19.39) — the form's count and
+    // weight rows. Null where none of its tickets gave that figure.
+    decimal? IssuedCount = null,
+    decimal? ReturnedCount = null,
+    decimal? UsedCount = null,
+    decimal? IssuedWeight = null,
+    decimal? ReturnedWeight = null,
+    decimal? UsedWeight = null);
 
 public sealed record ThermoShiftReportDto(
     int ShiftReportId,
@@ -98,8 +110,8 @@ public sealed record ThermoShiftReportDto(
     int TotalPieceCount,
     IReadOnlyList<ThermoReportProductDto> Products,
     IReadOnlyList<ThermoReportPalletDto> Pallets,
-    // False until somebody records the packaging at the end of the shift.
-    bool PackagingRecorded,
+    // False while Inventory Manager - P has issued the line no packing this shift.
+    bool PackingIssued,
     IReadOnlyList<ThermoReportPackagingDto> Packaging);
 
 /// <summary>The thermoforming report for one shift.</summary>

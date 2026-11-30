@@ -1,8 +1,12 @@
 ﻿using Colors.Application.Common.Models;
+using Colors.Application.Features.Inventory;
 
 namespace Colors.Application.Features.MaterialIssue;
 
-// Shapes crossing the API for issue tickets. Specification section 7.
+// Shapes crossing the API for issue tickets. Specification sections 7 and 19.38.
+//
+// A ticket carries raw material or packing, never both: the two come from different
+// storekeepers, and only the raw ones feed the waste control.
 
 public sealed record IssueTicketLineDto(
     int Id,
@@ -13,7 +17,13 @@ public sealed record IssueTicketLineDto(
     decimal IssuedQuantity,
     decimal ReturnedQuantity,
     // Issued minus returned — what was really used. Calculated, never stored.
-    decimal NetUsed);
+    decimal NetUsed,
+    // Packing's count and weight, out and back (section 19.39). Empty on raw material.
+    decimal? IssuedCount = null,
+    decimal? IssuedWeight = null,
+    decimal? ReturnedCount = null,
+    decimal? ReturnedWeight = null,
+    bool WeighedWhenIssued = false);
 
 public sealed record IssueTicketSummaryDto(
     int Id,
@@ -29,7 +39,9 @@ public sealed record IssueTicketSummaryDto(
     decimal TotalIssued,
     decimal TotalReturned,
     DateTimeOffset CreatedAt,
-    DateTimeOffset? ClosedAt);
+    DateTimeOffset? ClosedAt,
+    // Packing (from Inventory Manager - P) rather than raw material (section 19.38).
+    bool IsPacking = false);
 
 public sealed record IssueTicketDto(
     int Id,
@@ -47,13 +59,20 @@ public sealed record IssueTicketDto(
     string? Notes,
     IReadOnlyList<IssueTicketLineDto> Lines,
     // Why a ticket issued by mistake was cancelled (section 19.27).
-    string? CancellationReason = null);
+    string? CancellationReason = null,
+    // Packing (from Inventory Manager - P) rather than raw material (section 19.38).
+    bool IsPacking = false);
 
 /// <summary>Cancels a ticket issued by mistake, with why (section 19.27).</summary>
 public sealed record CancelTicketRequest(string Reason);
 
-/// <summary>One material on a new ticket, weighed out of the store.</summary>
-public sealed record IssueLineRequest(int MaterialId, decimal Quantity);
+/// <summary>
+/// One material on a new ticket. Raw material: <c>Quantity</c>, weighed. Packing: its
+/// <c>Count</c> and <c>Weight</c> (section 19.39) — the weight required for a material
+/// issued by weight, the count for any other; where the required one is not given,
+/// <c>Quantity</c> stands for it.
+/// </summary>
+public sealed record IssueLineRequest(int MaterialId, decimal Quantity, decimal? Count = null, decimal? Weight = null);
 
 /// <summary>
 /// Issuing material. Every line leaves the store the moment the ticket is created —
@@ -64,8 +83,11 @@ public sealed record CreateIssueTicketRequest(
     string? Notes,
     IReadOnlyList<IssueLineRequest> Lines);
 
-/// <summary>What came back, weighed. A material not named here returned nothing.</summary>
-public sealed record ReturnLineRequest(int MaterialId, decimal Quantity);
+/// <summary>
+/// What came back. Raw material weighed; packing by count and weight, by the same rule as
+/// issuing it. A material not named here returned nothing.
+/// </summary>
+public sealed record ReturnLineRequest(int MaterialId, decimal Quantity, decimal? Count = null, decimal? Weight = null);
 
 public sealed record RecordReturnsRequest(IReadOnlyList<ReturnLineRequest> Lines);
 
@@ -76,24 +98,35 @@ public sealed record RecordReturnsRequest(IReadOnlyList<ReturnLineRequest> Lines
 /// </summary>
 public interface IMaterialIssueService
 {
+    /// <summary>
+    /// The tickets, newest first. <paramref name="scope"/> keeps to raw or packing tickets,
+    /// so each storekeeper sees his own (section 19.38).
+    /// </summary>
     Task<IReadOnlyList<IssueTicketSummaryDto>> GetAllAsync(
         int? shiftReportId = null,
         bool openOnly = false,
+        MaterialScope scope = MaterialScope.All,
         CancellationToken cancellationToken = default);
 
     Task<Result<IssueTicketDto>> GetAsync(int id, CancellationToken cancellationToken = default);
 
-    /// <summary>Issues the material and takes it out of the store, both or neither.</summary>
+    /// <summary>
+    /// Issues the material and takes it out of the store, both or neither.
+    /// <paramref name="scope"/> is the kind the person may issue — raw for Inventory
+    /// Manager - R, packing for Inventory Manager - P; the other kind is refused.
+    /// </summary>
     Task<Result<IssueTicketDto>> CreateAsync(
         CreateIssueTicketRequest request,
         int userId,
+        MaterialScope scope = MaterialScope.All,
         CancellationToken cancellationToken = default);
 
-    /// <summary>Weighs the leftover back in. May be done more than once as it comes back.</summary>
+    /// <summary>Takes the leftover back in. May be done more than once as it comes back.</summary>
     Task<Result<IssueTicketDto>> RecordReturnsAsync(
         int id,
         RecordReturnsRequest request,
         int userId,
+        MaterialScope scope = MaterialScope.All,
         CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -104,11 +137,13 @@ public interface IMaterialIssueService
         int id,
         CancelTicketRequest request,
         int userId,
+        MaterialScope scope = MaterialScope.All,
         CancellationToken cancellationToken = default);
 
     /// <summary>Closes the ticket. What is not returned by now counts as used.</summary>
     Task<Result<IssueTicketDto>> CloseAsync(
         int id,
         int userId,
+        MaterialScope scope = MaterialScope.All,
         CancellationToken cancellationToken = default);
 }

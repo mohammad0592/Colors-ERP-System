@@ -20,8 +20,9 @@ public enum PalletStatus
     Shipped = 4,
 
     /// <summary>
-    /// Started by mistake and cancelled. Its wooden pallet went back to the store,
-    /// because a pallet that never held a bag used no wood.
+    /// Started by mistake and cancelled, before any bag went on it. Nothing moves in the
+    /// store: its wood came on a packing ticket, and goes back on that ticket if the line
+    /// does not use it (section 19.38).
     /// </summary>
     Cancelled = 5,
 

@@ -335,10 +335,10 @@ public static class MasterDataSeeder
             ("MAT0009", "Tape", packaging.Id, piece.Id, null, CountedPackaging.None),
             ("MAT0010", "Shrink Wrap", packaging.Id, piece.Id, null, CountedPackaging.None),
             ("MAT0011", "Plastic Hood", packaging.Id, piece.Id, null, CountedPackaging.None),
-            // Unit weights measured from the factory's own 2 July form:
-            // 5.185 kg / 61 bags and 5.8 kg / 122 bags.
-            ("MAT0012", "Large Bags", packaging.Id, piece.Id, 0.085m, CountedPackaging.LargeBag),
-            ("MAT0013", "Small Bags", packaging.Id, piece.Id, 0.0475m, CountedPackaging.SmallBag),
+            // The bags go out by their weight (section 19.39), so they are kept in kg: the
+            // required figure is the one the store moves by.
+            ("MAT0012", "Large Bags", packaging.Id, kg.Id, null, CountedPackaging.LargeBag),
+            ("MAT0013", "Small Bags", packaging.Id, kg.Id, null, CountedPackaging.SmallBag),
             ("MAT0014", "Empty Wooden Pallets", packaging.Id, piece.Id, null, CountedPackaging.WoodenPallet),
         };
 
@@ -356,6 +356,7 @@ public static class MasterDataSeeder
                     BaseUnitId = unitId,
                     UnitWeight = unitWeight,
                     CountedAs = countedAs,
+                    WeighedWhenIssued = countedAs is CountedPackaging.LargeBag or CountedPackaging.SmallBag,
                     // What the recycler makes. Only one row may carry it
                     // (specification section 11).
                     IsRecycledOutput = code == "MAT0002",

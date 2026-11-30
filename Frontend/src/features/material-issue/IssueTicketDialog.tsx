@@ -4,7 +4,13 @@ import { ConfirmDialog, type ConfirmRequest } from '../../components/ui/ConfirmD
 import { Modal } from '../../components/ui/Modal';
 import { ReasonDialog } from '../../components/ui/ReasonDialog';
 import { ApiError } from '../../lib/apiClient';
-import { materialIssueApi, type IssueTicketDto } from './api';
+import {
+  materialIssueApi,
+  type IssueTicketDto,
+  type IssueTicketLineDto,
+  type MeasuredLine,
+} from './api';
+import { figure, measureParts, usedOf } from './measure';
 
 interface IssueTicketDialogProps {
   ticket: IssueTicketDto;
@@ -18,9 +24,11 @@ interface IssueTicketDialogProps {
 /**
  * One ticket: what went out, what came back, and what that means was used.
  *
- * The returns are typed as **weights**, one per material, because that is what the
- * storekeeper reads off the scale. Nobody types "net used" — it is the subtraction,
- * and a typed number could disagree with the two weighings it comes from.
+ * Raw material's returns are typed as **weights**, one per material, because that is what
+ * the storekeeper reads off the scale. Packing's come back as a count and a weight, the
+ * material's required one at least, as it went out (section 19.39). Nobody types "net
+ * used" — it is the subtraction, and a typed number could disagree with the figures it
+ * comes from.
  */
 export function IssueTicketDialog({
   ticket,
@@ -31,20 +39,34 @@ export function IssueTicketDialog({
 }: IssueTicketDialogProps): ReactElement {
   const { t } = useTranslation();
   const [returns, setReturns] = useState<Record<number, string>>({});
+  // Packing comes back by its count and its weight, as it went out (section 19.39).
+  const [returnCounts, setReturnCounts] = useState<Record<number, string>>({});
+  const [returnWeights, setReturnWeights] = useState<Record<number, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
   const [cancelling, setCancelling] = useState(false);
 
-  const typed = Object.entries(returns)
-    .map(([materialId, value]) => ({
-      materialId: Number(materialId),
-      quantity: Number(value),
-    }))
-    .filter((line) => value(line.quantity));
+  const typed: MeasuredLine[] = ticket.isPacking
+    ? ticket.lines
+        .map((line) => ({
+          materialId: line.materialId,
+          // The server takes back the material's required figure.
+          quantity: 0,
+          count: figure(returnCounts[line.materialId]),
+          weight: figure(returnWeights[line.materialId]),
+        }))
+        .filter((line) => line.count !== null || line.weight !== null)
+    : ticket.lines
+        .map((line) => ({
+          materialId: line.materialId,
+          quantity: figure(returns[line.materialId]) ?? 0,
+        }))
+        .filter((line) => line.quantity > 0);
 
-  function value(quantity: number): boolean {
-    return Number.isFinite(quantity) && quantity > 0;
+  /** A piece of this material: its own unit when counted, "pcs" when kept in kg. */
+  function pieceUnit(line: IssueTicketLineDto): string {
+    return line.weighedWhenIssued ? t('issue.pieces') : line.baseUnitSymbol;
   }
 
   async function run(action: () => Promise<IssueTicketDto>): Promise<void> {
@@ -53,6 +75,8 @@ export function IssueTicketDialog({
     try {
       onChanged(await action());
       setReturns({});
+      setReturnCounts({});
+      setReturnWeights({});
     } catch (caught) {
       setError(
         caught instanceof ApiError ? caught.message : t('common.somethingWentWrong'),
@@ -105,7 +129,9 @@ export function IssueTicketDialog({
               <th className="px-3 py-2 text-end font-semibold">{t('field.used')}</th>
               {ticket.isOpen && canIssue && (
                 <th className="py-2 ps-3 text-end font-semibold">
-                  {t('issue.weighBackIn')}
+                  {ticket.isPacking
+                    ? `${t('issue.backIn')}: ${t('issue.count')} · kg`
+                    : t('issue.weighBackIn')}
                 </th>
               )}
             </tr>
@@ -113,6 +139,82 @@ export function IssueTicketDialog({
           <tbody>
             {ticket.lines.map((line) => {
               const outstanding = line.issuedQuantity - line.returnedQuantity;
+              if (ticket.isPacking) {
+                return (
+                  <tr key={line.id} className="border-b border-line last:border-0">
+                    <td className="py-2 pe-3 font-medium text-ink">
+                      {line.materialName}
+                      <span className="block text-xs font-normal text-ink-muted">
+                        <span className="font-mono">{line.materialCode}</span> ·{' '}
+                        {line.weighedWhenIssued
+                          ? t('issue.byWeight')
+                          : t('issue.byCount')}
+                      </span>
+                    </td>
+                    <td className="px-3 py-2 text-end tabular-nums text-ink-soft">
+                      {measureLines(line.issuedCount, line.issuedWeight, pieceUnit(line))}
+                    </td>
+                    <td className="px-3 py-2 text-end tabular-nums text-ink-soft">
+                      {measureLines(
+                        line.returnedCount,
+                        line.returnedWeight,
+                        pieceUnit(line),
+                      )}
+                    </td>
+                    <td className="px-3 py-2 text-end font-semibold tabular-nums text-ink">
+                      {measureLines(
+                        usedOf(line.issuedCount, line.returnedCount),
+                        usedOf(line.issuedWeight, line.returnedWeight),
+                        pieceUnit(line),
+                      )}
+                    </td>
+                    {ticket.isOpen && canIssue && (
+                      <td className="py-2 ps-3">
+                        <div className="flex flex-col items-end gap-1">
+                          <input
+                            type="number"
+                            step="1"
+                            min="0"
+                            aria-label={`Count back of ${line.materialName}`}
+                            placeholder={
+                              line.weighedWhenIssued
+                                ? t('issue.count')
+                                : t('issue.required')
+                            }
+                            className="field-input h-9 w-24 px-2 py-0 text-end placeholder:text-xs"
+                            value={returnCounts[line.materialId] ?? ''}
+                            disabled={isSaving || outstanding <= 0}
+                            onChange={(event) => {
+                              setReturnCounts((current) => ({
+                                ...current,
+                                [line.materialId]: event.target.value,
+                              }));
+                            }}
+                          />
+                          <input
+                            type="number"
+                            step="0.001"
+                            min="0"
+                            aria-label={`Weight back of ${line.materialName}`}
+                            placeholder={
+                              line.weighedWhenIssued ? t('issue.required') : 'kg'
+                            }
+                            className="field-input h-9 w-24 px-2 py-0 text-end placeholder:text-xs"
+                            value={returnWeights[line.materialId] ?? ''}
+                            disabled={isSaving || outstanding <= 0}
+                            onChange={(event) => {
+                              setReturnWeights((current) => ({
+                                ...current,
+                                [line.materialId]: event.target.value,
+                              }));
+                            }}
+                          />
+                        </div>
+                      </td>
+                    )}
+                  </tr>
+                );
+              }
               return (
                 <tr key={line.id} className="border-b border-line last:border-0">
                   <td className="py-2 pe-3 font-medium text-ink">
@@ -158,14 +260,17 @@ export function IssueTicketDialog({
         </table>
       </div>
 
-      <div className="mb-4 rounded-control bg-canvas px-4 py-3">
-        <div className="flex items-baseline justify-between gap-3">
-          <span className="text-sm font-medium text-ink-soft">
-            Used so far, of {totalIssued} issued
-          </span>
-          <span className="text-lg font-bold text-ink">{totalUsed}</span>
+      {/* Packing mixes pieces and kilograms, so a total across it would mean nothing. */}
+      {!ticket.isPacking && (
+        <div className="mb-4 rounded-control bg-canvas px-4 py-3">
+          <div className="flex items-baseline justify-between gap-3">
+            <span className="text-sm font-medium text-ink-soft">
+              Used so far, of {totalIssued} issued
+            </span>
+            <span className="text-lg font-bold text-ink">{totalUsed}</span>
+          </div>
         </div>
-      </div>
+      )}
 
       {error !== null && (
         <p
@@ -198,8 +303,10 @@ export function IssueTicketDialog({
                 title: `Close ticket ${String(ticket.ticketNumber)}?`,
                 message: (
                   <>
-                    {t('issue.notBackCountsAs')} <strong>used</strong> — {totalUsed} of{' '}
-                    {totalIssued} issued.
+                    {t('issue.notBackCountsAs')} <strong>used</strong>
+                    {ticket.isPacking
+                      ? '.'
+                      : ` — ${String(totalUsed)} of ${String(totalIssued)} issued.`}
                     <br />
                     <br />
                     {t('issue.figuresFixed')}
@@ -255,5 +362,25 @@ export function IssueTicketDialog({
         />
       )}
     </Modal>
+  );
+}
+
+/** Packing's figures one under the other, so a narrow table does not break them apart. */
+function measureLines(
+  count: number | null,
+  weight: number | null,
+  countUnit: string,
+): ReactElement {
+  const parts = measureParts(count, weight, countUnit);
+  return (
+    <>
+      {parts.length === 0
+        ? '—'
+        : parts.map((part) => (
+            <span key={part} className="block whitespace-nowrap">
+              {part}
+            </span>
+          ))}
+    </>
   );
 }

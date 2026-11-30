@@ -3,6 +3,7 @@ import { useTranslation } from '../../hooks/useTranslation';
 import { ApiError } from '../../lib/apiClient';
 import { PalletStatusBadge } from '../pallets/PalletStatusBadge';
 import type { PalletStatus } from '../pallets/api';
+import { describeMeasure } from '../material-issue/measure';
 import { formatDate } from '../shifts/shiftFormat';
 import { reportsApi, type ThermoShiftReportDto } from './api';
 
@@ -278,24 +279,43 @@ export function ThermoShiftReport({
         )}
       </Block>
 
+      {/* What Inventory Manager - P issued the line this shift (section 19.38). */}
       <Block title={t('thermoRpt.packaging')}>
-        {!report.packagingRecorded ? (
+        {!report.packingIssued ? (
           <Empty>{t('thermoRpt.packagingNotRecorded')}</Empty>
         ) : (
           <Table
-            head={[t('term.material'), t('thermoRpt.quantity'), t('thermoRpt.weight')]}
+            head={[t('term.material'), t('field.out'), t('action.back'), t('field.used')]}
             numericFrom={1}
           >
-            {report.packaging.map((line) => (
-              <tr key={line.materialName} className="border-b border-line last:border-0">
-                <td className="px-3 py-2 text-ink">{line.materialName}</td>
-                <td className="px-3 py-2 text-end text-ink-soft tabular-nums">
-                  {line.quantity}{' '}
-                  <span className="text-ink-muted">{line.unitSymbol}</span>
-                </td>
-                <Num value={line.weight} />
-              </tr>
-            ))}
+            {report.packaging.map((line) => {
+              // Its count and its weight side by side (section 19.39). Bags are kept in
+              // kilograms and count in pieces; the rest count in their own unit. A ticket
+              // from before both were kept shows its plain quantity.
+              const pieces =
+                line.unitSymbol === 'kg' ? t('issue.pieces') : line.unitSymbol;
+              const shown = (
+                count: number | null,
+                weight: number | null,
+                quantity: number,
+              ): string =>
+                count === null && weight === null
+                  ? `${String(quantity)} ${line.unitSymbol}`
+                  : describeMeasure(count, weight, pieces);
+              return (
+                <tr
+                  key={line.materialName}
+                  className="border-b border-line last:border-0"
+                >
+                  <td className="px-3 py-2 text-ink">{line.materialName}</td>
+                  <Cell>{shown(line.issuedCount, line.issuedWeight, line.issued)}</Cell>
+                  <Cell>
+                    {shown(line.returnedCount, line.returnedWeight, line.returned)}
+                  </Cell>
+                  <Cell>{shown(line.usedCount, line.usedWeight, line.used)}</Cell>
+                </tr>
+              );
+            })}
           </Table>
         )}
       </Block>
@@ -419,6 +439,14 @@ function Table({
       </thead>
       <tbody>{children}</tbody>
     </table>
+  );
+}
+
+function Cell({ children }: { children: ReactNode }): ReactElement {
+  return (
+    <td className="px-3 py-2 text-end whitespace-nowrap text-ink-soft tabular-nums">
+      {children}
+    </td>
   );
 }
 

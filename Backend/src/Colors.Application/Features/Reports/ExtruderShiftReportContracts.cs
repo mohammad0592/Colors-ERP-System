@@ -63,6 +63,18 @@ public sealed record ExtruderReportRecipeDto(
     decimal? AverageThickness,
     int OutOfSpecCount);
 
+/// <summary>
+/// A raw material Inventory Manager - R issued the extruder on the shift: what went out,
+/// what came back, and so what the mix used (section 19.38).
+/// </summary>
+public sealed record ExtruderReportIssuedDto(
+    string MaterialCode,
+    string MaterialName,
+    string UnitSymbol,
+    decimal Issued,
+    decimal Returned,
+    decimal Used);
+
 public sealed record ExtruderShiftReportDto(
     int ShiftReportId,
     DateOnly ProductionDate,
@@ -90,7 +102,9 @@ public sealed record ExtruderShiftReportDto(
     int OutOfSpecCount,
     decimal TotalWeight,
     decimal TotalLength,
-    IReadOnlyList<ExtruderReportRecipeDto> Recipes);
+    IReadOnlyList<ExtruderReportRecipeDto> Recipes,
+    // The raw material issued to the line this shift (section 19.38).
+    IReadOnlyList<ExtruderReportIssuedDto>? RawIssued = null);
 
 /// <summary>The extruder's report for one shift.</summary>
 public interface IExtruderShiftReportService

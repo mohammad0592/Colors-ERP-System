@@ -38,7 +38,8 @@ public class MaterialService(ColorsDbContext db)
                 .OrderBy(p => p.QuantityInBaseUnit)
                 .Select(p => new MaterialPackagingDto(
                     p.Id, p.UnitId, p.Unit.Name, p.QuantityInBaseUnit, p.IsDefaultReceiving))
-                .ToList());
+                .ToList(),
+            entity.WeighedWhenIssued);
 
     protected override async Task<string?> CanDeleteAsync(
         Material entity,
@@ -61,6 +62,7 @@ public class MaterialService(ColorsDbContext db)
         entity.BaseUnitId = request.BaseUnitId;
         entity.MinQuantity = request.MinQuantity;
         entity.UnitWeight = request.UnitWeight;
+        entity.WeighedWhenIssued = request.WeighedWhenIssued;
         entity.Notes = string.IsNullOrWhiteSpace(request.Notes) ? null : request.Notes.Trim();
 
         // The request carries the complete packaging list; rows are matched by pack

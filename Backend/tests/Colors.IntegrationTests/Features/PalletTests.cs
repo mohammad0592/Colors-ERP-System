@@ -24,7 +24,6 @@ public class PalletTests(DatabaseFixture fixture)
     private static PalletService NewService(ColorsDbContext db) =>
         new(db,
             new BarcodeService(db, TimeProvider.System),
-            new StockLedger(db, TimeProvider.System),
             TimeProvider.System);
 
     /// <summary>
@@ -483,11 +482,9 @@ public class PalletTests(DatabaseFixture fixture)
     }
 
     /// <summary>
-    /// Leaves exactly <paramref name="quantity"/> empty wooden pallets in the store.
-    ///
-    /// The suite shares one database and every factory receives a hundred, so a test
-    /// about running out has to issue the pile down to the figure it wants. Nothing is
-    /// put back afterwards — the next factory receives its own hundred.
+    /// Leaves exactly <paramref name="quantity"/> empty wooden pallets in the store. The
+    /// suite shares one database and every factory receives a hundred; nothing is put back
+    /// afterwards — the next factory receives its own hundred.
     /// </summary>
     private static async Task SetWoodStockAsync(
         ColorsDbContext db, FactoryData.Ids ids, decimal quantity)
@@ -511,59 +508,24 @@ public class PalletTests(DatabaseFixture fixture)
     }
 
     [Fact]
-    public async Task Starting_a_pallet_takes_its_wood_out_of_the_store()
+    public async Task Starting_a_pallet_leaves_the_store_alone()
     {
+        // The wooden pallets go out on a packing ticket from Inventory Manager - P, with the
+        // rest of the line's packing (section 19.38). Taking one again as each pallet starts
+        // would count it twice — so starting one moves nothing, even with the store empty.
         await using var db = fixture.CreateContext();
         var ids = await FactoryData.CreateAsync(db, "PAL19");
-
-        var before = (await WoodAsync(db)).InStock;
-        await PalletAsync(db, ids);
-
-        // Not at the end of the shift — now, which is when the operator picks it up
-        // (specification section 10).
-        Assert.Equal(before - 1m, (await WoodAsync(db)).InStock);
-    }
-
-    [Fact]
-    public async Task A_pallet_cannot_be_started_with_no_wood_in_the_store()
-    {
-        await using var db = fixture.CreateContext();
-        var ids = await FactoryData.CreateAsync(db, "PAL20");
         await SetWoodStockAsync(db, ids, 0m);
 
-        var pallet = await NewService(db).StartPalletAsync(
+        var started = await NewService(db).StartPalletAsync(
             new StartPalletRequest(ids.ThermoShiftLineId, null), ids.UserId);
 
-        // The store's own never-negative rule is the guard. There is no second check to
-        // disagree with it.
-        Assert.False(pallet.IsSuccess);
-        Assert.Contains("not enough", pallet.Message!, StringComparison.OrdinalIgnoreCase);
-
-        // Refused means nothing was written — no pallet, and no barcode for one.
-        Assert.False(await db.WoodenPallets.AnyAsync(p => p.ShiftLineId == ids.ThermoShiftLineId));
-    }
-
-    [Fact]
-    public async Task The_last_wooden_pallet_starts_one_and_only_one()
-    {
-        await using var db = fixture.CreateContext();
-        var ids = await FactoryData.CreateAsync(db, "PAL21");
-        await SetWoodStockAsync(db, ids, 1m);
-        var service = NewService(db);
-
-        var first = await service.StartPalletAsync(
-            new StartPalletRequest(ids.ThermoShiftLineId, null), ids.UserId);
-        Assert.True(first.IsSuccess, first.Message);
-
-        var second = await service.StartPalletAsync(
-            new StartPalletRequest(ids.ThermoShiftLineId, null), ids.UserId);
-
-        Assert.False(second.IsSuccess);
+        Assert.True(started.IsSuccess, started.Message);
         Assert.Equal(0m, (await WoodAsync(db)).InStock);
     }
 
     [Fact]
-    public async Task Cancelling_an_empty_pallet_sends_its_wood_back()
+    public async Task Cancelling_an_empty_pallet_moves_nothing_in_the_store()
     {
         await using var db = fixture.CreateContext();
         var ids = await FactoryData.CreateAsync(db, "PAL22");
@@ -581,7 +543,8 @@ public class PalletTests(DatabaseFixture fixture)
         Assert.Equal("Started on the wrong line", cancelled.Value.CancellationReason);
         Assert.NotNull(cancelled.Value.CancelledByName);
 
-        // Nothing was ever stacked on it, so the store is exactly where it started.
+        // Its wood came on a packing ticket, and comes back on that ticket if unused — so
+        // cancelling the pallet leaves the store exactly where it was (section 19.38).
         Assert.Equal(before, (await WoodAsync(db)).InStock);
     }
 
@@ -1065,7 +1028,7 @@ public class PalletTests(DatabaseFixture fixture)
     // count is its alone even though every test shares one database.
 
     private static PalletService ServiceAt(ColorsDbContext db, TimeProvider clock) =>
-        new(db, new BarcodeService(db, clock), new StockLedger(db, clock), clock);
+        new(db, new BarcodeService(db, clock), clock);
 
     [Fact]
     public async Task A_closed_pallet_is_coded_with_its_number_that_day_and_the_time()

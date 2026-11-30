@@ -41,8 +41,10 @@ public class ReportsService(ColorsDbContext db) : IReportsService
             .Select(t => t.Id)
             .ToListAsync(cancellationToken);
 
+        // Raw material only: packing is no part of what the mix used (section 19.38).
         var used = await db.MaterialIssueTicketLines
             .Where(l => ticketIds.Contains(l.TicketId))
+            .Where(l => l.Material.Category.IssuedOnTickets)
             .Include(l => l.Material).ThenInclude(m => m.BaseUnit)
             .GroupBy(l => l.MaterialId)
             .Select(g => new
@@ -194,7 +196,10 @@ public class ReportsService(ColorsDbContext db) : IReportsService
 
         var used = await db.MaterialIssueTickets
             .Where(t => allLineIds.Contains(t.ShiftLineId))
-            .SelectMany(t => t.Lines, (t, l) => new UsedLine(
+            // What the recipes asked for is raw material; packing is not part of it (19.38).
+            .SelectMany(
+                t => t.Lines.Where(l => l.Material.Category.IssuedOnTickets),
+                (t, l) => new UsedLine(
                 t.ShiftLineId,
                 l.MaterialId,
                 l.Material.Code,

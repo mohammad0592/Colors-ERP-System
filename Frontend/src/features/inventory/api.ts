@@ -11,8 +11,8 @@ export interface MaterialStockDto {
   name: string;
   categoryName: string;
   /**
-   * True only for raw material. Packaging never goes out on a ticket — it is counted
-   * at the end of the shift from what was produced.
+   * True only for raw material, which Inventory Manager - R issues by weight. Packing
+   * goes out on a packing ticket from Inventory Manager - P (section 19.38).
    */
   issuedOnTickets: boolean;
   baseUnitName: string;
@@ -23,6 +23,8 @@ export interface MaterialStockDto {
   /** Worked out on the server, so the screen and the reports agree on what is low. */
   isBelowMinimum: boolean;
   lastUpdated: string | null;
+  /** Packing issued by its weight, the bags; other packing by its count (19.39). */
+  weighedWhenIssued: boolean;
 }
 
 export interface InventoryMovementDto {

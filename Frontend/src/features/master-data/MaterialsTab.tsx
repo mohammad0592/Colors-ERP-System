@@ -216,6 +216,7 @@ export function MaterialsTab({ raw }: { raw: boolean }): ReactElement {
           material={editing === 'new' ? null : editing}
           categories={pickable}
           units={units.data}
+          packing={!raw}
           onClose={() => {
             setEditing(null);
           }}
@@ -243,6 +244,7 @@ interface MaterialForm {
   unitWeight: string;
   notes: string;
   packagings: PackRow[];
+  weighedWhenIssued: boolean;
 }
 
 function formFrom(
@@ -260,6 +262,7 @@ function formFrom(
       unitWeight: '',
       notes: '',
       packagings: [],
+      weighedWhenIssued: false,
     };
   }
 
@@ -276,6 +279,7 @@ function formFrom(
       quantity: String(p.quantityInBaseUnit),
       isDefault: p.isDefaultReceiving,
     })),
+    weighedWhenIssued: material.weighedWhenIssued,
   };
 }
 
@@ -283,6 +287,8 @@ interface MaterialDialogProps {
   material: MaterialDto | null;
   categories: { id: number; name: string }[];
   units: { id: number; name: string; symbol: string }[];
+  /** A packing material, which goes out by its count or, the bags, by its weight. */
+  packing: boolean;
   onClose: () => void;
   onSaved: () => void;
 }
@@ -291,6 +297,7 @@ function MaterialDialog({
   material,
   categories,
   units,
+  packing,
   onClose,
   onSaved,
 }: MaterialDialogProps): ReactElement {
@@ -353,6 +360,8 @@ function MaterialDialog({
       unitWeight,
       notes: form.notes.trim() === '' ? null : form.notes.trim(),
       packagings,
+      // Raw material always goes out weighed; the setting is packing's (section 19.39).
+      weighedWhenIssued: packing && form.weighedWhenIssued,
     };
   }
 
@@ -515,6 +524,27 @@ function MaterialDialog({
             <p className="mt-1 text-xs text-ink-muted">{t('md.pieceWeightNote')}</p>
           </div>
         </div>
+
+        {/* Which of packing's two figures is required when it is issued (section 19.39). */}
+        {packing && (
+          <div className="mb-4">
+            <label className="flex items-center gap-2 text-sm font-medium text-ink">
+              <input
+                type="checkbox"
+                className="h-4 w-4"
+                checked={form.weighedWhenIssued}
+                onChange={(e) => {
+                  set('weighedWhenIssued', e.target.checked);
+                }}
+                disabled={isSaving}
+              />
+              {t('materials.weighedWhenIssued')}
+            </label>
+            <p className="mt-1 text-xs text-ink-muted">
+              {t('materials.weighedWhenIssuedHint')}
+            </p>
+          </div>
+        )}
 
         <div className="mb-4">
           <label className="field-label" htmlFor="mat-notes">

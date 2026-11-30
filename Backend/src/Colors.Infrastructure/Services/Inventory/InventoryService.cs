@@ -55,7 +55,8 @@ public class InventoryService(
                 r.Inventory?.CurrentQuantity ?? 0m,
                 r.Material.MinQuantity,
                 (r.Inventory?.CurrentQuantity ?? 0m) < r.Material.MinQuantity,
-                r.Inventory?.LastUpdated))
+                r.Inventory?.LastUpdated,
+                r.Material.WeighedWhenIssued))
             .Where(dto => !belowMinimumOnly || dto.IsBelowMinimum)
             .OrderBy(dto => dto.Code)
             .ToList();

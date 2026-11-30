@@ -55,9 +55,7 @@ describe('the dictionaries', () => {
     // Catches a key copied across and never translated. The brand name is the one
     // deliberate exception -- it is what is painted on the building.
     const keys = Object.keys(en) as (keyof typeof en)[];
-    const untranslated = keys.filter(
-      (key) => ar[key] === en[key] && key !== 'app.name',
-    );
+    const untranslated = keys.filter((key) => ar[key] === en[key] && key !== 'app.name');
 
     expect(untranslated).toEqual([]);
   });

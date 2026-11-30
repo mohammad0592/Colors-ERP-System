@@ -180,7 +180,44 @@ public class ExtruderShiftReportService(ColorsDbContext db) : IExtruderShiftRepo
             rows.Count(r => r.ThicknessInSpec == false),
             rows.Sum(r => r.Weight ?? 0m),
             rows.Sum(r => r.Length ?? 0m),
-            recipes));
+            recipes,
+            await RawIssuedAsync(line.Id, cancellationToken)));
+    }
+
+    /// <summary>
+    /// The raw material Inventory Manager - R issued the line this shift, by material (section
+    /// 19.38). A cancelled ticket was a mistake and used nothing, so it is left out.
+    /// </summary>
+    private async Task<IReadOnlyList<ExtruderReportIssuedDto>> RawIssuedAsync(
+        int shiftLineId,
+        CancellationToken cancellationToken)
+    {
+        var lines = await db.MaterialIssueTicketLines
+            .Where(l => db.MaterialIssueTickets.Any(t => t.Id == l.TicketId
+                                                         && t.ShiftLineId == shiftLineId
+                                                         && t.Status != IssueTicketStatus.Cancelled))
+            .Where(l => l.Material.Category.IssuedOnTickets)
+            .Select(l => new
+            {
+                l.Material.Code,
+                l.Material.Name,
+                l.Material.BaseUnit.Symbol,
+                l.IssuedQuantity,
+                l.ReturnedQuantity,
+            })
+            .ToListAsync(cancellationToken);
+
+        return lines
+            .GroupBy(l => new { l.Code, l.Name, l.Symbol })
+            .Select(g => new ExtruderReportIssuedDto(
+                g.Key.Code,
+                g.Key.Name,
+                g.Key.Symbol,
+                g.Sum(l => l.IssuedQuantity),
+                g.Sum(l => l.ReturnedQuantity),
+                g.Sum(l => l.IssuedQuantity - l.ReturnedQuantity)))
+            .OrderBy(m => m.MaterialCode)
+            .ToList();
     }
 
     private static string? Format(TimeOnly? time) =>
