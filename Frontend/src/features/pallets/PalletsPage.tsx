@@ -9,20 +9,44 @@ import { RoleNames } from '../../lib/roles';
 import { LabelPrintScreen } from '../labels/LabelPrintScreen';
 import { shiftReportsApi } from '../shifts/api';
 import { formatDate } from '../shifts/shiftFormat';
-import { palletName, palletsApi, type PalletDto } from './api';
+import {
+  palletName,
+  palletsApi,
+  type PalletDto,
+  type PalletStatus,
+  type PalletSummaryDto,
+} from './api';
 import { ConfirmDialog, type ConfirmRequest } from '../../components/ui/ConfirmDialog';
 import { CancelPalletDialog } from './CancelPalletDialog';
 import { PalletCard } from './PalletCard';
 import { PalletScanBox } from './PalletScanBox';
+import { palletStatusLabels } from './palletStatus';
 import { PalletStatusBadge } from './PalletStatusBadge';
 import { ReverseScanDialog } from './ReverseScanDialog';
 
+/** "Being built" is the floor's everyday view: the empty pallets and the ones filling. */
+type StatusFilter = 'building' | 'all' | PalletStatus;
+
+const statuses: PalletStatus[] = [
+  'Empty',
+  'Opened',
+  'Completed',
+  'ClosedNotFull',
+  'Shipped',
+  'Cancelled',
+];
+
 /**
- * Pallets (specification section 10).
+ * Pallets (specification sections 10 and 19.40).
  *
- * Cards on the left, the chosen pallet on the right. A pallet is picked once and then
- * scanned into many times, so the scan box lives in the panel rather than in a dialog
- * that would have to be opened for every one of a couple of dozen bags.
+ * The chosen pallet at the top, the list under it in one column. A pallet is picked
+ * once and then scanned into many times, so the scan box lives in the chosen pallet's
+ * panel rather than in a dialog that would have to be opened for every one of a couple
+ * of dozen bags; and putting that panel at the top means picking a pallet further down
+ * the list never leaves it out of sight.
+ *
+ * The list is searched and filtered on the tablet, over the latest pallets the server
+ * sends, so typing narrows it at once without a round trip per key.
  *
  * The panel never asks for the colour or the product. The first bag scanned decides
  * both, in the factory's own words, so there is nothing here to pick wrongly.
@@ -32,9 +56,17 @@ export function PalletsPage(): ReactElement {
   const queryClient = useQueryClient();
   const { hasRole } = useAuth();
   const canPack = hasRole(RoleNames.Administrator, RoleNames.ThermoOperator);
-  const canReverse = hasRole(RoleNames.Administrator, RoleNames.Supervisor);
+  // The thermo operator puts right a bag on the wrong pallet himself (section 19.40).
+  const canReverse = hasRole(
+    RoleNames.Administrator,
+    RoleNames.Supervisor,
+    RoleNames.ThermoOperator,
+  );
 
-  const [openOnly, setOpenOnly] = useState(true);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('building');
+  const [productFilter, setProductFilter] = useState('');
+  const [colourFilter, setColourFilter] = useState('');
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [reversing, setReversing] = useState<{ id: number; barcode: string } | null>(
     null,
@@ -46,9 +78,10 @@ export function PalletsPage(): ReactElement {
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
+  // Every pallet, newest first; the filters below narrow it on the tablet.
   const pallets = useQuery({
-    queryKey: ['pallets', openOnly],
-    queryFn: () => palletsApi.list(openOnly),
+    queryKey: ['pallets', 'all'],
+    queryFn: () => palletsApi.list(false),
   });
 
   const selected = useQuery({
@@ -91,6 +124,12 @@ export function PalletsPage(): ReactElement {
     void queryClient.invalidateQueries({ queryKey: ['inventory-movements'] });
   }
 
+  /** Picks a pallet and brings its panel, at the top of the page, into view. */
+  function choose(id: number): void {
+    setSelectedId(id);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
   /**
    * The label comes up when a pallet is finished — full, or closed not full — because
    * that is when it is given its code (section 19.26). A pallet reopened and finished
@@ -125,7 +164,7 @@ export function PalletsPage(): ReactElement {
     onSuccess: (pallet) => {
       setActionError(null);
       // No label yet: it is printed when the pallet is finished (section 19.26).
-      setSelectedId(pallet.id);
+      choose(pallet.id);
     },
     onError: (caught: unknown) => {
       setActionError(
@@ -145,6 +184,21 @@ export function PalletsPage(): ReactElement {
 
   const lines = packingLines.data ?? [];
   const open = selected.data ?? null;
+
+  // What the filters can offer: only the products and colours some pallet has.
+  const products = distinct(pallets.data, (p) => p.productName);
+  const colours = distinct(pallets.data, (p) => p.colorName);
+
+  const query = search.trim().toLowerCase();
+  const shown = pallets.data.filter(
+    (pallet) =>
+      matchesStatus(pallet.status, statusFilter) &&
+      (productFilter === '' || pallet.productName === productFilter) &&
+      (colourFilter === '' || pallet.colorName === colourFilter) &&
+      (query === '' || searchText(pallet).includes(query)),
+  );
+  const isFiltered =
+    query !== '' || statusFilter !== 'all' || productFilter !== '' || colourFilter !== '';
 
   return (
     <>
@@ -179,64 +233,40 @@ export function PalletsPage(): ReactElement {
         </p>
       )}
 
-      <section className="mb-6 flex flex-wrap gap-2">
-        <Chip
-          label={t('pallets.beingBuilt')}
-          active={openOnly}
-          onClick={() => {
-            setOpenOnly(true);
-          }}
-        />
-        <Chip
-          label={t('pallets.everyPallet')}
-          active={!openOnly}
-          onClick={() => {
-            setOpenOnly(false);
-          }}
-        />
-      </section>
-
-      <div className="grid gap-6 lg:grid-cols-3">
-        <div className="lg:col-span-2">
-          {pallets.data.length === 0 ? (
-            <p className="card p-8 text-center text-ink-muted">
-              {openOnly ? t('pallets.noneBeingBuilt') : t('pallets.noneStarted')}
-            </p>
-          ) : (
-            <div className="grid gap-4 sm:grid-cols-2">
-              {pallets.data.map((pallet) => (
-                <PalletCard
-                  key={pallet.id}
-                  pallet={pallet}
-                  isSelected={selectedId === pallet.id}
-                  onSelect={() => {
-                    setSelectedId((current) =>
-                      current === pallet.id ? null : pallet.id,
-                    );
-                  }}
-                />
-              ))}
-            </div>
-          )}
+      {/* The chosen pallet, at the top whichever row it was picked from. */}
+      {open === null ? (
+        <div className="card mb-6 p-5 text-sm text-ink-muted">
+          {t('pallets.choosePallet')}
         </div>
-
-        <aside className="lg:sticky lg:top-6 lg:self-start">
-          {open === null ? (
-            <div className="card p-6 text-sm text-ink-muted">
-              {t('pallets.choosePallet')}
-            </div>
-          ) : (
-            <div className="card p-5">
-              <h2 className="mb-1 font-mono text-lg font-bold text-ink">
+      ) : (
+        <section className="card mb-6 p-5">
+          <div className="mb-4 flex flex-wrap items-start gap-3">
+            <div className="min-w-0 flex-1">
+              <h2 className="flex flex-wrap items-center gap-3 font-mono text-lg font-bold text-ink">
                 {palletName(open)}
+                <PalletStatusBadge status={open.status} />
               </h2>
-              <p className="mb-3 text-sm text-ink-muted">
+              <p className="mt-1 text-sm text-ink-muted">
                 Pallet {open.palletNumber} · {open.productionLineName}, shift{' '}
-                {open.shiftName}
+                {open.shiftName}, {formatDate(open.productionDate)}
               </p>
+            </div>
+            <button
+              type="button"
+              className="min-h-9 rounded-control border border-line px-3 text-sm font-medium text-ink-soft transition-colors hover:bg-canvas"
+              onClick={() => {
+                setSelectedId(null);
+              }}
+            >
+              {t('pallets.closePanel')}
+            </button>
+          </div>
+
+          <div className="grid gap-5 lg:grid-cols-2">
+            <div>
               {/* One button under another, full width: pressed on a tablet with a
                   glove, and a text link that size is too easy to miss. */}
-              <div className="mb-5 flex flex-col gap-2">
+              <div className="mb-4 flex flex-col gap-2">
                 {/* Only once it has its code, which it is given when it is finished. */}
                 {open.barcode !== '' && (
                   <button
@@ -250,8 +280,8 @@ export function PalletsPage(): ReactElement {
                   </button>
                 )}
 
-                {/* Only while it is empty. After the first bag the wood is under the
-                    bags, and the way back is to take the bags off. */}
+                {/* Only while it is empty — after its shift has closed too (section
+                    19.40). After the first bag, the way back is to take the bags off. */}
                 {canPack && open.status === 'Empty' && (
                   <button
                     type="button"
@@ -300,7 +330,7 @@ export function PalletsPage(): ReactElement {
               </div>
 
               {open.status === 'ClosedNotFull' && open.closedAt !== null && (
-                <p className="mb-5 rounded-control border border-s-4 border-warn/30 border-s-warn bg-warn-soft px-4 py-3 text-sm text-warn">
+                <p className="mb-4 rounded-control border border-s-4 border-warn/30 border-s-warn bg-warn-soft px-4 py-3 text-sm text-warn">
                   {t('pallets.closedBy')} <strong>{open.closedByName}</strong> ·{' '}
                   {new Date(open.closedAt).toLocaleString('en-GB', {
                     day: '2-digit',
@@ -313,7 +343,7 @@ export function PalletsPage(): ReactElement {
               )}
 
               {open.cancelledAt !== null && (
-                <p className="mb-5 rounded-control border border-line bg-canvas px-4 py-3 text-sm text-ink-soft">
+                <p className="mb-4 rounded-control border border-line bg-canvas px-4 py-3 text-sm text-ink-soft">
                   Cancelled by {open.cancelledByName} — {open.cancellationReason}.
                 </p>
               )}
@@ -328,40 +358,28 @@ export function PalletsPage(): ReactElement {
                   }}
                 />
               )}
-
-              <dl className="rounded-control bg-canvas px-4 py-3 text-sm">
-                <Row label={t('term.bags')}>
-                  {open.bagCount}
-                  {open.capacity === null ? '' : ` / ${String(open.capacity)}`}
-                </Row>
-                <Row label={t('pallets.totalPieces')}>
-                  {open.pieceCount.toLocaleString('en-GB')}
-                </Row>
-                <Row label={t('field.weight')}>{open.weight} kg</Row>
-                <Row label={t('term.colour')}>
-                  {open.colorName ?? <span className="text-ink-muted">not set yet</span>}
-                </Row>
-                <Row label={t('term.product')}>
-                  {open.productName ?? (
-                    <span className="text-ink-muted">not set yet</span>
-                  )}
-                </Row>
-                <Row label={t('field.status')}>
-                  <PalletStatusBadge status={open.status} />
-                </Row>
-              </dl>
             </div>
-          )}
-        </aside>
-      </div>
 
-      {open !== null && (
-        <section className="mt-8">
-          <h2 className="mb-3 text-lg font-bold text-ink">
-            What is on {palletName(open)}
-          </h2>
+            <dl className="self-start rounded-control bg-canvas px-4 py-3 text-sm">
+              <Row label={t('term.bags')}>
+                {open.bagCount}
+                {open.capacity === null ? '' : ` / ${String(open.capacity)}`}
+              </Row>
+              <Row label={t('pallets.totalPieces')}>
+                {open.pieceCount.toLocaleString('en-GB')}
+              </Row>
+              <Row label={t('field.weight')}>{open.weight} kg</Row>
+              <Row label={t('term.colour')}>
+                {open.colorName ?? <span className="text-ink-muted">not set yet</span>}
+              </Row>
+              <Row label={t('term.product')}>
+                {open.productName ?? <span className="text-ink-muted">not set yet</span>}
+              </Row>
+            </dl>
+          </div>
 
-          <div className="card overflow-x-auto">
+          <h3 className="mt-6 mb-3 font-bold text-ink">What is on {palletName(open)}</h3>
+          <div className="overflow-x-auto rounded-control border border-line">
             <table className="w-full text-start text-sm">
               <thead>
                 <tr className="border-b border-line text-xs tracking-wider text-ink-muted uppercase">
@@ -443,6 +461,103 @@ export function PalletsPage(): ReactElement {
         </section>
       )}
 
+      {/* Search and filters over the list (section 19.40). */}
+      <section className="mb-4 flex flex-wrap items-center gap-2">
+        <input
+          type="search"
+          className="field-input min-w-56 flex-1"
+          placeholder={t('pallets.search')}
+          aria-label={t('pallets.search')}
+          value={search}
+          onChange={(event) => {
+            setSearch(event.target.value);
+          }}
+        />
+        <select
+          className="field-input w-auto"
+          aria-label={t('field.status')}
+          value={statusFilter}
+          onChange={(event) => {
+            setStatusFilter(event.target.value as StatusFilter);
+          }}
+        >
+          <option value="building">{t('pallets.beingBuilt')}</option>
+          <option value="all">{t('pallets.allStatuses')}</option>
+          {statuses.map((status) => (
+            <option key={status} value={status}>
+              {t(palletStatusLabels[status])}
+            </option>
+          ))}
+        </select>
+        <select
+          className="field-input w-auto"
+          aria-label={t('term.product')}
+          value={productFilter}
+          onChange={(event) => {
+            setProductFilter(event.target.value);
+          }}
+        >
+          <option value="">{t('pallets.allProducts')}</option>
+          {products.map((product) => (
+            <option key={product} value={product}>
+              {product}
+            </option>
+          ))}
+        </select>
+        <select
+          className="field-input w-auto"
+          aria-label={t('term.colour')}
+          value={colourFilter}
+          onChange={(event) => {
+            setColourFilter(event.target.value);
+          }}
+        >
+          <option value="">{t('pallets.allColours')}</option>
+          {colours.map((colour) => (
+            <option key={colour} value={colour}>
+              {colour}
+            </option>
+          ))}
+        </select>
+        {isFiltered && (
+          <button
+            type="button"
+            className="min-h-9 rounded-control px-3 text-sm font-medium text-brand-700 hover:bg-brand-50"
+            onClick={() => {
+              setSearch('');
+              setStatusFilter('all');
+              setProductFilter('');
+              setColourFilter('');
+            }}
+          >
+            {t('pallets.clearFilters')}
+          </button>
+        )}
+      </section>
+
+      <p className="mb-2 text-xs text-ink-muted">
+        {shown.length} / {pallets.data.length} {t('pallets.palletsShown')}
+      </p>
+
+      {shown.length === 0 ? (
+        <p className="card p-8 text-center text-ink-muted">
+          {pallets.data.length === 0 ? t('pallets.noneStarted') : t('pallets.noneMatch')}
+        </p>
+      ) : (
+        <div className="flex flex-col gap-2">
+          {shown.map((pallet) => (
+            <PalletCard
+              key={pallet.id}
+              pallet={pallet}
+              isSelected={selectedId === pallet.id}
+              onSelect={() => {
+                choose(pallet.id);
+              }}
+            />
+          ))}
+        </div>
+      )}
+
       {labelFor !== null && (
         <LabelPrintScreen
           barcodes={[labelFor]}
@@ -486,6 +601,42 @@ export function PalletsPage(): ReactElement {
   );
 }
 
+function matchesStatus(status: PalletStatus, filter: StatusFilter): boolean {
+  if (filter === 'all') {
+    return true;
+  }
+  if (filter === 'building') {
+    return status === 'Empty' || status === 'Opened';
+  }
+  return status === filter;
+}
+
+/** Everything a person might type to find a pallet: its number, code, product, colour. */
+function searchText(pallet: PalletSummaryDto): string {
+  return [
+    String(pallet.palletNumber),
+    pallet.barcode,
+    pallet.productName ?? '',
+    pallet.colorName ?? '',
+  ]
+    .join(' ')
+    .toLowerCase();
+}
+
+function distinct(
+  pallets: PalletSummaryDto[],
+  pick: (pallet: PalletSummaryDto) => string | null,
+): string[] {
+  const values = new Set<string>();
+  for (const pallet of pallets) {
+    const value = pick(pallet);
+    if (value !== null) {
+      values.add(value);
+    }
+  }
+  return [...values].sort((a, b) => a.localeCompare(b));
+}
+
 function Row({
   label,
   children,
@@ -498,30 +649,5 @@ function Row({
       <dt className="text-ink-soft">{label}</dt>
       <dd className="font-semibold text-ink">{children}</dd>
     </div>
-  );
-}
-
-function Chip({
-  label,
-  active,
-  onClick,
-}: {
-  label: string;
-  active: boolean;
-  onClick: () => void;
-}): ReactElement {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={[
-        'min-h-9 rounded-full border px-4 text-sm font-medium transition-colors',
-        active
-          ? 'border-brand-600 bg-brand-50 text-brand-700'
-          : 'border-line text-ink-soft hover:border-brand-200 hover:bg-brand-50',
-      ].join(' ')}
-    >
-      {label}
-    </button>
   );
 }

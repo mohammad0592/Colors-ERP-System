@@ -22,7 +22,11 @@ namespace Colors.Api.Controllers;
 public class PalletsController(IPalletService pallets) : ApiControllerBase
 {
     private const string CanPack = $"{RoleNames.Administrator},{RoleNames.ThermoOperator}";
-    private const string CanReverse = $"{RoleNames.Administrator},{RoleNames.Supervisor}";
+    // The thermo operator builds the pallets, so he puts right a bag scanned onto the
+    // wrong one himself rather than waiting for the supervisor (section 19.40). Every
+    // bag taken off keeps who did it and why.
+    private const string CanReverse =
+        $"{RoleNames.Administrator},{RoleNames.Supervisor},{RoleNames.ThermoOperator}";
 
     // Sending a pallet out is not floor work. It takes the pallet out of the factory's
     // stock for good, so it sits with the supervisor, the same as a reversal does.

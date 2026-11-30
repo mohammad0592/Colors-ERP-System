@@ -263,7 +263,6 @@ export const ar: Record<TranslationKey, string> = {
   'pallets.nothingOnItLong': 'لا شيء عليها بعد. أول كيس يحدد ما هي هذه المنصة.',
   'pallets.takeItOff': 'إزالته',
   'pallets.beingBuilt': 'قيد التجهيز',
-  'pallets.everyPallet': 'كل المنصات',
   'pallets.totalPieces': 'إجمالي القطع',
   'pallets.whyComingOff': 'لماذا يتم إزالته؟',
   'pallets.bagGoesBack': 'يعود الكيس إلى المخزن.',
@@ -876,7 +875,6 @@ export const ar: Record<TranslationKey, string> = {
   'issue.noTickets': 'لا توجد تذاكر بعد.',
   'packaging.recordAndTakeOut': 'تسجيله وإخراجه من المخزن',
   'recycler.recordAndAdd': 'تسجيله وإضافته إلى المخزن',
-  'pallets.noneBeingBuilt': 'لا توجد منصة قيد التجهيز.',
   'pallets.noneStarted': 'لم تبدأ أي منصة بعد.',
   'rolls.logTheRoll': 'تسجيل الرول',
   'rolls.allMeasured': 'تم قياس كل الرولات.',
@@ -1138,4 +1136,12 @@ export const ar: Record<TranslationKey, string> = {
   'materials.weighedWhenIssued': 'الوزن إلزامي عند الصرف',
   'materials.weighedWhenIssuedHint':
     'للأكياس: تُصرف وتُرجع بوزنها، لذا اجعل وحدة هذه المادة كغ. بدونه يكون العدد إلزامياً والوزن اختيارياً.',
+  'pallets.closePanel': 'إغلاق',
+  'pallets.search': 'ابحث برقم المشتاح أو الباركود أو المنتج أو اللون',
+  'pallets.allStatuses': 'كل الحالات',
+  'pallets.allProducts': 'كل المنتجات',
+  'pallets.allColours': 'كل الألوان',
+  'pallets.clearFilters': 'عرض كل المشاتيح',
+  'pallets.palletsShown': 'مشتاح معروض',
+  'pallets.noneMatch': 'لا يوجد مشتاح يطابق البحث والفلاتر.',
 };

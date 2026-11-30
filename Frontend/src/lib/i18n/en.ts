@@ -252,7 +252,6 @@ export const en = {
     'Nothing on it yet. The first bag decides what this pallet is.',
   'pallets.takeItOff': 'Take it off',
   'pallets.beingBuilt': 'Being built',
-  'pallets.everyPallet': 'Every pallet',
   'pallets.totalPieces': 'Total pieces',
   'pallets.whyComingOff': 'Why is it coming off?',
   'pallets.bagGoesBack': 'The bag goes back to the store.',
@@ -880,7 +879,6 @@ export const en = {
   'issue.noTickets': 'No tickets yet.',
   'packaging.recordAndTakeOut': 'Record it and take it out of the store',
   'recycler.recordAndAdd': 'Record it and add it to the store',
-  'pallets.noneBeingBuilt': 'No pallet is being built.',
   'pallets.noneStarted': 'No pallet has been started yet.',
   'rolls.logTheRoll': 'Log the roll',
   'rolls.allMeasured': 'Every roll has been measured.',
@@ -1172,6 +1170,14 @@ export const en = {
   'materials.weighedWhenIssued': 'Weight required when issued',
   'materials.weighedWhenIssuedHint':
     'For the bags: they go out and come back by their weight, so keep this material in kg. Without it the count is required and the weight is optional.',
+  'pallets.closePanel': 'Close',
+  'pallets.search': 'Search by pallet number, barcode, product or colour',
+  'pallets.allStatuses': 'Every status',
+  'pallets.allProducts': 'Every product',
+  'pallets.allColours': 'Every colour',
+  'pallets.clearFilters': 'Show every pallet',
+  'pallets.palletsShown': 'pallets shown',
+  'pallets.noneMatch': 'No pallet matches the search and filters.',
 } as const;
 
 /** Every key the screens may ask for. */

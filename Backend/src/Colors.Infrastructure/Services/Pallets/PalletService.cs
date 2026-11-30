@@ -196,15 +196,10 @@ public class PalletService(
                 pallet.PalletNumber.ToString());
         }
 
-        var shiftLine = await db.ShiftLines
-            .Include(l => l.ProductionLine)
-            .Include(l => l.ShiftReport).ThenInclude(r => r.Shift)
-            .FirstAsync(l => l.Id == pallet.ShiftLineId, cancellationToken);
-
-        if (!ShiftWork.AcceptsWork(shiftLine.ShiftReport.Status))
-        {
-            return Invalid(ShiftWork.RefusalFor(shiftLine.ShiftReport));
-        }
+        // Not tied to the shift being open (section 19.40). An empty pallet changes no
+        // figure of its shift — no bags, no pieces, no wood out of the store — so one
+        // started by mistake and only noticed after the shift closed can still be put
+        // out of the way, rather than standing on the list as "empty" for ever.
 
         // Nothing goes back to the store: the wood was issued on a packing ticket, and what
         // the line did not use comes back on that ticket (section 19.38).

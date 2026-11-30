@@ -1,5 +1,6 @@
 import type { ReactElement } from 'react';
 import { useTranslation } from '../../hooks/useTranslation';
+import { formatDate } from '../shifts/shiftFormat';
 import { palletName, type PalletSummaryDto } from './api';
 import { PalletStatusBadge } from './PalletStatusBadge';
 
@@ -10,8 +11,8 @@ interface PalletCardProps {
 }
 
 /**
- * One pallet, as a card with a slot for every bag it can hold
- * (specification section 10).
+ * One pallet in the list, a full-width row with a slot for every bag it can hold
+ * (specification sections 10 and 19.40).
  *
  * The slots are the point: "9 of 15" is read faster as nine filled squares than as a
  * number, and the packer is looking at this from a step away with his hands full.
@@ -36,41 +37,44 @@ export function PalletCard({
       onClick={onSelect}
       aria-pressed={isSelected}
       className={[
-        'card w-full p-5 text-start transition-colors',
+        'card w-full px-4 py-3 text-start transition-colors',
         isSelected
           ? 'border-brand-600 ring-1 ring-brand-600'
           : 'hover:border-brand-200 hover:bg-brand-50/30',
       ].join(' ')}
     >
-      <div className="mb-1 flex items-start justify-between gap-3">
-        <span className="font-mono text-lg font-bold text-ink">{palletName(pallet)}</span>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span className="font-mono text-base font-bold text-ink">
+          {palletName(pallet)}
+        </span>
         <PalletStatusBadge status={pallet.status} />
+        <span className="text-sm text-ink-soft">
+          {pallet.productName === null ? (
+            <span className="text-ink-muted">{t('pallets.nothingOnIt')}</span>
+          ) : (
+            <>
+              {pallet.productName} · {pallet.colorName}
+            </>
+          )}
+        </span>
+        <span className="ms-auto text-sm font-semibold whitespace-nowrap text-ink">
+          {capacity === null
+            ? `${String(filled)} bag${filled === 1 ? '' : 's'}`
+            : `${String(filled)}/${String(capacity)} bags`}
+          <span className="ms-2 font-normal text-ink-muted">
+            {pallet.pieceCount.toLocaleString('en-GB')} pieces
+          </span>
+        </span>
       </div>
 
-      {/* One line, as in the design. Which shift built it is on the panel, not here —
-          the packer already knows, and the card is read from a step away. */}
-      <p className="mb-4 text-sm text-ink-soft">
-        {pallet.productName === null ? (
-          <span className="text-ink-muted">{t('pallets.nothingOnIt')}</span>
-        ) : (
-          <>
-            {pallet.productName} · {pallet.colorName}
-          </>
-        )}
-      </p>
-
-      {capacity === null ? (
-        <p className="mb-3 rounded-control border border-dashed border-line px-3 py-4 text-center text-xs text-ink-muted">
-          {t('pallets.firstBagDecidesLong')}
-        </p>
-      ) : (
-        <>
-          <div className="mb-2 flex flex-wrap gap-1">
+      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+        {capacity !== null && (
+          <div className="flex flex-wrap gap-1" aria-hidden="true">
             {Array.from({ length: capacity }, (_, slot) => (
               <span
                 key={slot}
                 className={[
-                  'h-5 w-5 rounded-sm border',
+                  'h-3.5 w-3.5 rounded-sm border',
                   slot < filled
                     ? isFull
                       ? 'border-ok bg-ok'
@@ -80,24 +84,10 @@ export function PalletCard({
               />
             ))}
           </div>
-
-          <div className="mb-3 h-1.5 w-full overflow-hidden rounded-full bg-line">
-            <div
-              className={`h-full rounded-full ${isFull ? 'bg-ok' : 'bg-brand-600'}`}
-              style={{ width: `${String(Math.min(100, (filled / capacity) * 100))}%` }}
-            />
-          </div>
-        </>
-      )}
-
-      <div className="flex items-baseline justify-between gap-3 text-sm">
-        <span className="font-semibold text-ink">
-          {capacity === null
-            ? `${String(filled)} bag${filled === 1 ? '' : 's'}`
-            : `${String(filled)}/${String(capacity)} bags`}
-        </span>
-        <span className="text-ink-muted">
-          {pallet.pieceCount.toLocaleString('en-GB')} pieces
+        )}
+        <span className="text-xs text-ink-muted">
+          {pallet.productionLineName} · shift {pallet.shiftName},{' '}
+          {formatDate(pallet.productionDate)}
         </span>
       </div>
     </button>

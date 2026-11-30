@@ -549,6 +549,26 @@ public class PalletTests(DatabaseFixture fixture)
     }
 
     [Fact]
+    public async Task An_empty_pallet_can_be_cancelled_after_its_shift_closed()
+    {
+        // Started by mistake and only noticed later: it changes no figure of the shift,
+        // so the closed shift does not keep it on the list for ever (section 19.40).
+        await using var db = fixture.CreateContext();
+        var ids = await FactoryData.CreateAsync(db, "PAL22B");
+        var pallet = await PalletAsync(db, ids);
+
+        var report = await db.ShiftReports.FirstAsync(r => r.Id == ids.ShiftReportId);
+        report.Status = ShiftReportStatus.Closed;
+        await db.SaveChangesAsync();
+
+        var cancelled = await NewService(db).CancelPalletAsync(
+            pallet.Id, new CancelPalletRequest("Started by mistake"), ids.UserId);
+
+        Assert.True(cancelled.IsSuccess, cancelled.Message);
+        Assert.Equal(PalletStatus.Cancelled.ToString(), cancelled.Value!.Status);
+    }
+
+    [Fact]
     public async Task A_pallet_with_bags_on_it_cannot_be_cancelled()
     {
         await using var db = fixture.CreateContext();

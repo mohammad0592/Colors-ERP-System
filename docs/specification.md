@@ -1174,7 +1174,7 @@ finished this morning and nothing else on the floor says which is which.
 
 A pallet started by mistake — wrong line, wrong moment — can be **cancelled**, and its wooden pallet goes back to the store.
 
-**Only while it is empty.** Once a bag is on it the wood is under the bags and the pallet is real; the way back is to take the bags off, one reversal at a time, and then cancel it.
+**Only while it is empty.** Once a bag is on it the wood is under the bags and the pallet is real; the way back is to take the bags off, one reversal at a time, and then cancel it. Whether its shift is still open does not matter (19.40).
 
 A reason is required, exactly as a reversal needs one. The pallet is never deleted: it keeps its number, its barcode and its place in the record, with `CancelledAt`, who cancelled it, and why. Its status reads **Cancelled**, it takes no more bags, and it is not counted among the shift's pallets.
 
@@ -1208,7 +1208,7 @@ from its first bag, so it is right for whatever is being packed that shift.
 
 The user is recorded. This is the most repeated manual action in the factory and it must be accountable.
 
-**Corrections.** A wrong scan happens. Assignments are never deleted: a supervisor posts a **reversal** with a reason, the bag returns to `Available`, and the history shows both events.
+**Corrections.** A wrong scan happens. Assignments are never deleted: the thermo operator or a supervisor (19.40) posts a **reversal** with a reason, the bag returns to `Available`, and the history shows both events.
 
 **The unique index is partial**, and it has to be:
 
@@ -1815,7 +1815,7 @@ The operators do **not** get this screen. Each of them gets a small screen showi
 
 ## 19. The next round
 
-Thirty-nine changes, from watching the factory use the system. They are written here rather
+Forty changes, from watching the factory use the system. They are written here rather
 than kept in a message so none of them is lost, and so the decisions behind them are
 recorded next to the rules they change.
 
@@ -2981,6 +2981,33 @@ block's count row holds the count used and the weight row the weight used.
 **Columns added:** `Materials.WeighedWhenIssued`; on `MaterialIssueTicketLines`,
 `IssuedCount`, `IssuedWeight`, `ReturnedCount` and `ReturnedWeight`, all nullable — raw
 material's lines leave them empty, since its quantity is already its weight.
+
+### 19.40 Correcting pallets, and a list that can be searched
+
+**Built.** Three changes to the Pallets tab.
+
+**An empty pallet can be cancelled after its shift has closed.** It used to be refused
+once the shift closed, so a pallet started by mistake and only noticed the next day stood
+on the list as *Empty* for ever. An empty pallet changes no figure of its shift — no bags,
+no pieces, no wood out of the store (19.38) — so nothing in the closed shift moves when it
+goes. It is still a cancellation, not a deletion: it keeps its number, with who cancelled it
+and why, so the pallet numbers have no unexplained gap. A pallet with bags on it still
+cannot be cancelled; the bags come off first.
+
+**The thermo operator corrects the bags on a pallet himself.** Taking a bag off — the
+reversal — was the supervisor's alone. The thermo operator builds the pallets, so he now
+takes off a bag scanned onto the wrong one, with a reason, and scans it onto the right one.
+The count stays the scanned bags: no number is typed over it, so every bag on a pallet is
+still one whose label was scanned, and the trace from pallet to bag to roll holds. Every
+reversal keeps who did it and why, as before.
+
+**One column, the chosen pallet at the top.** The chosen pallet — its buttons, the scan box,
+its figures and the bags on it — sits at the top of the page, and the pallets are listed
+under it in one column, one row each with its slots. Picking a row further down brings the
+page back up to it. The list can be searched by pallet number, barcode, product or colour,
+and filtered by status (*Being built* — empty or filling — by default, or any one status, or
+all), product and colour. The filters work on the tablet over the latest pallets, so typing
+narrows the list at once.
 
 ---
 ---
