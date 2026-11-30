@@ -10,7 +10,8 @@ import {
   type IssueTicketLineDto,
   type MeasuredLine,
 } from './api';
-import { figure, measureParts, usedOf } from './measure';
+import { formatDate } from '../shifts/shiftFormat';
+import { describeMeasure, figure, usedOf } from './measure';
 
 interface IssueTicketDialogProps {
   ticket: IssueTicketDto;
@@ -90,8 +91,10 @@ export function IssueTicketDialog({
   const totalUsed = ticket.lines.reduce((sum, l) => sum + l.netUsed, 0);
 
   return (
-    <Modal title={`Ticket ${String(ticket.ticketNumber)}`} onClose={onClose}>
-      <div className="mb-5 flex flex-wrap items-center gap-3 border-b border-line pb-4 text-sm text-ink-muted">
+    // Wide, so out, back and used each stay on one line and the two return boxes of a
+    // packing line sit side by side, each under its own heading.
+    <Modal title={`Ticket ${String(ticket.ticketNumber)}`} onClose={onClose} wide>
+      <div className="mb-5 flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line pb-4 text-sm text-ink-muted">
         <span
           className={[
             'rounded-full px-2.5 py-0.5 text-xs font-semibold',
@@ -100,8 +103,12 @@ export function IssueTicketDialog({
         >
           {ticket.status}
         </span>
+        <span className="font-medium text-ink-soft">
+          {ticket.isPacking ? t('issue.kindPacking') : t('issue.kindRaw')}
+        </span>
         <span>
-          {ticket.productionLineName} · shift {ticket.shiftName}
+          · {ticket.productionLineName} · shift {ticket.shiftName} ·{' '}
+          {formatDate(ticket.productionDate)}
         </span>
         <span>· issued by {ticket.issuedByName}</span>
       </div>
@@ -123,15 +130,23 @@ export function IssueTicketDialog({
         <table className="w-full text-start text-sm">
           <thead>
             <tr className="border-b border-line text-xs tracking-wider text-ink-muted uppercase">
-              <th className="py-2 pe-3 font-semibold">{t('term.material')}</th>
+              <th className="py-2 pe-3 text-start font-semibold">{t('term.material')}</th>
               <th className="px-3 py-2 text-end font-semibold">{t('field.out')}</th>
               <th className="px-3 py-2 text-end font-semibold">{t('action.back')}</th>
               <th className="px-3 py-2 text-end font-semibold">{t('field.used')}</th>
-              {ticket.isOpen && canIssue && (
+              {ticket.isOpen && canIssue && ticket.isPacking && (
+                <>
+                  <th className="px-2 py-2 text-end font-semibold whitespace-nowrap">
+                    {t('issue.countBack')}
+                  </th>
+                  <th className="py-2 ps-2 text-end font-semibold whitespace-nowrap">
+                    {t('issue.weightBack')}
+                  </th>
+                </>
+              )}
+              {ticket.isOpen && canIssue && !ticket.isPacking && (
                 <th className="py-2 ps-3 text-end font-semibold">
-                  {ticket.isPacking
-                    ? `${t('issue.backIn')}: ${t('issue.count')} · kg`
-                    : t('issue.weighBackIn')}
+                  {t('issue.weighBackIn')}
                 </th>
               )}
             </tr>
@@ -151,35 +166,37 @@ export function IssueTicketDialog({
                           : t('issue.byCount')}
                       </span>
                     </td>
-                    <td className="px-3 py-2 text-end tabular-nums text-ink-soft">
-                      {measureLines(line.issuedCount, line.issuedWeight, pieceUnit(line))}
+                    <td className="px-3 py-2 text-end whitespace-nowrap tabular-nums text-ink-soft">
+                      {describeMeasure(
+                        line.issuedCount,
+                        line.issuedWeight,
+                        pieceUnit(line),
+                      )}
                     </td>
-                    <td className="px-3 py-2 text-end tabular-nums text-ink-soft">
-                      {measureLines(
+                    <td className="px-3 py-2 text-end whitespace-nowrap tabular-nums text-ink-soft">
+                      {describeMeasure(
                         line.returnedCount,
                         line.returnedWeight,
                         pieceUnit(line),
                       )}
                     </td>
-                    <td className="px-3 py-2 text-end font-semibold tabular-nums text-ink">
-                      {measureLines(
+                    <td className="px-3 py-2 text-end font-semibold whitespace-nowrap tabular-nums text-ink">
+                      {describeMeasure(
                         usedOf(line.issuedCount, line.returnedCount),
                         usedOf(line.issuedWeight, line.returnedWeight),
                         pieceUnit(line),
                       )}
                     </td>
                     {ticket.isOpen && canIssue && (
-                      <td className="py-2 ps-3">
-                        <div className="flex flex-col items-end gap-1">
+                      <>
+                        <td className="px-2 py-2 text-end">
                           <input
                             type="number"
                             step="1"
                             min="0"
                             aria-label={`Count back of ${line.materialName}`}
                             placeholder={
-                              line.weighedWhenIssued
-                                ? t('issue.count')
-                                : t('issue.required')
+                              line.weighedWhenIssued ? undefined : t('issue.required')
                             }
                             className="field-input h-9 w-24 px-2 py-0 text-end placeholder:text-xs"
                             value={returnCounts[line.materialId] ?? ''}
@@ -191,13 +208,15 @@ export function IssueTicketDialog({
                               }));
                             }}
                           />
+                        </td>
+                        <td className="py-2 ps-2 text-end">
                           <input
                             type="number"
                             step="0.001"
                             min="0"
                             aria-label={`Weight back of ${line.materialName}`}
                             placeholder={
-                              line.weighedWhenIssued ? t('issue.required') : 'kg'
+                              line.weighedWhenIssued ? t('issue.required') : undefined
                             }
                             className="field-input h-9 w-24 px-2 py-0 text-end placeholder:text-xs"
                             value={returnWeights[line.materialId] ?? ''}
@@ -209,8 +228,8 @@ export function IssueTicketDialog({
                               }));
                             }}
                           />
-                        </div>
-                      </td>
+                        </td>
+                      </>
                     )}
                   </tr>
                 );
@@ -223,13 +242,13 @@ export function IssueTicketDialog({
                       {line.materialCode}
                     </span>
                   </td>
-                  <td className="px-3 py-2 text-end tabular-nums text-ink-soft">
+                  <td className="px-3 py-2 text-end whitespace-nowrap tabular-nums text-ink-soft">
                     {line.issuedQuantity}
                   </td>
-                  <td className="px-3 py-2 text-end tabular-nums text-ink-soft">
+                  <td className="px-3 py-2 text-end whitespace-nowrap tabular-nums text-ink-soft">
                     {line.returnedQuantity}
                   </td>
-                  <td className="px-3 py-2 text-end font-semibold tabular-nums text-ink">
+                  <td className="px-3 py-2 text-end font-semibold whitespace-nowrap tabular-nums text-ink">
                     {line.netUsed}{' '}
                     <span className="text-ink-muted">{line.baseUnitSymbol}</span>
                   </td>
@@ -281,61 +300,65 @@ export function IssueTicketDialog({
         </p>
       )}
 
-      {ticket.isOpen && canIssue && (
-        <div className="flex flex-wrap gap-3">
-          <button
-            type="button"
-            className="btn-primary w-auto px-6"
-            disabled={isSaving || typed.length === 0}
-            onClick={() => {
-              void run(() => materialIssueApi.recordReturns(ticket.id, typed));
-            }}
-          >
-            {isSaving ? 'Saving…' : t('issue.recordWhatCameBack')}
-          </button>
+      {ticket.isOpen && (canIssue || canCancel) && (
+        <div className="flex flex-wrap items-center gap-3">
+          {canIssue && (
+            <button
+              type="button"
+              className="btn-primary w-auto px-6"
+              disabled={isSaving || typed.length === 0}
+              onClick={() => {
+                void run(() => materialIssueApi.recordReturns(ticket.id, typed));
+              }}
+            >
+              {isSaving ? 'Saving…' : t('issue.recordWhatCameBack')}
+            </button>
+          )}
 
-          <button
-            type="button"
-            className="min-h-touch rounded-control border border-line px-5 text-sm font-semibold text-ink-soft transition-colors hover:bg-canvas"
-            disabled={isSaving}
-            onClick={() => {
-              setConfirm({
-                title: `Close ticket ${String(ticket.ticketNumber)}?`,
-                message: (
-                  <>
-                    {t('issue.notBackCountsAs')} <strong>used</strong>
-                    {ticket.isPacking
-                      ? '.'
-                      : ` — ${String(totalUsed)} of ${String(totalIssued)} issued.`}
-                    <br />
-                    <br />
-                    {t('issue.figuresFixed')}
-                  </>
-                ),
-                confirmLabel: t('issue.closeTicket'),
-                tone: 'primary',
-                onConfirm: () => {
-                  void run(() => materialIssueApi.close(ticket.id));
-                },
-              });
-            }}
-          >
-            {t('issue.closeTicket')}
-          </button>
+          {canIssue && (
+            <button
+              type="button"
+              className="min-h-touch rounded-control border border-line px-5 text-sm font-semibold text-ink-soft transition-colors hover:bg-canvas"
+              disabled={isSaving}
+              onClick={() => {
+                setConfirm({
+                  title: `Close ticket ${String(ticket.ticketNumber)}?`,
+                  message: (
+                    <>
+                      {t('issue.notBackCountsAs')} <strong>used</strong>
+                      {ticket.isPacking
+                        ? '.'
+                        : ` — ${String(totalUsed)} of ${String(totalIssued)} issued.`}
+                      <br />
+                      <br />
+                      {t('issue.figuresFixed')}
+                    </>
+                  ),
+                  confirmLabel: t('issue.closeTicket'),
+                  tone: 'primary',
+                  onConfirm: () => {
+                    void run(() => materialIssueApi.close(ticket.id));
+                  },
+                });
+              }}
+            >
+              {t('issue.closeTicket')}
+            </button>
+          )}
+
+          {canCancel && (
+            <button
+              type="button"
+              className="ms-auto min-h-touch rounded-control border border-line px-5 text-sm font-semibold text-ink-soft transition-colors hover:border-bad/40 hover:bg-bad-soft hover:text-bad"
+              disabled={isSaving}
+              onClick={() => {
+                setCancelling(true);
+              }}
+            >
+              {t('correct.cancelTicket')}
+            </button>
+          )}
         </div>
-      )}
-
-      {ticket.isOpen && canCancel && (
-        <button
-          type="button"
-          className="mt-3 min-h-touch w-full rounded-control border border-line px-5 text-sm font-semibold text-ink-soft transition-colors hover:border-bad/40 hover:bg-bad-soft hover:text-bad"
-          disabled={isSaving}
-          onClick={() => {
-            setCancelling(true);
-          }}
-        >
-          {t('correct.cancelTicket')}
-        </button>
       )}
 
       {cancelling && (
@@ -362,25 +385,5 @@ export function IssueTicketDialog({
         />
       )}
     </Modal>
-  );
-}
-
-/** Packing's figures one under the other, so a narrow table does not break them apart. */
-function measureLines(
-  count: number | null,
-  weight: number | null,
-  countUnit: string,
-): ReactElement {
-  const parts = measureParts(count, weight, countUnit);
-  return (
-    <>
-      {parts.length === 0
-        ? '—'
-        : parts.map((part) => (
-            <span key={part} className="block whitespace-nowrap">
-              {part}
-            </span>
-          ))}
-    </>
   );
 }

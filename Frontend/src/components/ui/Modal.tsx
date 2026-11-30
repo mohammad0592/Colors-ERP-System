@@ -6,10 +6,17 @@ interface ModalProps {
   title: string;
   onClose: () => void;
   children: ReactNode;
+  /** Room for a table of several columns, which the usual width would wrap. */
+  wide?: boolean;
 }
 
 /** A centred dialog over a dimmed page. Closes on Escape or the backdrop. */
-export function Modal({ title, onClose, children }: ModalProps): ReactElement {
+export function Modal({
+  title,
+  onClose,
+  children,
+  wide = false,
+}: ModalProps): ReactElement {
   const { t } = useTranslation();
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent): void {
@@ -36,7 +43,10 @@ export function Modal({ title, onClose, children }: ModalProps): ReactElement {
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="relative max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-card bg-surface p-6 shadow-raised"
+        className={[
+          'relative max-h-[90dvh] w-full overflow-y-auto rounded-card bg-surface p-6 shadow-raised',
+          wide ? 'max-w-4xl' : 'max-w-lg',
+        ].join(' ')}
       >
         <div className="mb-5 flex items-center justify-between gap-4">
           <h2 className="text-lg font-bold text-ink">{title}</h2>

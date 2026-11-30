@@ -1128,7 +1128,6 @@ export const ar: Record<TranslationKey, string> = {
   'issue.byCount': 'بالعدد',
   'issue.packingMeasureHint':
     'لكل مادة رقمها الإلزامي: الوزن للأكياس، والعدد لغيرها. أدخل الآخر أيضاً إن توفر — يُحفظ بجانبه.',
-  'issue.backIn': 'المرتجع',
   'refusal.issue.weightRequired': '{0} تُصرف بالوزن. أدخل وزنها بالكيلوغرام.',
   'refusal.issue.countRequired': '{0} تُصرف بالعدد. أدخل كم قطعة.',
   'refusal.issue.measureBelowZero': '{0}: لا يمكن أن يكون العدد أو الوزن أقل من صفر.',
@@ -1149,4 +1148,6 @@ export const ar: Record<TranslationKey, string> = {
   'issue.noRawLine': 'الوردية المفتوحة ليس فيها خط يأخذ مواد خام. يجب أن يكون الإكسترودر على الوردية أولاً — يضيفه المشرف.',
   'issue.noRawLineTryPacking': 'الوردية المفتوحة ليس فيها خط يأخذ مواد خام — الإكسترودر ليس عليها. ما زال بالإمكان صرف التغليف: اختر تغليف في الأعلى.',
   'issue.shiftHasNoLines': 'هناك وردية مفتوحة، لكن لا توجد عليها خطوط بعد. يضيفها المشرف إلى الوردية.',
+  'issue.countBack': 'العدد المرتجع',
+  'issue.weightBack': 'الوزن المرتجع (كغ)',
 };

@@ -1162,7 +1162,6 @@ export const en = {
   'issue.byCount': 'by count',
   'issue.packingMeasureHint':
     'Each needs its required figure: the weight for bags, the count for the rest. Give the other too — it is kept beside it.',
-  'issue.backIn': 'Back in',
   'refusal.issue.weightRequired': '{0} goes by its weight. Give its weight in kg.',
   'refusal.issue.countRequired': '{0} goes by its count. Give how many.',
   'refusal.issue.measureBelowZero': '{0}: a count or a weight cannot be below nothing.',
@@ -1183,6 +1182,8 @@ export const en = {
   'issue.noRawLine': 'The open shift has no line that takes raw material. The extruder has to be on the shift first — the supervisor adds it.',
   'issue.noRawLineTryPacking': 'The open shift has no line that takes raw material — the extruder is not on it. Packing can still be issued: choose Packing above.',
   'issue.shiftHasNoLines': 'A shift is open, but it has no lines on it yet. The supervisor adds them to the shift.',
+  'issue.countBack': 'Count back',
+  'issue.weightBack': 'Kg back',
 } as const;
 
 /** Every key the screens may ask for. */
