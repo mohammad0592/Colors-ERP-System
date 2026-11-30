@@ -1178,6 +1178,11 @@ export const en = {
   'pallets.clearFilters': 'Show every pallet',
   'pallets.palletsShown': 'pallets shown',
   'pallets.noneMatch': 'No pallet matches the search and filters.',
+  'issue.findingShift': 'Looking for the open shift…',
+  'issue.shiftNotLoaded': 'The open shift could not be loaded. Close this and try again.',
+  'issue.noRawLine': 'The open shift has no line that takes raw material. The extruder has to be on the shift first — the supervisor adds it.',
+  'issue.noRawLineTryPacking': 'The open shift has no line that takes raw material — the extruder is not on it. Packing can still be issued: choose Packing above.',
+  'issue.shiftHasNoLines': 'A shift is open, but it has no lines on it yet. The supervisor adds them to the shift.',
 } as const;
 
 /** Every key the screens may ask for. */

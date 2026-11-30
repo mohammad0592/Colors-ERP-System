@@ -17,6 +17,9 @@ interface OpenLine {
 interface NewTicketDialogProps {
   /** Only lines of shifts that are still open — material cannot go to a finished one. */
   openLines: OpenLine[];
+  /** The open shift is being asked for again, as the dialog opens. */
+  linesLoading: boolean;
+  linesFailed: boolean;
   shifts: ShiftReportSummaryDto[];
   /** The materials this storekeeper deals with — raw, packing, or both. */
   stock: MaterialStockDto[];
@@ -44,6 +47,8 @@ interface NewTicketDialogProps {
  */
 export function NewTicketDialog({
   openLines,
+  linesLoading,
+  linesFailed,
   shifts,
   stock,
   canRaw,
@@ -52,7 +57,13 @@ export function NewTicketDialog({
   onCreated,
 }: NewTicketDialogProps): ReactElement {
   const { t } = useTranslation();
-  const [packing, setPacking] = useState(!canRaw && canPacking);
+  // Someone holding both roles starts on raw material, unless the open shift has no
+  // line that takes it — a shift without the extruder — when packing is all there is to
+  // issue. Worked out afresh until he picks, since the lines may still be loading.
+  const [pickedPacking, setPacking] = useState<boolean | null>(null);
+  const noRawLine =
+    openLines.length > 0 && !openLines.some((line) => line.takesRawMaterial);
+  const packing = !canRaw || (pickedPacking ?? (canPacking && noRawLine));
   const lineChoices = openLines.filter((line) => packing || line.takesRawMaterial);
   const materials = stock.filter((material) => material.issuedOnTickets !== packing);
   const [chosenLineId, setShiftLineId] = useState(() => lineChoices[0]?.shiftLineId ?? 0);
@@ -105,9 +116,35 @@ export function NewTicketDialog({
     }
   }
 
-  if (lineChoices.length === 0) {
+  /**
+   * Why there is no line to issue to, in the storekeeper's terms. "No shift is open" is
+   * said only when that is true: a shift that is open but has no line for this kind, or
+   * has not loaded yet, says so instead.
+   */
+  function nothingToIssueTo(): ReactElement {
+    if (linesLoading) {
+      return <p className="text-sm text-ink-muted">{t('issue.findingShift')}</p>;
+    }
+    if (linesFailed) {
+      return <p className="text-sm text-bad">{t('issue.shiftNotLoaded')}</p>;
+    }
+    if (openLines.length > 0) {
+      // Open, with lines, but none that takes raw material.
+      return (
+        <p className="text-sm leading-relaxed text-ink-soft">
+          {canPacking ? t('issue.noRawLineTryPacking') : t('issue.noRawLine')}
+        </p>
+      );
+    }
+    if (shifts[0]?.status === 'Open') {
+      return (
+        <p className="text-sm leading-relaxed text-ink-soft">
+          {t('issue.shiftHasNoLines')}
+        </p>
+      );
+    }
     return (
-      <Modal title={t('action.issueMaterial')} onClose={onClose}>
+      <>
         <p className="text-sm leading-relaxed text-ink-soft">{t('issue.noShift')}</p>
         {shifts.length > 0 && (
           <p className="mt-3 text-sm text-ink-muted">
@@ -115,6 +152,40 @@ export function NewTicketDialog({
             it is {shifts[0]?.status.toLowerCase()}.
           </p>
         )}
+      </>
+    );
+  }
+
+  // The Raw/Packing choice stays on screen when the chosen kind has no line, so someone
+  // holding both roles can still switch to the kind that does.
+  const kindChoice = canRaw && canPacking && (
+    <div className="mb-4 flex gap-2">
+      {[false, true].map((isPacking) => (
+        <button
+          key={String(isPacking)}
+          type="button"
+          disabled={isSaving}
+          onClick={() => {
+            setPacking(isPacking);
+          }}
+          className={[
+            'min-h-9 flex-1 rounded-control border px-3 text-sm font-medium transition-colors',
+            packing === isPacking
+              ? 'border-brand-600 bg-brand-50 text-brand-700'
+              : 'border-line text-ink-soft hover:border-brand-200 hover:bg-brand-50',
+          ].join(' ')}
+        >
+          {isPacking ? t('issue.kindPacking') : t('issue.kindRaw')}
+        </button>
+      ))}
+    </div>
+  );
+
+  if (lineChoices.length === 0) {
+    return (
+      <Modal title={t('action.issueMaterial')} onClose={onClose}>
+        {kindChoice}
+        {nothingToIssueTo()}
       </Modal>
     );
   }
@@ -129,28 +200,7 @@ export function NewTicketDialog({
         noValidate
       >
         {/* Both roles: say which storekeeper's ticket this is. */}
-        {canRaw && canPacking && (
-          <div className="mb-4 flex gap-2">
-            {[false, true].map((isPacking) => (
-              <button
-                key={String(isPacking)}
-                type="button"
-                disabled={isSaving}
-                onClick={() => {
-                  setPacking(isPacking);
-                }}
-                className={[
-                  'min-h-9 flex-1 rounded-control border px-3 text-sm font-medium transition-colors',
-                  packing === isPacking
-                    ? 'border-brand-600 bg-brand-50 text-brand-700'
-                    : 'border-line text-ink-soft hover:border-brand-200 hover:bg-brand-50',
-                ].join(' ')}
-              >
-                {isPacking ? t('issue.kindPacking') : t('issue.kindRaw')}
-              </button>
-            ))}
-          </div>
-        )}
+        {kindChoice}
 
         <div className="mb-4">
           <label className="field-label" htmlFor="ticket-line">

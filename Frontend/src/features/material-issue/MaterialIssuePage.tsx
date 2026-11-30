@@ -55,12 +55,18 @@ export function MaterialIssuePage(): ReactElement {
 
   // Only lines of shifts that are still open — material issued to a finished shift
   // could never be returned against it.
+  //
+  // Never served from the cache. A shift can open while this screen stands open — the
+  // schedule opens it on its own — and a list kept from before then said "no shift is
+  // open" to a storekeeper looking at an open one. It is asked again each time the
+  // dialog opens.
   const openShifts = useQuery({
     queryKey: ['shift-reports', 'open-detail'],
     queryFn: async () => {
       const open = await shiftReportsApi.list(undefined, true);
       return Promise.all(open.map((s) => shiftReportsApi.get(s.id)));
     },
+    staleTime: 0,
   });
 
   // Every line of the open shift. Raw material goes only to the lines that take it —
@@ -113,6 +119,8 @@ export function MaterialIssuePage(): ReactElement {
               type="button"
               className="btn-primary h-touch w-auto px-5 text-base"
               onClick={() => {
+                void openShifts.refetch();
+                void shifts.refetch();
                 setCreating(true);
               }}
             >
@@ -230,6 +238,8 @@ export function MaterialIssuePage(): ReactElement {
       {creating && (
         <NewTicketDialog
           openLines={openLines}
+          linesLoading={openShifts.isFetching}
+          linesFailed={openShifts.isError}
           shifts={shifts.data}
           // The server sends each storekeeper only his own kind of material.
           stock={stock.data}
