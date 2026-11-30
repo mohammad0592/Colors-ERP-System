@@ -57,8 +57,9 @@ export const screenAccess = {
 
   // The store's own business. The supervisor once had it too, to see the tickets that
   // stop a shift closing; the close names them, and the store is the storekeeper's
-  // (section 19.31).
-  '/inventory/issue': [Administrator, InventoryManagerR],
+  // (section 19.31). Both storekeepers: R issues raw material on it and P packing
+  // (section 19.38), and each sees only his own kind of ticket.
+  '/inventory/issue': [Administrator, InventoryManagerP, InventoryManagerR],
 
   // Line 1. One role for the line (section 19.31): the man who makes the rolls tests them.
   '/production/rolls': [Administrator, Supervisor, ExtruderOperator],

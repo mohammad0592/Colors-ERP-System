@@ -114,8 +114,13 @@ describe('who may open what', () => {
     const includes = (list: readonly string[], role: string): boolean =>
       list.includes(role);
 
+    // Both issue on tickets: R the raw material, P the packing (section 19.38). P was
+    // left out once, so the packing storekeeper could not reach his own tickets.
     expect(guardAllows('/inventory/issue', raw)).toBe(true);
-    expect(guardAllows('/inventory/issue', packing)).toBe(false);
+    expect(guardAllows('/inventory/issue', packing)).toBe(true);
+    const issue = menuItems.find((item) => item.path === '/inventory/issue');
+    expect(menuShows(issue?.roles, raw)).toBe(true);
+    expect(menuShows(issue?.roles, packing)).toBe(true);
     expect(guardAllows('/inventory/receive', raw)).toBe(true);
     expect(guardAllows('/inventory/receive', packing)).toBe(true);
 
