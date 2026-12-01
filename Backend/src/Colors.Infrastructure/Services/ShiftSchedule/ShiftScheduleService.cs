@@ -20,9 +20,11 @@ namespace Colors.Infrastructure.Services.ShiftSchedule;
 ///
 /// The plan is made a day ahead so nobody is deciding at 07:55 who runs the extruder.
 /// From the plan, the shift opens itself at its start with its supervisor, lines and
-/// operators already set, and closes itself at its end. The supervisor can still open a
-/// shift by hand when one was not planned — the schedule is the normal way, not the only
-/// one.
+/// operators already set, and closes itself once its end has come and every line's
+/// operator has marked his figures done (section 19.45) — until then it stays open for the
+/// data still to be added, and the next planned shift waits for it. The supervisor can
+/// still open a shift by hand when one was not planned — the schedule is the normal way,
+/// not the only one — and a shift opened by hand closes itself by the same rule.
 /// </summary>
 public class ShiftScheduleService(
     ColorsDbContext db,
@@ -273,19 +275,31 @@ public class ShiftScheduleService(
                 continue;
             }
 
-            // The whole shift went by with the system off. Opening it now would put
-            // tonight's work on a shift that ended hours ago.
+            // The shift before it is still being finished: a line's figures are not all in
+            // yet (section 19.45). One shift is open at a time, so this one waits for it.
+            var finishing = await StillBeingFinishedAsync(plan, cancellationToken);
+
+            // The whole shift went by — with the system off, or with the shift before it
+            // never finished. Opening it now would put work on a shift that ended hours ago.
             if (end <= now)
             {
-                plan.NotOpenedReason =
-                    $"The system was not running between {start:HH:mm} and {end:HH:mm}, so it never opened.";
+                plan.NotOpenedReason = finishing is null
+                    ? $"The system was not running between {start:HH:mm} and {end:HH:mm}, so it never opened."
+                    : $"Shift {finishing.Shift.Name} of {finishing.ProductionDate:dd/MM/yyyy} was still being "
+                      + $"finished until {end:HH:mm}, so this shift never opened.";
                 await db.SaveChangesAsync(cancellationToken);
                 notOpened.Add(plan.Id);
 
                 logger.LogWarning(
-                    "Planned shift {Shift} on {Date} was never opened: the system was not running during it.",
+                    "Planned shift {Shift} on {Date} was never opened: {Reason}",
                     plan.Shift.Name,
-                    plan.ProductionDate);
+                    plan.ProductionDate,
+                    plan.NotOpenedReason);
+                continue;
+            }
+
+            if (finishing is not null)
+            {
                 continue;
             }
 
@@ -296,17 +310,19 @@ public class ShiftScheduleService(
             }
         }
 
-        // Scheduled shifts whose time is up and that no next shift has taken over.
+        // Shifts whose time is up and that no next shift has taken over — planned ones and
+        // ones opened by hand alike (section 19.45).
         var running = await db.ShiftReports
             .Include(r => r.Shift)
             .Include(r => r.Lines)
-            .Where(r => r.Status == ShiftReportStatus.Open
-                        && db.ScheduledShifts.Any(s => s.ShiftReportId == r.Id))
+            .Where(r => r.Status == ShiftReportStatus.Open)
             .ToListAsync(cancellationToken);
 
         foreach (var report in running)
         {
-            if (ShiftHours.EndOf(report.ProductionDate, report.Shift) > now)
+            // Not before its end, and not before every line's figures are in: a shift whose
+            // data is still being added stays open until its operators say they are done.
+            if (ShiftHours.EndOf(report.ProductionDate, report.Shift) > now || !AllLinesDone(report))
             {
                 continue;
             }
@@ -488,7 +504,29 @@ public class ShiftScheduleService(
     }
 
     /// <summary>
-    /// Closes a scheduled shift at its end, when nothing is left open on it. With a roll in
+    /// The open shift, other than the plan's own, that is still being finished — one of its
+    /// lines not yet marked done (section 19.45). Null when there is none, or when every line
+    /// of it is done and it may make way.
+    /// </summary>
+    private async Task<ShiftReport?> StillBeingFinishedAsync(ScheduledShift plan, CancellationToken cancellationToken)
+    {
+        var current = await db.ShiftReports
+            .Include(r => r.Shift)
+            .Include(r => r.Lines)
+            .FirstOrDefaultAsync(
+                r => r.Status == ShiftReportStatus.Open
+                     && !(r.ProductionDate == plan.ProductionDate && r.ShiftId == plan.ShiftId),
+                cancellationToken);
+
+        return current is not null && !AllLinesDone(current) ? current : null;
+    }
+
+    /// <summary>Every line's operator has said its figures are all in (section 19.45).</summary>
+    private static bool AllLinesDone(ShiftReport report) => report.Lines.All(l => l.DoneAt != null);
+
+    /// <summary>
+    /// Closes a shift at its end, once every line is marked done and nothing is left open on
+    /// it. With a roll in
     /// the thermo or a ticket still out and no next shift to carry them, it stays open —
     /// closing would leave that work on a closed shift, where it could never be finished.
     /// It closes on a later check, once they are done, or when the next shift opens and
@@ -748,7 +786,10 @@ public class ShiftScheduleService(
                 var start = ShiftHours.StartOf(p.ProductionDate, p.Shift);
                 var end = ShiftHours.EndOf(p.ProductionDate, p.Shift);
 
+                // Waiting: its start has come, but the shift before it is still being
+                // finished — a line not yet marked done (section 19.45).
                 var status = p.NotOpenedReason is not null ? "NotOpened"
+                    : p.ShiftReport is null && now >= start ? "Waiting"
                     : p.ShiftReport is null ? "Planned"
                     : p.ShiftReport.Status != ShiftReportStatus.Open ? "Finished"
                     : now >= end ? "Overrunning"

@@ -78,6 +78,12 @@ export interface ShiftLineDto {
   /** The extruder only: this shift started the roll numbers again at 01 (19.16). */
   isStartingShift: boolean;
   workers: ShiftWorkerDto[];
+  /**
+   * When the operator marked the line done — every figure of the shift in (section
+   * 19.45). Null until then, or after it was taken back.
+   */
+  doneAt: string | null;
+  doneByName: string | null;
 }
 
 export interface UpdateShiftLine {
@@ -208,6 +214,16 @@ export const shiftReportsApi = {
       method: 'POST',
       body: { productionLineId },
     }),
+
+  /**
+   * The line's operator says every figure of the shift is in for his line, or takes it
+   * back (section 19.45). The supervisor and the administrator can do it for him.
+   */
+  setLineDone: (id: number, lineId: number, done: boolean): Promise<ShiftReportDto> =>
+    apiRequest<ShiftReportDto>(
+      `/api/shift-reports/${String(id)}/lines/${String(lineId)}/done`,
+      { method: 'PUT', body: { done } },
+    ),
 
   updateLine: (
     id: number,

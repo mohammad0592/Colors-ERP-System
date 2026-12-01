@@ -98,6 +98,21 @@ public class ShiftReportsController(IShiftReportService reports) : ApiController
         return ToResponse(await reports.UpdateLineAsync(id, lineId, request, Actor(), cancellationToken));
     }
 
+    /// <summary>
+    /// The line's operator marks it done — every figure of the shift is in — or takes it
+    /// back (section 19.45). Open at the door like the line's configuration; the service
+    /// lets through only the line's own operator, the supervisor and the administrator.
+    /// </summary>
+    [HttpPut("{id:int}/lines/{lineId:int}/done")]
+    public async Task<IActionResult> SetLineDone(
+        int id,
+        int lineId,
+        [FromBody] SetLineDoneRequest request,
+        CancellationToken cancellationToken)
+    {
+        return ToResponse(await reports.SetLineDoneAsync(id, lineId, request.Done, Actor(), cancellationToken));
+    }
+
     /// <summary>The supervisor puts an operator on a line.</summary>
     [HttpPut("{id:int}/lines/{lineId:int}/operator")]
     [Authorize(Roles = CanRun)]

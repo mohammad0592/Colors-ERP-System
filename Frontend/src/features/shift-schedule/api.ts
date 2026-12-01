@@ -9,12 +9,14 @@ import { apiRequest } from '../../lib/apiClient';
  */
 
 /**
- * What has become of a plan. `Overrunning` is a shift past its end that could not
- * close itself: a roll is still in the thermo or a ticket is still out, and no shift
- * came after to take them over.
+ * What has become of a plan. `Waiting` is a plan whose start has come while the shift
+ * before it is still being finished — a line not yet marked done (section 19.45).
+ * `Overrunning` is a shift past its end that could not close itself: a line is not yet
+ * marked done, or a roll is still in the thermo or a ticket still out with no shift after
+ * to take them over.
  */
 export type ScheduledShiftStatus =
-  'Planned' | 'Running' | 'Overrunning' | 'Finished' | 'NotOpened';
+  'Planned' | 'Waiting' | 'Running' | 'Overrunning' | 'Finished' | 'NotOpened';
 
 export interface ScheduledShiftLineDto {
   productionLineId: number;

@@ -321,6 +321,12 @@ function PlanDetails({
         </p>
       )}
 
+      {plan.status === 'Waiting' && (
+        <p className="rounded-control border border-s-4 border-warn/30 border-s-warn bg-warn-soft px-3 py-2 text-xs font-medium text-warn">
+          {t('schedule.waitingNote')}
+        </p>
+      )}
+
       {plan.status === 'Overrunning' && (
         <p className="rounded-control border border-s-4 border-warn/30 border-s-warn bg-warn-soft px-3 py-2 text-xs font-medium text-warn">
           {t('schedule.overrunningNote')}
@@ -371,6 +377,8 @@ const statusStyles: Record<
 > = {
   // Waiting for its start time. Can still be changed.
   Planned: { label: 'schedule.status.planned', className: 'bg-brand-50 text-brand-700' },
+  // Its start has come; the shift before is still being finished (section 19.45).
+  Waiting: { label: 'schedule.status.waiting', className: 'bg-warn-soft text-warn' },
   // Opened by the schedule and running now.
   Running: { label: 'schedule.status.running', className: 'bg-ok-soft text-ok' },
   // Past its end, kept open because work is still open on it.

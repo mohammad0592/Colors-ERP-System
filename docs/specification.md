@@ -1815,7 +1815,7 @@ The operators do **not** get this screen. Each of them gets a small screen showi
 
 ## 19. The next round
 
-Forty-four changes, from watching the factory use the system. They are written here rather
+Forty-five changes, from watching the factory use the system. They are written here rather
 than kept in a message so none of them is lost, and so the decisions behind them are
 recorded next to the rules they change.
 
@@ -2706,7 +2706,9 @@ with that line, the line is added, because the roll in the machine means the lin
 running. Both shifts' notes name what moved. Batches end with the old shift as they always
 do (section 8).
 
-**Closing:** a scheduled shift closes itself at its end. If a roll is still in the thermo
+**Closing:** a scheduled shift closes itself at its end — once every line is marked done
+(19.45), which holds it open, and the next planned shift with it, while figures are still
+being added. If a roll is still in the thermo
 or a ticket still out and **no** shift comes after it to take them over, it stays open
 past its end — closing would strand that work on a closed shift — and the screen shows it
 as past its end. It closes by itself once they are finished, or when the next scheduled
@@ -2718,8 +2720,8 @@ marked as never opened, with the hours, rather than opening hours late. A shift 
 by the schedule and then discarded as a mistake is not opened again.
 
 **Opening by hand stays.** A shift that was not planned is still opened on the Shifts
-screen. Only shifts opened from a plan close themselves; one opened by hand is closed by
-hand, unless a planned shift starts and closes it.
+screen. Since 19.45 it closes itself by the same rule as a planned one — its end come and
+every line marked done — and the supervisor can still close it by hand.
 
 **The factory's clock.** The server opens shifts by the factory's time. On the factory
 server that is the machine's own clock. A host in another zone — the cloud trial runs on
@@ -3100,6 +3102,36 @@ range refused real rolls, so it is gone. A roll's weight and its length are take
 measured, whatever they are; each need only be there — above zero — since a roll with no
 weight or no length has not been measured. The warning under the weight box went with the
 range.
+
+### 19.45 A shift waits for its lines to be marked done
+
+**Built.** A planned shift used to close at its end on the clock, and the next one open in
+its place. But a shift's figures are often not all in by then — a count, a reading, a note
+added after the hour — and once the shift had closed they could not be. So each line now
+says when it is finished.
+
+**Mark as done.** Every line's Shift Configuration tab — extruder, thermo, recycler — has a
+*Finished with this shift* panel. The line's operator presses **Mark as done** once every
+figure of the shift is in for his line; the supervisor and the administrator can do it for
+him — an operator who went home without pressing it. It records who and when. Until the
+shift closes it can be **taken back**, to add something forgotten; marking a line done locks
+nothing. The panel shows every line of the shift, done or still entering, so the line the
+shift is waiting for is plain to see.
+
+**When a shift closes.** Only when **both** its end time has passed **and every line on it
+is marked done** — and, as before (19.30), nothing is left open on it with no shift after to
+take it. A line done early does not close the shift early. This holds for planned shifts and
+for shifts opened by hand alike; the supervisor can still close a shift by hand at any time.
+
+**The next shift waits.** The factory runs one shift at a time, so a planned shift whose
+start has come while the one before is still being finished **does not open**: the
+schedule shows it as *Waiting*. It opens by itself — closing the one before, and carrying
+over anything still open, as in 19.30 — as soon as every line of that shift is marked done.
+Until then, whatever is recorded still goes on the shift being finished. A planned shift
+that waits through its whole time is marked as never opened, saying the shift before it was
+still being finished.
+
+**Columns added:** `ShiftLines.DoneAt` and `DoneByUserId`, both or neither.
 
 ---
 ---

@@ -1740,6 +1740,12 @@ namespace Colors.Infrastructure.Persistence.Migrations
                         .HasPrecision(9, 2)
                         .HasColumnType("numeric(9,2)");
 
+                    b.Property<DateTimeOffset?>("DoneAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("DoneByUserId")
+                        .HasColumnType("integer");
+
                     b.Property<decimal?>("DowntimeHours")
                         .HasPrecision(9, 2)
                         .HasColumnType("numeric(9,2)");
@@ -1783,7 +1789,10 @@ namespace Colors.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasDatabaseName("ux_shift_lines_report_line");
 
-                    b.ToTable("ShiftLines", (string)null);
+                    b.ToTable("ShiftLines", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_shift_lines_done_together", "(\"DoneAt\" IS NULL) = (\"DoneByUserId\" IS NULL)");
+                        });
                 });
 
             modelBuilder.Entity("Colors.Domain.Entities.Shifts.ShiftReport", b =>

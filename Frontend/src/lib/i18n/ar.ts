@@ -1060,10 +1060,13 @@ export const ar: Record<TranslationKey, string> = {
   'schedule.notPlannedToday':
     'غير مخطّطة. الوردية المطلوبة اليوم تُفتح يدوياً من شاشة الورديات.',
   'schedule.overrunningNote':
-    'تجاوزت وقت نهايتها وما زالت مفتوحة: يوجد رول في التشكيل الحراري أو تذكرة لم تُغلق. تُغلق تلقائياً عند إنهائها، أو عند بدء الوردية التالية وانتقالها إليها.',
+    'تجاوزت وقت نهايتها وما زالت مفتوحة: يوجد خط لم يُعلَّم كمنتهٍ في إعدادات الوردية، أو رول في التشكيل الحراري أو تذكرة لم تُغلق. تُغلق تلقائياً عندما تنتهي كل الخطوط ولا يبقى شيء مفتوح.',
+  'schedule.waitingNote':
+    'حان وقت بدايتها، لكن الوردية التي قبلها ما زالت قيد الإنهاء: يوجد خط لم يُعلَّم كمنتهٍ. تُفتح تلقائياً حالما تنتهي كل خطوط تلك الوردية.',
   'schedule.plannedBy': 'خطّطها',
   'schedule.changedBy': 'عدّلها',
   'schedule.status.planned': 'مخطّطة',
+  'schedule.status.waiting': 'بانتظار السابقة',
   'schedule.status.running': 'جارية',
   'schedule.status.overrunning': 'تجاوزت نهايتها',
   'schedule.status.finished': 'انتهت',
@@ -1149,4 +1152,14 @@ export const ar: Record<TranslationKey, string> = {
   'list.loadingMore': 'جارٍ تحميل المزيد…',
   'list.loadMore': 'تحميل المزيد',
   'list.shown': 'معروض',
+  'shiftCfg.doneTitle': 'الانتهاء من هذه الوردية',
+  'shiftCfg.doneExplain': 'علّم الخط كمنتهٍ عندما تُدخل كل بيانات هذه الوردية. تُغلق الوردية — أو تُفتح الوردية المخططة التالية — فقط بعد مرور وقت نهايتها وانتهاء كل الخطوط.',
+  'shiftCfg.markDone': 'تعليم كمنتهٍ',
+  'shiftCfg.doneBy': 'منتهٍ — علّمه',
+  'shiftCfg.undoDone': 'لم ينتهِ بعد — تراجع',
+  'shiftCfg.linesDone': 'الخطوط:',
+  'shiftCfg.stillEntering': 'ما زال يُدخل البيانات',
+  'shiftCfg.lineDone': 'منتهٍ',
+  'shiftCfg.allDone': 'كل الخطوط منتهية. تُغلق الوردية، أو تُفتح التالية، بعد مرور وقت نهايتها.',
+  'refusal.shift.notLineOperatorDone': 'فقط المشغّل المعيّن على {0} في هذه الوردية أو المشرف أو المسؤول يمكنه تعليمه كمنتهٍ.',
 };

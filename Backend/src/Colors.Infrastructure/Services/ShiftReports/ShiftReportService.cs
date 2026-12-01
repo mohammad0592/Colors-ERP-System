@@ -307,6 +307,67 @@ public class ShiftReportService(
         return await LoadAsync(id, cancellationToken);
     }
 
+    public async Task<Result<ShiftReportDto>> SetLineDoneAsync(
+        int id,
+        int lineId,
+        bool done,
+        ShiftActor actor,
+        CancellationToken cancellationToken = default)
+    {
+        var report = await Query().FirstOrDefaultAsync(r => r.Id == id, cancellationToken);
+        if (report is null)
+        {
+            return NotFound();
+        }
+
+        // A closed shift is finished with: there is nothing left to mark, or to take back.
+        if (report.Status == ShiftReportStatus.Closed)
+        {
+            return ClosedShift();
+        }
+
+        var line = report.Lines.FirstOrDefault(l => l.Id == lineId);
+        if (line is null)
+        {
+            return Result<ShiftReportDto>.Failure(
+                ErrorCode.NotFound,
+                "That line is not part of this shift.", "shift.lineNotOnShift");
+        }
+
+        // The same people who enter the line's figures say when they are all in: its
+        // operator, or the supervisor for an operator who went home without saying so.
+        if (!actor.IsManager && line.OperatorUserId != actor.UserId)
+        {
+            return Invalid(
+                $"Only the operator set on {line.ProductionLine.Name} for this shift, the supervisor "
+                + "or an administrator can mark it done.",
+                "shift.notLineOperatorDone",
+                line.ProductionLine.Name);
+        }
+
+        if (done && line.DoneAt is null)
+        {
+            line.DoneAt = timeProvider.GetUtcNow();
+            line.DoneByUserId = actor.UserId;
+        }
+        else if (!done)
+        {
+            line.DoneAt = null;
+            line.DoneByUserId = null;
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+
+        logger.LogInformation(
+            "{Line} on shift {ShiftId} marked {State} by user {UserId}.",
+            line.ProductionLine.Name,
+            report.Id,
+            done ? "done" : "not done",
+            actor.UserId);
+
+        return await LoadAsync(report.Id, cancellationToken);
+    }
+
     public async Task<Result<ShiftReportDto>> UpdateLineAsync(
         int id,
         int lineId,
@@ -939,6 +1000,11 @@ public class ShiftReportService(
             yield return line.OperatorUserId!.Value;
         }
 
+        foreach (var line in report.Lines.Where(l => l.DoneByUserId is not null))
+        {
+            yield return line.DoneByUserId!.Value;
+        }
+
         foreach (var worker in report.Lines.SelectMany(l => l.Workers).Where(w => w.UserId is not null))
         {
             yield return worker.UserId!.Value;
@@ -1050,7 +1116,9 @@ public class ShiftReportService(
                             w.IsTrainee))
                         .OrderBy(w => w.IsTrainee)
                         .ThenBy(w => w.FullName)
-                        .ToList()))
+                        .ToList(),
+                    line.DoneAt,
+                    NameOf(names, line.DoneByUserId)))
                 .ToList());
     }
 

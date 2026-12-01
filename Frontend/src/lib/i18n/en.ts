@@ -1091,10 +1091,13 @@ export const en = {
   'schedule.notPlannedToday':
     'Not planned. A shift needed today is opened by hand on the Shifts screen.',
   'schedule.overrunningNote':
-    'Past its end time and still open: a roll is in the thermo or a ticket is still out. It closes by itself once they are finished, or when the next shift starts and takes them over.',
+    'Past its end time and still open: a line is not yet marked done on its Shift Configuration, or a roll is in the thermo or a ticket is still out. It closes by itself once every line is done and nothing is left open.',
+  'schedule.waitingNote':
+    'Its start time has come, but the shift before it is still being finished: a line is not yet marked done. It opens by itself as soon as every line of that shift is done.',
   'schedule.plannedBy': 'Planned by',
   'schedule.changedBy': 'changed by',
   'schedule.status.planned': 'Planned',
+  'schedule.status.waiting': 'Waiting',
   'schedule.status.running': 'Running',
   'schedule.status.overrunning': 'Past its end',
   'schedule.status.finished': 'Finished',
@@ -1183,6 +1186,16 @@ export const en = {
   'list.loadingMore': 'Loading more…',
   'list.loadMore': 'Load more',
   'list.shown': 'shown',
+  'shiftCfg.doneTitle': 'Finished with this shift',
+  'shiftCfg.doneExplain': 'Mark the line done once every figure of this shift is in. The shift closes — or the next planned one opens — only when its end time has passed and every line is done.',
+  'shiftCfg.markDone': 'Mark as done',
+  'shiftCfg.doneBy': 'Done — marked by',
+  'shiftCfg.undoDone': 'Not done yet — undo',
+  'shiftCfg.linesDone': 'Lines:',
+  'shiftCfg.stillEntering': 'still entering',
+  'shiftCfg.lineDone': 'done',
+  'shiftCfg.allDone': 'Every line is done. The shift closes, or the next one opens, once its end time has passed.',
+  'refusal.shift.notLineOperatorDone': 'Only the operator set on {0} for this shift, the supervisor or an administrator can mark it done.',
 } as const;
 
 /** Every key the screens may ask for. */

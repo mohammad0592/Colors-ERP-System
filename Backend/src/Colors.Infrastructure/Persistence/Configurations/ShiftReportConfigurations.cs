@@ -65,7 +65,10 @@ public class ShiftLineConfiguration : IEntityTypeConfiguration<ShiftLine>
 {
     public void Configure(EntityTypeBuilder<ShiftLine> builder)
     {
-        builder.ToTable("ShiftLines");
+        // Done says when and by whom, both or neither (section 19.45).
+        builder.ToTable("ShiftLines", t => t.HasCheckConstraint(
+            "ck_shift_lines_done_together",
+            "(\"DoneAt\" IS NULL) = (\"DoneByUserId\" IS NULL)"));
 
         builder.Property(e => e.DowntimeHours).HasPrecision(9, 2);
         builder.Property(e => e.CycleTimeSeconds).HasPrecision(9, 2);

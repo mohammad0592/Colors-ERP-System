@@ -61,7 +61,10 @@ public sealed record ShiftLineDto(
     string? Notes,
     // The extruder only: this shift started the roll numbers again at 01 (19.16).
     bool IsStartingShift,
-    IReadOnlyList<ShiftWorkerDto> Workers);
+    IReadOnlyList<ShiftWorkerDto> Workers,
+    // The operator has finished entering the shift's figures for this line (19.45).
+    DateTimeOffset? DoneAt = null,
+    string? DoneByName = null);
 
 /// <summary>Everything recorded for one line while the shift runs. Times are "HH:mm".</summary>
 public sealed record UpdateShiftLineRequest(
@@ -80,6 +83,9 @@ public sealed record UpdateShiftLineRequest(
 /// administrator may change any line, an operator only the line he was put on.
 /// </summary>
 public sealed record ShiftActor(int UserId, bool IsManager);
+
+/// <summary>A line marked done, or taken back (section 19.45).</summary>
+public sealed record SetLineDoneRequest(bool Done);
 
 /// <summary>The supervisor puts an operator on a line, or takes him off with null.</summary>
 public sealed record SetLineOperatorRequest(int? OperatorUserId);
@@ -218,6 +224,18 @@ public interface IShiftReportService
         int id,
         int lineId,
         UpdateShiftLineRequest request,
+        ShiftActor actor,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The line's operator says he has finished entering the shift's figures for it, or
+    /// takes that back to add something forgotten (section 19.45). The supervisor and the
+    /// administrator can do it for him. Only while the shift is open.
+    /// </summary>
+    Task<Result<ShiftReportDto>> SetLineDoneAsync(
+        int id,
+        int lineId,
+        bool done,
         ShiftActor actor,
         CancellationToken cancellationToken = default);
 

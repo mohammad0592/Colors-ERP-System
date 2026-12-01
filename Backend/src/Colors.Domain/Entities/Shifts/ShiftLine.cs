@@ -45,6 +45,21 @@ public class ShiftLine
     public string? Notes { get; set; }
 
     /// <summary>
+    /// When the line's operator said he had finished entering the shift's figures for this
+    /// line (specification section 19.45). Null while he has not — or has taken it back to
+    /// add something he forgot.
+    ///
+    /// A shift's figures are often not all in by the time on the clock, so a shift does not
+    /// close at its end until every line on it is done; the next planned shift waits for it.
+    /// Marking a line done does not lock it: until the shift closes the figures can still be
+    /// put right.
+    /// </summary>
+    public DateTimeOffset? DoneAt { get; set; }
+
+    /// <summary>Who marked the line done: its operator, or the supervisor for him.</summary>
+    public int? DoneByUserId { get; set; }
+
+    /// <summary>
     /// The extruder only: this shift starts a new run of roll numbers, and opening it put
     /// the count back to 01 (specification section 19.16). Ticked by the supervisor when he
     /// opens the shift, off unless he does — most shifts carry on from the one before.

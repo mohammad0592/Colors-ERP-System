@@ -8,7 +8,7 @@ import { ApiError } from '../../lib/apiClient';
 import { RoleNames } from '../../lib/roles';
 import { rolesFor } from '../../routes/access';
 import { peopleApi } from '../people/api';
-import { shiftReportsApi, type ShiftReportDto } from './api';
+import { shiftReportsApi, type ShiftLineDto, type ShiftReportDto } from './api';
 import { shiftConfigLines as kinds, type ShiftConfigKind } from './shiftConfigLines';
 import { ShiftLineForm } from './ShiftLineForm';
 import { formatDate, orDash, toField, toNumberOrNull } from './shiftFormat';
@@ -170,9 +170,127 @@ export function ShiftConfigurationsPage({
             locked={!shift.canEdit || !canEditLine}
             onSaved={saved}
           />
+
+          <LineDonePanel
+            shift={shift}
+            line={line}
+            canMark={shift.isOpen && canEditLine}
+            onSaved={saved}
+          />
         </section>
       )}
     </>
+  );
+}
+
+/**
+ * The operator says every figure of the shift is in for his line (section 19.45).
+ *
+ * The shift does not close at its end on the clock — the next planned one waits for it —
+ * until every line on it is marked done, because figures are often still being added
+ * after the hour. Every line's state is shown, so it is plain which one the shift is
+ * waiting for. Taking it back is allowed until the shift closes, for something forgotten.
+ */
+function LineDonePanel({
+  shift,
+  line,
+  canMark,
+  onSaved,
+}: {
+  shift: ShiftReportDto;
+  line: ShiftLineDto;
+  canMark: boolean;
+  onSaved: (fresh: ShiftReportDto) => void;
+}): ReactElement {
+  const { t } = useTranslation();
+  const [error, setError] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const allDone = shift.lines.every((l) => l.doneAt !== null);
+
+  async function mark(done: boolean): Promise<void> {
+    setError(null);
+    setIsSaving(true);
+    try {
+      onSaved(await shiftReportsApi.setLineDone(shift.id, line.id, done));
+    } catch (caught) {
+      setError(
+        caught instanceof ApiError ? caught.message : t('common.somethingWentWrong'),
+      );
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
+  return (
+    <div className="mt-6 border-t border-line pt-5">
+      <h3 className="mb-1 font-bold text-ink">{t('shiftCfg.doneTitle')}</h3>
+      <p className="mb-4 text-sm text-ink-muted">{t('shiftCfg.doneExplain')}</p>
+
+      {line.doneAt === null ? (
+        canMark && (
+          <button
+            type="button"
+            className="btn-primary w-auto px-6"
+            disabled={isSaving}
+            onClick={() => {
+              void mark(true);
+            }}
+          >
+            {isSaving ? 'Saving…' : t('shiftCfg.markDone')}
+          </button>
+        )
+      ) : (
+        <div className="flex flex-wrap items-center gap-3">
+          <p className="rounded-control border border-s-4 border-ok/30 border-s-ok bg-ok-soft px-4 py-3 text-sm font-medium text-ok">
+            {t('shiftCfg.doneBy')} <strong>{line.doneByName ?? '—'}</strong> ·{' '}
+            {new Date(line.doneAt).toLocaleString('en-GB', {
+              day: '2-digit',
+              month: '2-digit',
+              hour: '2-digit',
+              minute: '2-digit',
+            })}
+          </p>
+          {canMark && (
+            <button
+              type="button"
+              className="min-h-touch rounded-control border border-line px-5 text-sm font-semibold text-ink-soft transition-colors hover:bg-canvas"
+              disabled={isSaving}
+              onClick={() => {
+                void mark(false);
+              }}
+            >
+              {t('shiftCfg.undoDone')}
+            </button>
+          )}
+        </div>
+      )}
+
+      {error !== null && (
+        <p
+          role="alert"
+          className="mt-3 rounded-control border border-s-4 border-bad/30 border-s-bad bg-bad-soft px-4 py-3 text-sm font-medium text-bad"
+        >
+          {error}
+        </p>
+      )}
+
+      {/* Every line of the shift, so the one it is waiting for is plain to see. */}
+      <p className="mt-4 text-sm text-ink-soft">
+        <span className="font-medium">{t('shiftCfg.linesDone')}</span>{' '}
+        {shift.lines.map((l, index) => (
+          <span key={l.id}>
+            {index > 0 && ' · '}
+            {l.productionLineName}{' '}
+            <span className={l.doneAt === null ? 'text-warn' : 'text-ok'}>
+              {l.doneAt === null ? t('shiftCfg.stillEntering') : t('shiftCfg.lineDone')}
+            </span>
+          </span>
+        ))}
+      </p>
+      {shift.isOpen && allDone && (
+        <p className="mt-2 text-sm text-ink-muted">{t('shiftCfg.allDone')}</p>
+      )}
+    </div>
   );
 }
 
