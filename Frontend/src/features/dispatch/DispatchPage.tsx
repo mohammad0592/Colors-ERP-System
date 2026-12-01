@@ -43,11 +43,11 @@ export function DispatchPage(): ReactElement {
     queryFn: () => palletsApi.inStock(),
   });
 
-  // Everything, filtered here rather than on the server: there is no "shipped only"
-  // question anywhere else, and the list is already capped at 300 rows.
+  // The last ten to leave, asked of the server as "shipped only" (section 19.41) rather
+  // than picked out of whichever pallets happened to be loaded.
   const shipped = useQuery({
-    queryKey: ['pallets', false],
-    queryFn: () => palletsApi.list(false),
+    queryKey: ['pallets', 'shipped'],
+    queryFn: () => palletsApi.list({ status: 'Shipped' }, null, 10),
   });
 
   async function refresh(): Promise<void> {
@@ -81,7 +81,7 @@ export function DispatchPage(): ReactElement {
 
   const now = new Date();
   const waiting = inStock.data ?? [];
-  const gone = (shipped.data ?? []).filter((p) => p.status === 'Shipped').slice(0, 10);
+  const gone = shipped.data?.items ?? [];
 
   return (
     <div>

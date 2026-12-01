@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Colors.Application.Common.Models;
 using Colors.Application.Features.Recycler;
 using Colors.Domain.Constants;
 using Microsoft.AspNetCore.Authorization;
@@ -23,9 +24,12 @@ public class RecyclerController(IRecyclerService recycler) : ApiControllerBase
     [HttpGet]
     public async Task<IActionResult> GetAll(
         [FromQuery] int? shiftReportId = null,
+        [FromQuery] string? after = null,
+        [FromQuery] int size = PageRequest.DefaultSize,
         CancellationToken cancellationToken = default)
     {
-        return Ok(await recycler.GetAllAsync(shiftReportId, cancellationToken));
+        return Ok(await recycler.GetAllAsync(
+            shiftReportId, new PageRequest(after, size), cancellationToken));
     }
 
     /// <summary>

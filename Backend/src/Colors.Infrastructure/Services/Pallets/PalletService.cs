@@ -24,25 +24,76 @@ public class PalletService(
     IBarcodeService barcodes,
     TimeProvider timeProvider) : IPalletService
 {
-    public async Task<IReadOnlyList<PalletSummaryDto>> GetPalletsAsync(
-        int? shiftLineId = null,
-        bool openOnly = false,
+    public async Task<Page<PalletSummaryDto>> GetPalletsAsync(
+        PalletListFilter? filter = null,
+        PageRequest? page = null,
         CancellationToken cancellationToken = default)
     {
-        var pallets = await PalletQuery()
-            .Where(p => shiftLineId == null || p.ShiftLineId == shiftLineId)
-            .Where(p => !openOnly
-                        || (p.CompletedAt == null && p.ClosedAt == null
-                            && p.ShippedAt == null && p.CancelledAt == null))
+        filter ??= new PalletListFilter();
+        page ??= new PageRequest();
+
+        var matching = Filtered(db.WoodenPallets, filter);
+        var total = await matching.CountAsync(cancellationToken);
+
+        // Newest first by pallet number, which is unique, so it is the whole cursor. The
+        // page is chosen on the bare table and only its own rows are loaded with their
+        // bags, so a page costs thirty pallets' bags, never the whole store's.
+        var after = Cursor.Decode(page.After, 1)?[0];
+        var (ids, next) = await PageReader.ReadAsync(
+            matching
+                .Where(p => after == null || p.PalletNumber < after)
+                .OrderByDescending(p => p.PalletNumber)
+                .Select(p => new { p.Id, p.PalletNumber }),
+            page,
+            p => Cursor.Encode(p.PalletNumber),
+            cancellationToken);
+
+        var wanted = ids.Select(p => p.Id).ToList();
+        var pallets = (await PalletQuery()
+                .Where(p => wanted.Contains(p.Id))
+                .ToListAsync(cancellationToken))
             .OrderByDescending(p => p.PalletNumber)
-            .Take(300)
-            .ToListAsync(cancellationToken);
+            .ToList();
 
         var names = await UserNamesAsync(pallets.Select(p => p.CreatedByUserId), cancellationToken);
         var codes = await BarcodesForAsync(
             BarcodeObjectType.Pallet, pallets.Select(p => p.Id), cancellationToken);
 
-        return pallets.Select(p => ToSummary(p, names, codes)).ToList();
+        return new Page<PalletSummaryDto>(
+            pallets.Select(p => ToSummary(p, names, codes)).ToList(), next, total);
+    }
+
+    /// <summary>The list's filters as SQL; the status as <see cref="PalletStatusQuery"/> asks it.</summary>
+    private IQueryable<WoodenPallet> Filtered(IQueryable<WoodenPallet> pallets, PalletListFilter filter)
+    {
+        pallets = pallets
+            .Where(p => filter.ShiftLineId == null || p.ShiftLineId == filter.ShiftLineId)
+            .Where(p => filter.ProductId == null || p.ProductId == filter.ProductId)
+            .Where(p => filter.ColorId == null || p.ColorId == filter.ColorId);
+
+        if (filter.OpenOnly)
+        {
+            pallets = pallets.BeingBuilt();
+        }
+        else if (filter.Status is { } status)
+        {
+            pallets = pallets.WithStatus(status);
+        }
+
+        var pattern = SearchPattern.Contains(filter.Search);
+        if (pattern is not null)
+        {
+            pallets = pallets.Where(p =>
+                EF.Functions.ILike(p.PalletNumber.ToString(), pattern)
+                || (p.Product != null && EF.Functions.ILike(p.Product.Name, pattern))
+                || (p.Color != null && EF.Functions.ILike(p.Color.Name, pattern))
+                || db.Barcodes.Any(b => b.ObjectType == BarcodeObjectType.Pallet
+                                        && b.ObjectId == p.Id
+                                        && b.IsActive
+                                        && EF.Functions.ILike(b.Value, pattern)));
+        }
+
+        return pallets;
     }
 
     public async Task<Result<PalletDto>> GetPalletAsync(

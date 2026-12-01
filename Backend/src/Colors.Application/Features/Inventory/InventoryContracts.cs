@@ -106,11 +106,14 @@ public interface IInventoryService
         int materialId,
         CancellationToken cancellationToken = default);
 
-    /// <summary>The latest movements, newest first. <paramref name="scope"/> as above.</summary>
-    Task<IReadOnlyList<InventoryMovementDto>> GetMovementsAsync(
+    /// <summary>
+    /// The movements, newest first, a page at a time (section 19.41). <paramref name="scope"/>
+    /// as above; the Inventory screen also uses it to keep to the section it shows.
+    /// </summary>
+    Task<Page<InventoryMovementDto>> GetMovementsAsync(
         int? materialId = null,
-        int take = 100,
         MaterialScope scope = MaterialScope.All,
+        PageRequest? page = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>

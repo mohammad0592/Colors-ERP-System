@@ -624,7 +624,6 @@ export const en = {
   'audit.who': 'Who',
   'audit.what': 'What',
   'audit.details': 'Details',
-  'audit.newest300': 'The newest 300. Use the filters to see further back.',
   'login.system': 'Production & Inventory System',
   'login.password': 'Password',
   'password.show': 'Show password',
@@ -1184,6 +1183,9 @@ export const en = {
   'issue.shiftHasNoLines': 'A shift is open, but it has no lines on it yet. The supervisor adds them to the shift.',
   'issue.countBack': 'Count back',
   'issue.weightBack': 'Kg back',
+  'list.loadingMore': 'Loading more…',
+  'list.loadMore': 'Load more',
+  'list.shown': 'shown',
 } as const;
 
 /** Every key the screens may ask for. */

@@ -73,6 +73,11 @@ public class MaterialInventoryMovementConfiguration
         builder.HasIndex(e => new { e.MaterialId, e.MovementDate })
             .HasDatabaseName("ix_material_movements_material_date");
 
+        // The list's order, newest first, ends in the id, so a page is read by walking
+        // this index from the cursor rather than sorting the whole table (section 19.41).
+        builder.HasIndex(e => new { e.MovementDate, e.Id })
+            .HasDatabaseName("ix_material_movements_paged");
+
         builder.HasOne(e => e.Material)
             .WithMany()
             .HasForeignKey(e => e.MaterialId)

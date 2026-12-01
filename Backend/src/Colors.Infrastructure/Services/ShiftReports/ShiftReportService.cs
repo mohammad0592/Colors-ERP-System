@@ -31,15 +31,73 @@ public class ShiftReportService(
         bool openOnly = false,
         CancellationToken cancellationToken = default)
     {
-        var reports = await Query()
-            .Where(r => productionLineId == null
-                        || r.Lines.Any(l => l.ProductionLineId == productionLineId))
-            .Where(r => !openOnly || r.Status == ShiftReportStatus.Open)
+        var reports = await Filtered(Query(), productionLineId, openOnly)
             .OrderByDescending(r => r.ProductionDate)
             .ThenBy(r => r.Shift.StartTime)
+            .ThenBy(r => r.Id)
             .Take(200)
             .ToListAsync(cancellationToken);
 
+        return await SummariesAsync(reports, cancellationToken);
+    }
+
+    public async Task<Page<ShiftReportSummaryDto>> GetPageAsync(
+        int? productionLineId = null,
+        bool openOnly = false,
+        PageRequest? page = null,
+        CancellationToken cancellationToken = default)
+    {
+        page ??= new PageRequest();
+
+        var matching = Filtered(db.ShiftReports, productionLineId, openOnly);
+        var total = await matching.CountAsync(cancellationToken);
+
+        // Newest day first and, within a day, the shifts in the order they run — the id
+        // settles two reports of the same shift on the same day. All three are the cursor.
+        var after = Cursor.Decode(page.After, 3);
+        var afterDay = after is null ? (DateOnly?)null : DateOnly.FromDayNumber((int)after[0]);
+        var afterStart = after is null ? TimeOnly.MinValue : new TimeOnly(after[1]);
+        var afterId = after?[2] ?? 0;
+
+        // The page is chosen on the bare table, and only its own shifts are loaded whole.
+        var (keys, next) = await PageReader.ReadAsync(
+            matching
+                .Where(r => afterDay == null
+                            || r.ProductionDate < afterDay
+                            || (r.ProductionDate == afterDay
+                                && (r.Shift.StartTime > afterStart
+                                    || (r.Shift.StartTime == afterStart && r.Id > afterId))))
+                .OrderByDescending(r => r.ProductionDate)
+                .ThenBy(r => r.Shift.StartTime)
+                .ThenBy(r => r.Id)
+                .Select(r => new { r.Id, r.ProductionDate, r.Shift.StartTime }),
+            page,
+            r => Cursor.Encode(r.ProductionDate.DayNumber, r.StartTime.Ticks, r.Id),
+            cancellationToken);
+
+        var ids = keys.Select(k => k.Id).ToList();
+        var order = ids.Select((id, index) => (id, index)).ToDictionary(x => x.id, x => x.index);
+        var reports = (await Query().Where(r => ids.Contains(r.Id)).ToListAsync(cancellationToken))
+            .OrderBy(r => order[r.Id])
+            .ToList();
+
+        return new Page<ShiftReportSummaryDto>(
+            await SummariesAsync(reports, cancellationToken), next, total);
+    }
+
+    private static IQueryable<ShiftReport> Filtered(
+        IQueryable<ShiftReport> reports,
+        int? productionLineId,
+        bool openOnly) =>
+        reports
+            .Where(r => productionLineId == null
+                        || r.Lines.Any(l => l.ProductionLineId == productionLineId))
+            .Where(r => !openOnly || r.Status == ShiftReportStatus.Open);
+
+    private async Task<IReadOnlyList<ShiftReportSummaryDto>> SummariesAsync(
+        List<ShiftReport> reports,
+        CancellationToken cancellationToken)
+    {
         var names = await UserNamesAsync(
             reports.Where(r => r.SupervisorUserId is not null).Select(r => r.SupervisorUserId!.Value),
             cancellationToken);

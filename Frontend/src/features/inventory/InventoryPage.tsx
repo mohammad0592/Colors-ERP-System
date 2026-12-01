@@ -2,8 +2,10 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactElement } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from '../../hooks/useTranslation';
+import { LoadMore } from '../../components/ui/LoadMore';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { useAuth } from '../../hooks/useAuth';
+import { usePagedList } from '../../hooks/usePagedList';
 import { RoleNames } from '../../lib/roles';
 import {
   bagAndPalletRoles,
@@ -14,7 +16,7 @@ import {
 import { ProducedStockTab } from '../labels/ProducedStockTab';
 import { AdjustStockDialog } from './AdjustStockDialog';
 import { ReasonDialog } from '../../components/ui/ReasonDialog';
-import { inventoryApi, type MaterialStockDto } from './api';
+import { inventoryApi, type InventoryMovementDto, type MaterialStockDto } from './api';
 
 type Section = 'raw' | 'packing' | 'Roll' | 'Bag' | 'Pallet';
 
@@ -66,11 +68,14 @@ export function InventoryPage(): ReactElement {
     enabled: seesMaterials,
   });
 
-  const movements = useQuery({
-    queryKey: ['inventory-movements', historyFor?.materialId ?? null],
-    queryFn: () => inventoryApi.movements(historyFor?.materialId, 100),
-    enabled: seesMaterials,
-  });
+  // The section's own movements, a page at a time as they are scrolled (section 19.41).
+  const moveScope = section === 'raw' ? 'RawOnly' : 'PackingOnly';
+  const historyId = historyFor?.materialId ?? null;
+  const movements = usePagedList<InventoryMovementDto>(
+    ['inventory-movements', historyId, moveScope],
+    (after) => inventoryApi.movements(historyId, moveScope, after),
+    { enabled: seesMaterials && (section === 'raw' || section === 'packing') },
+  );
 
   function invalidate(): void {
     void queryClient.invalidateQueries({ queryKey: ['inventory'] });
@@ -92,8 +97,7 @@ export function InventoryPage(): ReactElement {
   );
   const lowCount = inSection.filter((row) => row.isBelowMinimum).length;
   const rows = lowOnly ? inSection.filter((row) => row.isBelowMinimum) : inSection;
-  const sectionIds = new Set(inSection.map((row) => row.materialId));
-  const sectionMoves = movements.data?.filter((move) => sectionIds.has(move.materialId));
+  const sectionMoves = movements.items;
 
   function show(next: Section): void {
     setSection(next);
@@ -281,21 +285,21 @@ export function InventoryPage(): ReactElement {
                   </tr>
                 </thead>
                 <tbody>
-                  {movements.isPending && (
+                  {movements.isPending && sectionMoves.length === 0 && (
                     <tr>
                       <td colSpan={7} className="px-4 py-6 text-center text-ink-muted">
                         {t('common.loading')}
                       </td>
                     </tr>
                   )}
-                  {sectionMoves?.length === 0 && (
+                  {!movements.isPending && sectionMoves.length === 0 && (
                     <tr>
                       <td colSpan={7} className="px-4 py-8 text-center text-ink-muted">
                         {t('inventory.nothingMoved')}
                       </td>
                     </tr>
                   )}
-                  {sectionMoves?.map((move) => (
+                  {sectionMoves.map((move) => (
                     <tr key={move.id} className="border-b border-line last:border-0">
                       <td className="px-4 py-3 whitespace-nowrap text-ink-muted">
                         {new Date(move.movementDate).toLocaleString('en-GB', {
@@ -351,6 +355,13 @@ export function InventoryPage(): ReactElement {
                 </tbody>
               </table>
             </div>
+            <LoadMore
+              hasMore={movements.hasMore}
+              isLoadingMore={movements.isLoadingMore}
+              onLoadMore={movements.loadMore}
+              shown={sectionMoves.length}
+              total={movements.total}
+            />
           </section>
         </>
       )}

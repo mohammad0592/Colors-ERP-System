@@ -68,13 +68,18 @@ public interface IProducedStockService
     /// <summary>
     /// <paramref name="kind"/> is Roll, Bag or Pallet; null means all three.
     /// <paramref name="search"/> matches a barcode, a roll code, a colour or a product.
+    /// Newest first, a page at a time, searched and filtered over every row (section 19.41).
     /// </summary>
-    Task<IReadOnlyList<ProducedStockItemDto>> GetAsync(
+    Task<Page<ProducedStockItemDto>> GetAsync(
         string? kind = null,
         string? status = null,
         string? search = null,
         bool availableOnly = false,
+        PageRequest? page = null,
         CancellationToken cancellationToken = default);
+
+    /// <summary>Every status the kind can be in, as the list shows them, for its filter.</summary>
+    IReadOnlyList<string> GetStatuses(string? kind = null);
 
     /// <summary>What goes on the label for one barcode.</summary>
     Task<Result<BarcodeLabelDto>> GetLabelAsync(

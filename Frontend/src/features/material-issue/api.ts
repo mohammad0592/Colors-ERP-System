@@ -1,4 +1,5 @@
 import { apiRequest } from '../../lib/apiClient';
+import { pageQuery, type Page } from '../../lib/paging';
 
 /**
  * Material issue and return, mirroring Colors.Application.Features.MaterialIssue.
@@ -85,12 +86,14 @@ export interface IssueTicketDto {
 export type TicketScope = 'All' | 'RawOnly' | 'PackingOnly';
 
 export const materialIssueApi = {
+  /** One page of the tickets, newest first (section 19.41). */
   list: (
-    openOnly = false,
-    scope: TicketScope = 'All',
-  ): Promise<IssueTicketSummaryDto[]> =>
-    apiRequest<IssueTicketSummaryDto[]>(
-      `/api/material-issue?openOnly=${String(openOnly)}&scope=${scope}`,
+    openOnly: boolean,
+    scope: TicketScope,
+    after: string | null,
+  ): Promise<Page<IssueTicketSummaryDto>> =>
+    apiRequest<Page<IssueTicketSummaryDto>>(
+      `/api/material-issue?${pageQuery({ openOnly, scope }, after)}`,
     ),
 
   get: (id: number): Promise<IssueTicketDto> =>

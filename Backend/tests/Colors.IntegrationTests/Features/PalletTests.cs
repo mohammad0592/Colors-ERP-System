@@ -1,4 +1,6 @@
-﻿using Colors.Application.Features.Pallets;
+﻿using Colors.Application.Common.Models;
+using Colors.Application.Features.Inventory;
+using Colors.Application.Features.Pallets;
 using Colors.Application.Features.Production;
 using Colors.Application.Features.Thermo;
 using Colors.Domain.Constants;
@@ -959,7 +961,9 @@ public class PalletTests(DatabaseFixture fixture)
         Assert.Equal("pallet.closedReopenFirst", another.MessageCode);
 
         // Off the list of pallets being built, onto the list of stock that can leave.
-        Assert.DoesNotContain(await service.GetPalletsAsync(openOnly: true), p => p.Id == pallet.Id);
+        var beingBuilt = await service.GetPalletsAsync(
+            new PalletListFilter(ShiftLineId: ids.ThermoShiftLineId, OpenOnly: true));
+        Assert.DoesNotContain(beingBuilt.Items, p => p.Id == pallet.Id);
         Assert.Contains(await service.GetPalletsInStockAsync(), p => p.Id == pallet.Id);
     }
 
@@ -1153,5 +1157,100 @@ public class PalletTests(DatabaseFixture fixture)
 
         var made = label.ProductName == normal.Name ? normal : absorbent;
         Assert.Equal(made.ArabicName, label.ProductArabicName);
+    }
+
+    // ------------------------------------------------- lists a page at a time (19.41)
+
+    [Fact]
+    public async Task The_pallet_list_pages_without_repeating_a_pallet_and_counts_them_all()
+    {
+        await using var db = fixture.CreateContext();
+        var ids = await FactoryData.CreateAsync(db, "PALPG");
+        var made = new List<PalletDto>();
+        for (var i = 0; i < 3; i++)
+        {
+            made.Add(await PalletAsync(db, ids));
+        }
+
+        var service = NewService(db);
+        var onThisLine = new PalletListFilter(ShiftLineId: ids.ThermoShiftLineId);
+
+        var first = await service.GetPalletsAsync(onThisLine, new PageRequest(null, 2));
+        Assert.Equal(3, first.Total);
+        Assert.Equal(2, first.Items.Count);
+        Assert.NotNull(first.Next);
+
+        var second = await service.GetPalletsAsync(onThisLine, new PageRequest(first.Next, 2));
+        Assert.Single(second.Items);
+        Assert.Null(second.Next);
+
+        // Newest first, each pallet once.
+        var listed = first.Items.Concat(second.Items).Select(p => p.PalletNumber).ToList();
+        Assert.Equal(made.Select(p => p.PalletNumber).OrderDescending(), listed);
+    }
+
+    [Fact]
+    public async Task The_pallet_list_is_searched_and_filtered_on_the_server()
+    {
+        await using var db = fixture.CreateContext();
+        var ids = await FactoryData.CreateAsync(db, "PALSR");
+        var bags = await BagsAsync(db, ids, "PALSR", 1);
+        var filled = await PalletAsync(db, ids);
+        var empty = await PalletAsync(db, ids);
+        var service = NewService(db);
+        await service.ScanBagAsync(filled.Id, new ScanBagRequest(bags[0].Barcode, null), ids.UserId);
+
+        // The status as the badge reads it: one has a bag on it, the other none.
+        var building = await service.GetPalletsAsync(
+            new PalletListFilter(ShiftLineId: ids.ThermoShiftLineId, Status: PalletStatus.Opened));
+        Assert.Equal(filled.Id, Assert.Single(building.Items).Id);
+
+        var stillEmpty = await service.GetPalletsAsync(
+            new PalletListFilter(ShiftLineId: ids.ThermoShiftLineId, Status: PalletStatus.Empty));
+        Assert.Equal(empty.Id, Assert.Single(stillEmpty.Items).Id);
+
+        // The product the first bag gave it, and a search on its colour.
+        var product = await service.GetPalletsAsync(new PalletListFilter(
+            ShiftLineId: ids.ThermoShiftLineId, ProductId: ids.NormalProductId));
+        Assert.Equal(filled.Id, Assert.Single(product.Items).Id);
+
+        var byColour = await service.GetPalletsAsync(new PalletListFilter(
+            ShiftLineId: ids.ThermoShiftLineId, Search: bags[0].ColorName.ToUpperInvariant()));
+        Assert.Equal(filled.Id, Assert.Single(byColour.Items).Id);
+    }
+
+    [Fact]
+    public async Task Produced_stock_pages_through_three_kinds_without_repeating_a_row()
+    {
+        // A roll and the five bags it made, found by the roll's code. The bags are made in
+        // one moment, so only the id keeps them apart across a page boundary.
+        await using var db = fixture.CreateContext();
+        var ids = await FactoryData.CreateAsync(db, "PRDPG");
+        var bags = await BagsAsync(db, ids, "PRDPG", 5);
+        var bagId = bags[0].Id;
+        var rollCode = await db.ProducedBags
+            .Where(b => b.Id == bagId)
+            .Select(b => b.ThermoProduction.Roll.RollCode)
+            .FirstAsync();
+
+        var stock = new ProducedStockService(db);
+        var seen = new List<ProducedStockItemDto>();
+        string? after = null;
+        var total = -1;
+        do
+        {
+            var page = await stock.GetAsync(search: rollCode, page: new PageRequest(after, 2));
+            Assert.True(page.Items.Count <= 2);
+            total = page.Total;
+            seen.AddRange(page.Items);
+            after = page.Next;
+        }
+        while (after is not null);
+
+        Assert.Equal(6, total);
+        Assert.Equal(6, seen.Count);
+        Assert.Equal(6, seen.Select(i => (i.Kind, i.Id)).Distinct().Count());
+        Assert.Single(seen, i => i.Kind == "Roll");
+        Assert.Equal(seen.OrderByDescending(i => i.CreatedAt).Select(i => i.CreatedAt), seen.Select(i => i.CreatedAt));
     }
 }

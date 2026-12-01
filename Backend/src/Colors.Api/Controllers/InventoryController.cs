@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Colors.Application.Common.Models;
 using Colors.Application.Features.Inventory;
 using Colors.Domain.Constants;
 using Microsoft.AspNetCore.Authorization;
@@ -103,15 +104,31 @@ public class InventoryController(
         [FromQuery] string? status = null,
         [FromQuery] string? search = null,
         [FromQuery] bool availableOnly = false,
+        [FromQuery] string? after = null,
+        [FromQuery] int size = PageRequest.DefaultSize,
         CancellationToken cancellationToken = default)
     {
-        var rollsOnly = string.Equals(kind?.Trim(), "Roll", StringComparison.OrdinalIgnoreCase);
-        if (!SeeRolls.Any(User.IsInRole) || (!rollsOnly && !SeeBagsAndPallets.Any(User.IsInRole)))
+        if (!MaySee(kind))
         {
             return Forbid();
         }
 
-        return Ok(await produced.GetAsync(kind, status, search, availableOnly, cancellationToken));
+        return Ok(await produced.GetAsync(
+            kind, status, search, availableOnly, new PageRequest(after, size), cancellationToken));
+    }
+
+    /// <summary>The statuses the produced-stock list can be filtered by (section 19.41).</summary>
+    [HttpGet("produced/statuses")]
+    public IActionResult GetProducedStatuses([FromQuery] string? kind = null)
+    {
+        return MaySee(kind) ? Ok(produced.GetStatuses(kind)) : Forbid();
+    }
+
+    /// <summary>Each kind to the jobs that deal with it (sections 19.32 and 19.37).</summary>
+    private bool MaySee(string? kind)
+    {
+        var rollsOnly = string.Equals(kind?.Trim(), "Roll", StringComparison.OrdinalIgnoreCase);
+        return SeeRolls.Any(User.IsInRole) && (rollsOnly || SeeBagsAndPallets.Any(User.IsInRole));
     }
 
     /// <summary>Everything printed on the label for one barcode.</summary>
@@ -148,10 +165,18 @@ public class InventoryController(
     [Authorize(Roles = CanSeeMaterials)]
     public async Task<IActionResult> GetMovements(
         [FromQuery] int? materialId = null,
-        [FromQuery] int take = 100,
+        [FromQuery] MaterialScope scope = MaterialScope.All,
+        [FromQuery] string? after = null,
+        [FromQuery] int size = PageRequest.DefaultSize,
         CancellationToken cancellationToken = default)
     {
-        return Ok(await inventory.GetMovementsAsync(materialId, take, SeenScope(), cancellationToken));
+        // The screen asks for the section it shows; a storekeeper who sees one kind only
+        // gets his own kind whatever was asked (section 19.37).
+        var seen = SeenScope();
+        var effective = seen == MaterialScope.All ? scope : seen;
+
+        return Ok(await inventory.GetMovementsAsync(
+            materialId, effective, new PageRequest(after, size), cancellationToken));
     }
 
     [HttpPost("receive")]

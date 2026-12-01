@@ -1815,7 +1815,7 @@ The operators do **not** get this screen. Each of them gets a small screen showi
 
 ## 19. The next round
 
-Forty changes, from watching the factory use the system. They are written here rather
+Forty-one changes, from watching the factory use the system. They are written here rather
 than kept in a message so none of them is lost, and so the decisions behind them are
 recorded next to the rules they change.
 
@@ -3006,8 +3006,52 @@ its figures and the bags on it — sits at the top of the page, and the pallets 
 under it in one column, one row each with its slots. Picking a row further down brings the
 page back up to it. The list can be searched by pallet number, barcode, product or colour,
 and filtered by status (*Being built* — empty or filling — by default, or any one status, or
-all), product and colour. The filters work on the tablet over the latest pallets, so typing
-narrows the list at once.
+all), product and colour. They run on the server over every pallet, and the list is read a
+page at a time as it is scrolled (19.41).
+
+### 19.41 Lists that grow are read a page at a time
+
+**Built.** A list that keeps growing with use is no longer sent whole. The screen asks for
+**30 rows**, and the next 30 as it is scrolled near the bottom — before the bottom is
+reached, so on a tablet the rows are usually there by the time the finger gets to them.
+Under the list it says how many are on screen of how many there are, "30 / 812 shown".
+
+| Screen | List |
+|---|---|
+| Inventory | the movements of the section shown; rolls, bags and pallets |
+| Material Issue | the tickets |
+| Pallets | the pallets |
+| Dispatch | the last ten shipped |
+| Recycler | the records |
+| Shifts | the shifts |
+| Audit log | the lines |
+
+**Left whole, on purpose:** the store's materials (a few dozen, and every tab counts what is
+below minimum), the Master Data lists, users and staff (short, and they feed drop-downs),
+the roll and thermo screens (they show the running shift or what is waiting for a test, so
+they do not grow), the bags and rolls offered inside a dialog (pickers), the pallets
+waiting at Dispatch (its scan picker, and a queue that empties as pallets leave), and the
+print queue (a work queue).
+
+**Search and filters run on the server**, over every row — not over the rows a screen has
+loaded. A pallet from March is found by its number without scrolling back to March, and a
+bag by its product code, which is worked out rather than stored: the products and colours
+whose code matches are found first, and the bags of those. A search waits until the typing
+stops, so typing a code asks once, not once per key. The choices in a filter come from the
+server too — every product, colour and status there is — never from the rows on screen.
+
+**Counts and totals are the whole list's.** "1 shift open", the recycler's kilograms, how
+many audit lines were refused: each is asked of the server over everything the filters
+match, so it never depends on how far somebody has scrolled.
+
+**How a page is read.** The screen hands back a cursor — the sort key of the last row it
+has — and is sent the rows after it. Not a page number: a page number counts from the top,
+so a row added while someone scrolls pushes the rest down and the next page repeats a row.
+Every list's order ends in a unique column, so two rows of the same moment are never split
+across a boundary and lost or shown twice; rolls, bags and pallets, from three tables, are
+ordered by when each was made, then by kind, then id. A page never holds more than 100 rows
+whatever is asked, and each order has an index the database walks from the cursor rather
+than sorting the table. A cursor that is missing or altered reads as the start of the list.
 
 ---
 ---

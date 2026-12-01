@@ -203,11 +203,11 @@ public class AuditTests(DatabaseFixture fixture)
 
         // One name finds half the answer...
         var onlyEntity = await service.GetAsync(objectTypes: [$"WoodenPallet{marker}"]);
-        Assert.Single(onlyEntity);
+        Assert.Single(onlyEntity.Items);
 
         // ...and the group finds both, which is what a supervisor asked for.
-        var both = await service.GetAsync(
-            objectTypes: [$"WoodenPallet{marker}", $"PalletDto{marker}"]);
+        var both = (await service.GetAsync(
+            objectTypes: [$"WoodenPallet{marker}", $"PalletDto{marker}"])).Items;
 
         Assert.Equal(2, both.Count);
         Assert.Contains(both, l => l.Result == "Success");
@@ -243,7 +243,7 @@ public class AuditTests(DatabaseFixture fixture)
         var refused = await service.GetAsync(objectTypes: [marker], refusalsOnly: true);
 
         // The line nothing else in the system records.
-        var line = Assert.Single(refused);
+        var line = Assert.Single(refused.Items);
         Assert.Equal("Rejected", line.Result);
     }
 

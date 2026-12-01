@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Colors.Application.Common.Models;
 using Colors.Application.Features.Inventory;
 using Colors.Application.Features.MaterialIssue;
 using Colors.Domain.Constants;
@@ -33,9 +34,12 @@ public class MaterialIssueController(IMaterialIssueService tickets) : ApiControl
         [FromQuery] int? shiftReportId = null,
         [FromQuery] bool openOnly = false,
         [FromQuery] MaterialScope scope = MaterialScope.All,
+        [FromQuery] string? after = null,
+        [FromQuery] int size = PageRequest.DefaultSize,
         CancellationToken cancellationToken = default)
     {
-        return Ok(await tickets.GetAllAsync(shiftReportId, openOnly, scope, cancellationToken));
+        return Ok(await tickets.GetAllAsync(
+            shiftReportId, openOnly, scope, new PageRequest(after, size), cancellationToken));
     }
 
     [HttpGet("{id:int}")]

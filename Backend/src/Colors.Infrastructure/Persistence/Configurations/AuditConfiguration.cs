@@ -18,7 +18,9 @@ public class AuditEntryConfiguration : IEntityTypeConfiguration<AuditEntry>
 
         // The two ways it is read: "what happened on my shift", and "what happened to
         // this thing".
-        builder.HasIndex(e => e.Timestamp).HasDatabaseName("ix_audit_when");
+        // Newest first, the id settling lines of the same moment: the log's own order, so
+        // a page is read off this index from the cursor (section 19.41).
+        builder.HasIndex(e => new { e.Timestamp, e.Id }).HasDatabaseName("ix_audit_when");
         builder.HasIndex(e => e.ShiftReportId).HasDatabaseName("ix_audit_shift");
         builder.HasIndex(e => new { e.ObjectType, e.ObjectId }).HasDatabaseName("ix_audit_object");
 

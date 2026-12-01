@@ -175,9 +175,20 @@ public sealed record ReopenShiftReportRequest(string Reason);
 /// </summary>
 public interface IShiftReportService
 {
+    /// <summary>
+    /// The latest shifts, whole, for the pickers that choose one — a report's shift, a
+    /// ticket's shift. Not a screen's list: that is <see cref="GetPageAsync"/>.
+    /// </summary>
     Task<IReadOnlyList<ShiftReportSummaryDto>> GetAllAsync(
         int? productionLineId = null,
         bool openOnly = false,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>The Shifts screen's list, newest first, a page at a time (section 19.41).</summary>
+    Task<Page<ShiftReportSummaryDto>> GetPageAsync(
+        int? productionLineId = null,
+        bool openOnly = false,
+        PageRequest? page = null,
         CancellationToken cancellationToken = default);
 
     Task<Result<ShiftReportDto>> GetAsync(int id, CancellationToken cancellationToken = default);

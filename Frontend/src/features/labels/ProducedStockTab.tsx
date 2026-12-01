@@ -2,12 +2,15 @@
 import { useTranslation } from '../../hooks/useTranslation';
 import { useState, type ReactElement } from 'react';
 import { Link } from 'react-router-dom';
+import { LoadMore } from '../../components/ui/LoadMore';
 import { ReasonDialog } from '../../components/ui/ReasonDialog';
 import { useAuth } from '../../hooks/useAuth';
+import { useDebouncedValue } from '../../hooks/useDebouncedValue';
+import { usePagedList } from '../../hooks/usePagedList';
 import { RoleNames } from '../../lib/roles';
 import { thermoApi } from '../thermo/api';
 import { formatDate } from '../shifts/shiftFormat';
-import { producedStockApi, type ProducedKind } from './api';
+import { producedStockApi, type ProducedKind, type ProducedStockItemDto } from './api';
 import { LabelPrintScreen } from './LabelPrintScreen';
 
 /**
@@ -23,6 +26,10 @@ import { LabelPrintScreen } from './LabelPrintScreen';
  *
  * Given a kind, it shows only that one — the inventory has a tab each for rolls, bags
  * and pallets — and leaves off the choice of kind and the kind column.
+ *
+ * Read a page at a time as it is scrolled, and searched on the server over everything
+ * ever made (section 19.41): a bag from last year is found by its label without
+ * scrolling back to last year.
  */
 export function ProducedStockTab({
   kind: fixedKind,
@@ -47,18 +54,24 @@ export function ProducedStockTab({
     null,
   );
 
-  const items = useQuery({
-    queryKey: ['produced-stock', kind, status, search],
-    queryFn: () =>
-      producedStockApi.list({
-        ...(kind === 'All' ? {} : { kind }),
-        status,
-        search,
-      }),
-  });
+  const typed = useDebouncedValue(search.trim());
+  const items = usePagedList<ProducedStockItemDto>(
+    ['produced-stock', kind, status, typed],
+    (after) =>
+      producedStockApi.list(
+        { ...(kind === 'All' ? {} : { kind }), status, search: typed },
+        after,
+      ),
+  );
 
-  // The statuses actually present, so the filter never offers one that finds nothing.
-  const statuses = [...new Set((items.data ?? []).map((i) => i.status))].sort();
+  // Every status the kind can be in, from the server rather than from the rows loaded
+  // so far, which are one page and would leave out a status further back.
+  const statusChoices = useQuery({
+    queryKey: ['produced-stock-statuses', kind],
+    queryFn: () => producedStockApi.statuses(kind === 'All' ? undefined : kind),
+    staleTime: Infinity,
+  });
+  const statuses = statusChoices.data ?? [];
 
   return (
     <>
@@ -121,7 +134,7 @@ export function ProducedStockTab({
       {items.isPending && <p className="p-6 text-ink-muted">{t('common.loading')}</p>}
       {items.isError && <p className="p-6 text-bad">{t('stock.loadFailed')}</p>}
 
-      {items.data !== undefined && (
+      {!items.isPending && !items.isError && (
         <div className="card overflow-x-auto">
           <table className="w-full text-start text-sm">
             <thead>
@@ -142,7 +155,7 @@ export function ProducedStockTab({
               </tr>
             </thead>
             <tbody>
-              {items.data.length === 0 && (
+              {items.items.length === 0 && (
                 <tr>
                   <td
                     colSpan={fixedKind === undefined ? 11 : 10}
@@ -154,7 +167,7 @@ export function ProducedStockTab({
                   </td>
                 </tr>
               )}
-              {items.data.map((item) => (
+              {items.items.map((item) => (
                 <tr
                   key={`${item.kind}-${String(item.id)}`}
                   className="border-b border-line last:border-0"
@@ -235,6 +248,13 @@ export function ProducedStockTab({
           </table>
         </div>
       )}
+      <LoadMore
+        hasMore={items.hasMore}
+        isLoadingMore={items.isLoadingMore}
+        onLoadMore={items.loadMore}
+        shown={items.items.length}
+        total={items.total}
+      />
 
       {labelFor !== null && (
         <LabelPrintScreen

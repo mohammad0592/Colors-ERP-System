@@ -1,4 +1,6 @@
-﻿namespace Colors.Application.Features.Audit;
+﻿using Colors.Application.Common.Models;
+
+namespace Colors.Application.Features.Audit;
 
 // Shapes crossing the API for the audit log. Specification section 15.
 
@@ -29,11 +31,13 @@ public interface IAuditService
     /// changed, while a refused scan never touched an entity at all and is recorded
     /// against the shape the screen asked for. Filtering on one name alone would quietly
     /// hide half the answer.
+    ///
+    /// Newest first, a page at a time (section 19.41).
     /// </summary>
-    Task<IReadOnlyList<AuditEntryDto>> GetAsync(
+    Task<Page<AuditEntryDto>> GetAsync(
         int? shiftReportId = null,
         IReadOnlyList<string>? objectTypes = null,
         bool refusalsOnly = false,
-        int take = 200,
+        PageRequest? page = null,
         CancellationToken cancellationToken = default);
 }

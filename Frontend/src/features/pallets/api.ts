@@ -1,4 +1,5 @@
 import { apiRequest } from '../../lib/apiClient';
+import { pageQuery, type Page } from '../../lib/paging';
 import type { EntryMethod } from '../../lib/barcodeScanner';
 
 /**
@@ -100,9 +101,28 @@ function utcOffsetMinutes(): number {
   return -new Date().getTimezoneOffset();
 }
 
+/**
+ * What the Pallets list is narrowed to, worked out on the server over every pallet
+ * (section 19.41). `openOnly` is "being built"; otherwise `status` picks one status.
+ */
+export interface PalletListFilter {
+  openOnly?: boolean;
+  status?: PalletStatus | null;
+  productId?: number | null;
+  colorId?: number | null;
+  search?: string;
+}
+
 export const palletsApi = {
-  list: (openOnly = false): Promise<PalletSummaryDto[]> =>
-    apiRequest<PalletSummaryDto[]>(`/api/pallets?openOnly=${String(openOnly)}`),
+  /** One page of the pallets, newest first, searched and filtered on the server. */
+  list: (
+    filter: PalletListFilter,
+    after: string | null,
+    size?: number,
+  ): Promise<Page<PalletSummaryDto>> =>
+    apiRequest<Page<PalletSummaryDto>>(
+      `/api/pallets?${pageQuery({ ...filter }, after, size)}`,
+    ),
 
   get: (id: number): Promise<PalletDto> =>
     apiRequest<PalletDto>(`/api/pallets/${String(id)}`),

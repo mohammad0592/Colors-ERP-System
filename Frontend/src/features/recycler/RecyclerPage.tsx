@@ -1,17 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactElement } from 'react';
 import { useTranslation } from '../../hooks/useTranslation';
+import { LoadMore } from '../../components/ui/LoadMore';
 import { PageHeader } from '../../components/ui/PageHeader';
 import {
   StartOnLineButton,
   type StartableLine,
 } from '../../components/ui/StartOnLineButton';
 import { useAuth } from '../../hooks/useAuth';
+import { usePagedList } from '../../hooks/usePagedList';
 import { ApiError } from '../../lib/apiClient';
 import { RoleNames } from '../../lib/roles';
 import { shiftReportsApi } from '../shifts/api';
 import { formatDate } from '../shifts/shiftFormat';
-import { recyclerApi } from './api';
+import { recyclerApi, type RecyclerPage, type RecyclerProductionDto } from './api';
 
 /**
  * Line 3 — the recycler (specification section 11).
@@ -36,10 +38,11 @@ export function RecyclerPage(): ReactElement {
   const [notes, setNotes] = useState('');
   const [actionError, setActionError] = useState<string | null>(null);
 
-  const records = useQuery({
-    queryKey: ['recycler'],
-    queryFn: () => recyclerApi.list(),
-  });
+  // A page at a time as it is scrolled (section 19.41).
+  const records = usePagedList<RecyclerProductionDto, RecyclerPage>(
+    ['recycler'],
+    (after) => recyclerApi.list(after),
+  );
 
   // The output is recorded where it is made (specification section 4).
   const recyclingLines = useQuery({
@@ -182,7 +185,8 @@ export function RecyclerPage(): ReactElement {
 
               <div className="mb-4 max-w-sm">
                 <label className="field-label" htmlFor="recycler-notes">
-                  {t('field.note')} <span className="font-normal text-ink-muted">(optional)</span>
+                  {t('field.note')}{' '}
+                  <span className="font-normal text-ink-muted">(optional)</span>
                 </label>
                 <input
                   id="recycler-notes"
@@ -218,25 +222,25 @@ export function RecyclerPage(): ReactElement {
       {records.isPending && <p className="p-6 text-ink-muted">{t('common.loading')}</p>}
       {records.isError && <p className="p-6 text-bad">{t('recycler.loadFailed')}</p>}
 
-      {records.data?.length === 0 && (
-        <p className="card p-8 text-center text-ink-muted">
-          {t('recycler.none')}
-        </p>
+      {!records.isPending && records.items.length === 0 && (
+        <p className="card p-8 text-center text-ink-muted">{t('recycler.none')}</p>
       )}
 
-      {records.data !== undefined && records.data.length > 0 && (
+      {records.items.length > 0 && (
         <div className="card overflow-x-auto">
           <table className="w-full text-start text-sm">
             <thead>
               <tr className="border-b border-line text-xs tracking-wider text-ink-muted uppercase">
                 <th className="px-4 py-3 font-semibold">{t('term.shift')}</th>
                 <th className="px-4 py-3 font-semibold">{t('term.line')}</th>
-                <th className="px-4 py-3 text-end font-semibold">{t('recycler.produced')}</th>
+                <th className="px-4 py-3 text-end font-semibold">
+                  {t('recycler.produced')}
+                </th>
                 <th className="px-4 py-3 font-semibold">{t('field.recordedBy')}</th>
               </tr>
             </thead>
             <tbody>
-              {records.data.map((record) => (
+              {records.items.map((record) => (
                 <tr key={record.id} className="border-b border-line last:border-0">
                   <td className="px-4 py-3">
                     {record.shiftName} · {formatDate(record.productionDate)}
@@ -254,18 +258,15 @@ export function RecyclerPage(): ReactElement {
                 </tr>
               ))}
             </tbody>
-            {/* What the shifts on this list produced altogether, so the figure does not
-                have to be added up by hand. */}
+            {/* What every shift on the list produced altogether, worked out on the
+                server — not just the rows scrolled to — so the figure is never short. */}
             <tfoot>
               <tr className="border-t-2 border-line font-semibold">
                 <td className="px-4 py-3 text-ink" colSpan={2}>
-                  {records.data.length} shift{records.data.length === 1 ? '' : 's'}
+                  {records.total} shift{records.total === 1 ? '' : 's'}
                 </td>
                 <td className="px-4 py-3 text-end tabular-nums text-ink">
-                  {records.data
-                    .reduce((sum, r) => sum + r.recycledMaterialWeight, 0)
-                    .toFixed(1)}{' '}
-                  kg
+                  {(records.firstPage?.totalWeight ?? 0).toFixed(1)} kg
                 </td>
                 <td className="px-4 py-3" />
               </tr>
@@ -273,6 +274,13 @@ export function RecyclerPage(): ReactElement {
           </table>
         </div>
       )}
+      <LoadMore
+        hasMore={records.hasMore}
+        isLoadingMore={records.isLoadingMore}
+        onLoadMore={records.loadMore}
+        shown={records.items.length}
+        total={records.total}
+      />
     </>
   );
 }

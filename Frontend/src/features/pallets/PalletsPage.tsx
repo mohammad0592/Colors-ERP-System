@@ -1,18 +1,23 @@
 ﻿import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactElement } from 'react';
+import { useDebouncedValue } from '../../hooks/useDebouncedValue';
+import { usePagedList } from '../../hooks/usePagedList';
 import { useTranslation } from '../../hooks/useTranslation';
+import { LoadMore } from '../../components/ui/LoadMore';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { StartOnLineButton } from '../../components/ui/StartOnLineButton';
 import { useAuth } from '../../hooks/useAuth';
 import { ApiError } from '../../lib/apiClient';
 import { RoleNames } from '../../lib/roles';
 import { LabelPrintScreen } from '../labels/LabelPrintScreen';
+import { colorsApi, productsApi } from '../master-data/api';
 import { shiftReportsApi } from '../shifts/api';
 import { formatDate } from '../shifts/shiftFormat';
 import {
   palletName,
   palletsApi,
   type PalletDto,
+  type PalletListFilter,
   type PalletStatus,
   type PalletSummaryDto,
 } from './api';
@@ -45,8 +50,9 @@ const statuses: PalletStatus[] = [
  * of dozen bags; and putting that panel at the top means picking a pallet further down
  * the list never leaves it out of sight.
  *
- * The list is searched and filtered on the tablet, over the latest pallets the server
- * sends, so typing narrows it at once without a round trip per key.
+ * The list is read a page at a time as it is scrolled, and searched and filtered on the
+ * server over every pallet (section 19.41) — a pallet from March is found by its number
+ * without scrolling back to March first. The search waits until the typing stops.
  *
  * The panel never asks for the colour or the product. The first bag scanned decides
  * both, in the factory's own words, so there is nothing here to pick wrongly.
@@ -78,10 +84,27 @@ export function PalletsPage(): ReactElement {
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
-  // Every pallet, newest first; the filters below narrow it on the tablet.
-  const pallets = useQuery({
-    queryKey: ['pallets', 'all'],
-    queryFn: () => palletsApi.list(false),
+  // Newest first, a page at a time, filtered on the server (section 19.41).
+  const typed = useDebouncedValue(search.trim());
+  const filter: PalletListFilter = {
+    openOnly: statusFilter === 'building',
+    status: statusFilter === 'building' || statusFilter === 'all' ? null : statusFilter,
+    productId: productFilter === '' ? null : Number(productFilter),
+    colorId: colourFilter === '' ? null : Number(colourFilter),
+    search: typed,
+  };
+  const pallets = usePagedList<PalletSummaryDto>(['pallets', 'list', filter], (after) =>
+    palletsApi.list(filter, after),
+  );
+
+  // Every product and colour there is, not just the ones on the rows loaded so far.
+  const products = useQuery({
+    queryKey: ['products', 'active'],
+    queryFn: () => productsApi.list(false),
+  });
+  const colours = useQuery({
+    queryKey: ['colors', 'active'],
+    queryFn: () => colorsApi.list(false),
   });
 
   const selected = useQuery({
@@ -184,21 +207,11 @@ export function PalletsPage(): ReactElement {
 
   const lines = packingLines.data ?? [];
   const open = selected.data ?? null;
-
-  // What the filters can offer: only the products and colours some pallet has.
-  const products = distinct(pallets.data, (p) => p.productName);
-  const colours = distinct(pallets.data, (p) => p.colorName);
-
-  const query = search.trim().toLowerCase();
-  const shown = pallets.data.filter(
-    (pallet) =>
-      matchesStatus(pallet.status, statusFilter) &&
-      (productFilter === '' || pallet.productName === productFilter) &&
-      (colourFilter === '' || pallet.colorName === colourFilter) &&
-      (query === '' || searchText(pallet).includes(query)),
-  );
   const isFiltered =
-    query !== '' || statusFilter !== 'all' || productFilter !== '' || colourFilter !== '';
+    search.trim() !== '' ||
+    statusFilter !== 'all' ||
+    productFilter !== '' ||
+    colourFilter !== '';
 
   return (
     <>
@@ -498,9 +511,9 @@ export function PalletsPage(): ReactElement {
           }}
         >
           <option value="">{t('pallets.allProducts')}</option>
-          {products.map((product) => (
-            <option key={product} value={product}>
-              {product}
+          {(products.data ?? []).map((product) => (
+            <option key={product.id} value={product.id}>
+              {product.name}
             </option>
           ))}
         </select>
@@ -513,9 +526,9 @@ export function PalletsPage(): ReactElement {
           }}
         >
           <option value="">{t('pallets.allColours')}</option>
-          {colours.map((colour) => (
-            <option key={colour} value={colour}>
-              {colour}
+          {(colours.data ?? []).map((colour) => (
+            <option key={colour.id} value={colour.id}>
+              {colour.name}
             </option>
           ))}
         </select>
@@ -536,16 +549,16 @@ export function PalletsPage(): ReactElement {
       </section>
 
       <p className="mb-2 text-xs text-ink-muted">
-        {shown.length} / {pallets.data.length} {t('pallets.palletsShown')}
+        {pallets.total ?? 0} {t('pallets.palletsShown')}
       </p>
 
-      {shown.length === 0 ? (
+      {pallets.items.length === 0 ? (
         <p className="card p-8 text-center text-ink-muted">
-          {pallets.data.length === 0 ? t('pallets.noneStarted') : t('pallets.noneMatch')}
+          {isFiltered ? t('pallets.noneMatch') : t('pallets.noneStarted')}
         </p>
       ) : (
         <div className="flex flex-col gap-2">
-          {shown.map((pallet) => (
+          {pallets.items.map((pallet) => (
             <PalletCard
               key={pallet.id}
               pallet={pallet}
@@ -557,6 +570,13 @@ export function PalletsPage(): ReactElement {
           ))}
         </div>
       )}
+      <LoadMore
+        hasMore={pallets.hasMore}
+        isLoadingMore={pallets.isLoadingMore}
+        onLoadMore={pallets.loadMore}
+        shown={pallets.items.length}
+        total={pallets.total}
+      />
 
       {labelFor !== null && (
         <LabelPrintScreen
@@ -599,42 +619,6 @@ export function PalletsPage(): ReactElement {
       )}
     </>
   );
-}
-
-function matchesStatus(status: PalletStatus, filter: StatusFilter): boolean {
-  if (filter === 'all') {
-    return true;
-  }
-  if (filter === 'building') {
-    return status === 'Empty' || status === 'Opened';
-  }
-  return status === filter;
-}
-
-/** Everything a person might type to find a pallet: its number, code, product, colour. */
-function searchText(pallet: PalletSummaryDto): string {
-  return [
-    String(pallet.palletNumber),
-    pallet.barcode,
-    pallet.productName ?? '',
-    pallet.colorName ?? '',
-  ]
-    .join(' ')
-    .toLowerCase();
-}
-
-function distinct(
-  pallets: PalletSummaryDto[],
-  pick: (pallet: PalletSummaryDto) => string | null,
-): string[] {
-  const values = new Set<string>();
-  for (const pallet of pallets) {
-    const value = pick(pallet);
-    if (value !== null) {
-      values.add(value);
-    }
-  }
-  return [...values].sort((a, b) => a.localeCompare(b));
 }
 
 function Row({

@@ -1,4 +1,5 @@
 import { apiRequest } from '../../lib/apiClient';
+import { pageQuery, type Page } from '../../lib/paging';
 
 /**
  * The recycler, mirroring Colors.Application.Features.Recycler.
@@ -32,12 +33,18 @@ export interface RecyclerDraftDto {
   recorded: RecyclerProductionDto | null;
 }
 
+/**
+ * A page of the records, with what every record on the list produced altogether — so the
+ * total under the table is the whole list's, not the part scrolled to (section 19.41).
+ */
+export interface RecyclerPage extends Page<RecyclerProductionDto> {
+  totalWeight: number;
+}
+
 export const recyclerApi = {
-  list: (shiftReportId?: number): Promise<RecyclerProductionDto[]> => {
-    const query =
-      shiftReportId === undefined ? '' : `?shiftReportId=${String(shiftReportId)}`;
-    return apiRequest<RecyclerProductionDto[]>(`/api/recycler${query}`);
-  },
+  /** One page of the records, newest first, with the whole list's total (section 19.41). */
+  list: (after: string | null, shiftReportId?: number): Promise<RecyclerPage> =>
+    apiRequest<RecyclerPage>(`/api/recycler?${pageQuery({ shiftReportId }, after)}`),
 
   /** The form: one box, and the name of the pile the output goes into. */
   draft: (shiftLineId: number): Promise<RecyclerDraftDto> =>

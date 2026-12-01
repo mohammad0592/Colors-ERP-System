@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Colors.Application.Common.Models;
 using Colors.Application.Features.ShiftReports;
 using Colors.Domain.Constants;
 using Microsoft.AspNetCore.Authorization;
@@ -30,6 +31,19 @@ public class ShiftReportsController(IShiftReportService reports) : ApiController
         CancellationToken cancellationToken = default)
     {
         return Ok(await reports.GetAllAsync(productionLineId, openOnly, cancellationToken));
+    }
+
+    /// <summary>The Shifts screen's list, a page at a time (section 19.41).</summary>
+    [HttpGet("paged")]
+    public async Task<IActionResult> GetPage(
+        [FromQuery] int? productionLineId = null,
+        [FromQuery] bool openOnly = false,
+        [FromQuery] string? after = null,
+        [FromQuery] int size = PageRequest.DefaultSize,
+        CancellationToken cancellationToken = default)
+    {
+        return Ok(await reports.GetPageAsync(
+            productionLineId, openOnly, new PageRequest(after, size), cancellationToken));
     }
 
     [HttpGet("{id:int}")]

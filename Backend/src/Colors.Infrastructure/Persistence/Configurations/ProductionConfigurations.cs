@@ -36,6 +36,10 @@ public class RollConfiguration : IEntityTypeConfiguration<Roll>
 {
     public void Configure(EntityTypeBuilder<Roll> builder)
     {
+        // The list's order, newest first, ends in the id, so a page is read by walking
+        // this index from the cursor rather than sorting the whole table (section 19.41).
+        builder.HasIndex(e => new { e.ProducedAt, e.Id }).HasDatabaseName("ix_rolls_paged");
+
         // The Roll Log export contains a roll weighing 350 — the operator typed the length
         // into the weight box. Ranges are checked in the service while he is still at the
         // machine; this is the outer wall no path gets past.
@@ -307,6 +311,10 @@ public class ProducedBagConfiguration : IEntityTypeConfiguration<ProducedBag>
 {
     public void Configure(EntityTypeBuilder<ProducedBag> builder)
     {
+        // The list's order, newest first, ends in the id, so a page is read by walking
+        // this index from the cursor rather than sorting the whole table (section 19.41).
+        builder.HasIndex(e => new { e.CreatedAt, e.Id }).HasDatabaseName("ix_produced_bags_paged");
+
         builder.ToTable("ProducedBags", t =>
         {
             t.HasCheckConstraint(
@@ -347,6 +355,10 @@ public class RecyclerProductionConfiguration : IEntityTypeConfiguration<Recycler
 {
     public void Configure(EntityTypeBuilder<RecyclerProduction> builder)
     {
+        // The list's order, newest first, ends in the id, so a page is read by walking
+        // this index from the cursor rather than sorting the whole table (section 19.41).
+        builder.HasIndex(e => new { e.RecordedAt, e.Id }).HasDatabaseName("ix_recycler_productions_paged");
+
         builder.ToTable("RecyclerProductions", t =>
         {
             // A record saying the recycler produced nothing is not a record of anything.

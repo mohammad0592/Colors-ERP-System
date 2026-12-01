@@ -1,4 +1,5 @@
 ﻿import { apiRequest } from '../../lib/apiClient';
+import { pageQuery, type Page } from '../../lib/paging';
 
 /**
  * Shift reports, mirroring the C# records in Colors.Application.Features.ShiftReports.
@@ -153,6 +154,19 @@ export interface OpenShiftReport {
 }
 
 export const shiftReportsApi = {
+  /**
+   * The Shifts screen's list, one page at a time, newest first (section 19.41). The
+   * pickers that choose a shift keep using `list`.
+   */
+  page: (
+    productionLineId: number | undefined,
+    openOnly: boolean,
+    after: string | null,
+  ): Promise<Page<ShiftReportSummaryDto>> =>
+    apiRequest<Page<ShiftReportSummaryDto>>(
+      `/api/shift-reports/paged?${pageQuery({ productionLineId, openOnly }, after)}`,
+    ),
+
   list: (
     productionLineId?: number,
     openOnly = false,

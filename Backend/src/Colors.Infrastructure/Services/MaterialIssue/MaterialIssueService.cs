@@ -33,24 +33,36 @@ public class MaterialIssueService(
     StockLedger ledger,
     TimeProvider timeProvider) : IMaterialIssueService
 {
-    public async Task<IReadOnlyList<IssueTicketSummaryDto>> GetAllAsync(
+    public async Task<Page<IssueTicketSummaryDto>> GetAllAsync(
         int? shiftReportId = null,
         bool openOnly = false,
         MaterialScope scope = MaterialScope.All,
+        PageRequest? page = null,
         CancellationToken cancellationToken = default)
     {
-        var tickets = await Query()
+        page ??= new PageRequest();
+
+        var matching = Query()
             .Where(t => shiftReportId == null || t.ShiftLine.ShiftReportId == shiftReportId)
             .Where(t => !openOnly || t.Status == IssueTicketStatus.Open)
             .Where(t => scope == MaterialScope.All
-                        || t.Lines.Any(l => l.Material.Category.IssuedOnTickets) == (scope == MaterialScope.RawOnly))
-            .OrderByDescending(t => t.TicketNumber)
-            .Take(200)
-            .ToListAsync(cancellationToken);
+                        || t.Lines.Any(l => l.Material.Category.IssuedOnTickets) == (scope == MaterialScope.RawOnly));
+
+        var total = await matching.CountAsync(cancellationToken);
+
+        // Newest first by ticket number, which is unique, so it is the whole cursor.
+        var after = Cursor.Decode(page.After, 1)?[0];
+        var (tickets, next) = await PageReader.ReadAsync(
+            matching
+                .Where(t => after == null || t.TicketNumber < after)
+                .OrderByDescending(t => t.TicketNumber),
+            page,
+            t => Cursor.Encode(t.TicketNumber),
+            cancellationToken);
 
         var names = await UserNamesAsync(tickets.Select(t => t.IssuedByUserId), cancellationToken);
 
-        return tickets
+        var items = tickets
             .Select(t => new IssueTicketSummaryDto(
                 t.Id,
                 t.TicketNumber,
@@ -68,6 +80,8 @@ public class MaterialIssueService(
                 t.ClosedAt,
                 IsPacking(t)))
             .ToList();
+
+        return new Page<IssueTicketSummaryDto>(items, next, total);
     }
 
     public async Task<Result<IssueTicketDto>> GetAsync(

@@ -4,6 +4,7 @@ using Colors.Domain.Common;
 using Colors.Domain.Enums;
 using Colors.Infrastructure.Persistence;
 using Colors.Infrastructure.Services.MasterData;
+using Colors.Infrastructure.Services.Pallets;
 using Microsoft.EntityFrameworkCore;
 
 namespace Colors.Infrastructure.Services.Inventory;
@@ -22,65 +23,104 @@ namespace Colors.Infrastructure.Services.Inventory;
 /// </summary>
 public class ProducedStockService(ColorsDbContext db) : IProducedStockService
 {
-    private const int MaxRows = 500;
+    // Labels asked for in one go, printed from the print queue — never a screen's list.
+    private const int MaxLabels = 500;
 
-    public async Task<IReadOnlyList<ProducedStockItemDto>> GetAsync(
+    // The three kinds in one list, ordered by when each was made and, at the same moment,
+    // by kind and then id. A roll, a bag and a pallet can share an id — they are different
+    // tables — so the kind is part of the order and of the cursor.
+    private const int RollRank = 0;
+    private const int BagRank = 1;
+    private const int PalletRank = 2;
+
+    /// <summary>Where the previous page ended: the made time, kind and id of its last row.</summary>
+    private sealed record Position(DateTimeOffset At, int Rank, int Id);
+
+    public async Task<Page<ProducedStockItemDto>> GetAsync(
         string? kind = null,
         string? status = null,
         string? search = null,
         bool availableOnly = false,
+        PageRequest? page = null,
         CancellationToken cancellationToken = default)
     {
+        page ??= new PageRequest();
         var wanted = Trimmed(kind);
-        var items = new List<ProducedStockItemDto>();
+        var wantedStatus = Trimmed(status);
+        var pattern = SearchPattern.Contains(search);
+        var term = Trimmed(search);
+
+        var after = Cursor.Decode(page.After, 3);
+        var from = after is null ? null : new Position(Cursor.Moment(after[0]), (int)after[1], (int)after[2]);
+
+        // Each kind reads one more than a page after the cursor — the most any of them can
+        // put on this page — and the three are merged. So a page costs at most three small
+        // reads, never the whole of any table.
+        var take = page.Take + 1;
+        var rows = new List<(ProducedStockItemDto Item, int Rank)>();
+        var total = 0;
 
         if (Wants(wanted, "Roll"))
         {
-            items.AddRange(await RollsAsync(cancellationToken));
+            var (items, count) = await RollsAsync(wantedStatus, pattern, availableOnly, from, take, cancellationToken);
+            rows.AddRange(items.Select(i => (i, RollRank)));
+            total += count;
         }
 
         if (Wants(wanted, "Bag"))
         {
-            items.AddRange(await BagsAsync(cancellationToken));
+            var (items, count) = await BagsAsync(wantedStatus, pattern, term, availableOnly, from, take, cancellationToken);
+            rows.AddRange(items.Select(i => (i, BagRank)));
+            total += count;
         }
 
         if (Wants(wanted, "Pallet"))
         {
-            items.AddRange(await PalletsAsync(cancellationToken));
+            var (items, count) = await PalletsAsync(wantedStatus, pattern, availableOnly, from, take, cancellationToken);
+            rows.AddRange(items.Select(i => (i, PalletRank)));
+            total += count;
         }
 
-        var wantedStatus = Trimmed(status);
-        if (wantedStatus is not null)
-        {
-            items = items
-                .Where(i => i.Status.Equals(wantedStatus, StringComparison.OrdinalIgnoreCase))
-                .ToList();
-        }
-
-        if (availableOnly)
-        {
-            items = items.Where(i => i.IsAvailable).ToList();
-        }
-
-        var term = Trimmed(search);
-        if (term is not null)
-        {
-            // One box for every field a man might have in front of him: the label, the
-            // code written on the roll, the colour, or what it is.
-            items = items
-                .Where(i =>
-                    Has(i.Barcode, term)
-                    || Has(i.Code, term)
-                    || Has(i.Description, term)
-                    || Has(i.Whereabouts, term))
-                .ToList();
-        }
-
-        return items
-            .OrderByDescending(i => i.CreatedAt)
-            .ThenByDescending(i => i.Id)
-            .Take(MaxRows)
+        var ordered = rows
+            .OrderByDescending(r => r.Item.CreatedAt)
+            .ThenByDescending(r => r.Rank)
+            .ThenByDescending(r => r.Item.Id)
+            .Take(take)
             .ToList();
+
+        string? next = null;
+        if (ordered.Count > page.Take)
+        {
+            ordered.RemoveAt(ordered.Count - 1);
+            var last = ordered[^1];
+            next = Cursor.Encode(Cursor.Of(last.Item.CreatedAt), last.Rank, last.Item.Id);
+        }
+
+        return new Page<ProducedStockItemDto>(ordered.Select(r => r.Item).ToList(), next, total);
+    }
+
+    public IReadOnlyList<string> GetStatuses(string? kind = null)
+    {
+        // Every status each kind can be in, for the screen's filter. Not read off the rows a
+        // screen has loaded: those are one page, and a status further back would be missing.
+        var wanted = Trimmed(kind);
+        var names = new List<string>();
+        if (Wants(wanted, "Roll"))
+        {
+            names.AddRange(Enum.GetNames<RollStatus>());
+        }
+
+        if (Wants(wanted, "Bag"))
+        {
+            names.AddRange(Enum.GetNames<ProducedBagStatus>());
+        }
+
+        if (Wants(wanted, "Pallet"))
+        {
+            names.AddRange(Enum.GetNames<PalletStatus>());
+        }
+
+        return names.Select(Spaced).Distinct().Order(StringComparer.Ordinal).ToList();
     }
 
     public async Task<Result<BarcodeLabelDto>> GetLabelAsync(
@@ -120,7 +160,7 @@ public class ProducedStockService(ColorsDbContext db) : IProducedStockService
     {
         var labels = new List<BarcodeLabelDto>();
 
-        foreach (var barcode in barcodes.Take(MaxRows))
+        foreach (var barcode in barcodes.Take(MaxLabels))
         {
             var label = await GetLabelAsync(barcode, cancellationToken);
 
@@ -135,22 +175,71 @@ public class ProducedStockService(ColorsDbContext db) : IProducedStockService
     }
 
     // ---------- the three kinds ----------
+    //
+    // Each filters in SQL — status, still in stock, the search box — counts what matches,
+    // and reads the rows after the cursor, newest first. The status a person picks is the
+    // spaced word the list shows ("Needs test"); a word that is not one of this kind's
+    // statuses matches none of this kind, which is right: "Assigned" is a bag's, not a roll's.
 
-    private async Task<List<ProducedStockItemDto>> RollsAsync(CancellationToken cancellationToken)
+    private async Task<(List<ProducedStockItemDto> Items, int Total)> RollsAsync(
+        string? status,
+        string? pattern,
+        bool availableOnly,
+        Position? from,
+        int take,
+        CancellationToken cancellationToken)
     {
-        var rolls = await db.Rolls
+        var rolls = db.Rolls.AsQueryable();
+
+        if (status is not null)
+        {
+            rolls = Enum.TryParse<RollStatus>(Unspaced(status), ignoreCase: true, out var wanted)
+                ? rolls.Where(r => r.Status == wanted)
+                : rolls.Where(r => false);
+        }
+
+        if (availableOnly)
+        {
+            // A roll taken out of the thermo unfinished is back in stock (section 19.23).
+            rolls = rolls.Where(r => r.Status == RollStatus.Available || r.Status == RollStatus.NotCompleted);
+        }
+
+        if (pattern is not null)
+        {
+            // The label, the code written on the roll, what it is, or its colour.
+            rolls = rolls.Where(r =>
+                EF.Functions.ILike(r.RollCode, pattern)
+                || EF.Functions.ILike(r.RecipeVersion.Family.Name, pattern)
+                || EF.Functions.ILike(r.Color.Name, pattern)
+                || db.Barcodes.Any(b => b.ObjectType == BarcodeObjectType.Roll && b.ObjectId == r.Id
+                                        && b.IsActive && EF.Functions.ILike(b.Value, pattern)));
+        }
+
+        var total = await rolls.CountAsync(cancellationToken);
+
+        if (from is not null)
+        {
+            var at = from.At;
+            var id = from.Id;
+            rolls = RollRank < from.Rank ? rolls.Where(r => r.ProducedAt <= at)
+                : RollRank > from.Rank ? rolls.Where(r => r.ProducedAt < at)
+                : rolls.Where(r => r.ProducedAt < at || (r.ProducedAt == at && r.Id < id));
+        }
+
+        var page = await rolls
             .Include(r => r.Batch).ThenInclude(b => b.ShiftLine)
                 .ThenInclude(l => l.ShiftReport).ThenInclude(s => s.Shift)
             .Include(r => r.Color)
             .Include(r => r.RecipeVersion).ThenInclude(v => v.Family)
             .Include(r => r.TestReport)
             .OrderByDescending(r => r.ProducedAt)
-            .Take(MaxRows)
+            .ThenByDescending(r => r.Id)
+            .Take(take)
             .ToListAsync(cancellationToken);
 
-        var codes = await CodesAsync(BarcodeObjectType.Roll, rolls.Select(r => r.Id), cancellationToken);
+        var codes = await CodesAsync(BarcodeObjectType.Roll, page.Select(r => r.Id), cancellationToken);
 
-        return rolls
+        var items = page
             .Select(r => new ProducedStockItemDto(
                 "Roll",
                 r.Id,
@@ -169,32 +258,87 @@ public class ProducedStockService(ColorsDbContext db) : IProducedStockService
                 r.ProductionDate,
                 r.ProducedAt))
             .ToList();
+
+        return (items, total);
     }
 
-    private async Task<List<ProducedStockItemDto>> BagsAsync(CancellationToken cancellationToken)
+    private async Task<(List<ProducedStockItemDto> Items, int Total)> BagsAsync(
+        string? status,
+        string? pattern,
+        string? term,
+        bool availableOnly,
+        Position? from,
+        int take,
+        CancellationToken cancellationToken)
     {
-        var bags = await db.ProducedBags
+        var bags = db.ProducedBags.AsQueryable();
+        var productCodes = await ProductCodeBook.LoadAsync(db, cancellationToken);
+
+        if (status is not null)
+        {
+            bags = Enum.TryParse<ProducedBagStatus>(Unspaced(status), ignoreCase: true, out var wanted)
+                ? bags.Where(b => b.Status == wanted)
+                : bags.Where(b => false);
+        }
+
+        if (availableOnly)
+        {
+            bags = bags.Where(b => b.Status == ProducedBagStatus.Available);
+        }
+
+        if (pattern is not null && term is not null)
+        {
+            // A bag's product code is worked out, not stored, so the products and colours
+            // whose code matches are found first — a few dozen pairs — and the bags of those.
+            var codeKeys = await CodeKeysMatchingAsync(productCodes, term, cancellationToken);
+
+            // The label, the product code, what it is, its colour, the roll it came from —
+            // the roll stays searchable once the bag is packed, which is the traceability the
+            // bag labels exist for — or the pallet it is on.
+            bags = bags.Where(b =>
+                EF.Functions.ILike(b.Product.Name, pattern)
+                || EF.Functions.ILike(b.Color.Name, pattern)
+                || EF.Functions.ILike(b.ThermoProduction.Roll.RollCode, pattern)
+                || codeKeys.Contains(((long)b.ProductId * CodeKeyStep) + b.ColorId)
+                || db.BagPalletAssignments.Any(a => a.ProducedBagId == b.Id && a.ReversedAt == null
+                                                    && EF.Functions.ILike(a.WoodenPallet.PalletNumber.ToString(), pattern))
+                || db.Barcodes.Any(c => c.ObjectType == BarcodeObjectType.Bag && c.ObjectId == b.Id
+                                        && c.IsActive && EF.Functions.ILike(c.Value, pattern)));
+        }
+
+        var total = await bags.CountAsync(cancellationToken);
+
+        if (from is not null)
+        {
+            var at = from.At;
+            var id = from.Id;
+            bags = BagRank < from.Rank ? bags.Where(b => b.CreatedAt <= at)
+                : BagRank > from.Rank ? bags.Where(b => b.CreatedAt < at)
+                : bags.Where(b => b.CreatedAt < at || (b.CreatedAt == at && b.Id < id));
+        }
+
+        var page = await bags
             .Include(b => b.Color)
             .Include(b => b.Product)
             .Include(b => b.ThermoProduction).ThenInclude(t => t.Roll)
             .Include(b => b.ThermoProduction).ThenInclude(t => t.ShiftLine)
                 .ThenInclude(l => l.ShiftReport)
             .OrderByDescending(b => b.CreatedAt)
-            .Take(MaxRows)
+            .ThenByDescending(b => b.Id)
+            .Take(take)
             .ToListAsync(cancellationToken);
 
-        var codes = await CodesAsync(BarcodeObjectType.Bag, bags.Select(b => b.Id), cancellationToken);
-        var productCodes = await ProductCodeBook.LoadAsync(db, cancellationToken);
+        var codes = await CodesAsync(BarcodeObjectType.Bag, page.Select(b => b.Id), cancellationToken);
 
         // Which pallet a bag sits on. Only the live assignments — a bag taken off is
         // back in the store, and saying otherwise is exactly the mistake to avoid.
-        var bagIds = bags.Select(b => b.Id).ToList();
+        var bagIds = page.Select(b => b.Id).ToList();
         var onPallets = await db.BagPalletAssignments
             .Where(a => bagIds.Contains(a.ProducedBagId) && a.ReversedAt == null)
             .Select(a => new { a.ProducedBagId, a.WoodenPallet.PalletNumber })
             .ToDictionaryAsync(a => a.ProducedBagId, a => a.PalletNumber, cancellationToken);
 
-        return bags
+        var items = page
             .Select(b => new ProducedStockItemDto(
                 "Bag",
                 b.Id,
@@ -216,24 +360,69 @@ public class ProducedStockService(ColorsDbContext db) : IProducedStockService
                 b.ThermoProduction.ShiftLine.ShiftReport.ProductionDate,
                 b.CreatedAt))
             .ToList();
+
+        return (items, total);
     }
 
-    private async Task<List<ProducedStockItemDto>> PalletsAsync(CancellationToken cancellationToken)
+    private async Task<(List<ProducedStockItemDto> Items, int Total)> PalletsAsync(
+        string? status,
+        string? pattern,
+        bool availableOnly,
+        Position? from,
+        int take,
+        CancellationToken cancellationToken)
     {
-        var pallets = await db.WoodenPallets
+        var pallets = db.WoodenPallets.AsQueryable();
+
+        if (status is not null)
+        {
+            pallets = Enum.TryParse<PalletStatus>(Unspaced(status), ignoreCase: true, out var wanted)
+                ? pallets.WithStatus(wanted)
+                : pallets.Where(p => false);
+        }
+
+        if (availableOnly)
+        {
+            pallets = pallets.BeingBuilt();
+        }
+
+        if (pattern is not null)
+        {
+            pallets = pallets.Where(p =>
+                EF.Functions.ILike(p.PalletNumber.ToString(), pattern)
+                || (p.Product != null && EF.Functions.ILike(p.Product.Name, pattern))
+                || (p.Color != null && EF.Functions.ILike(p.Color.Name, pattern))
+                || EF.Functions.ILike(p.ShiftLine.ProductionLine.Name, pattern)
+                || db.Barcodes.Any(b => b.ObjectType == BarcodeObjectType.Pallet && b.ObjectId == p.Id
+                                        && b.IsActive && EF.Functions.ILike(b.Value, pattern)));
+        }
+
+        var total = await pallets.CountAsync(cancellationToken);
+
+        if (from is not null)
+        {
+            var at = from.At;
+            var id = from.Id;
+            pallets = PalletRank < from.Rank ? pallets.Where(p => p.CreatedAt <= at)
+                : PalletRank > from.Rank ? pallets.Where(p => p.CreatedAt < at)
+                : pallets.Where(p => p.CreatedAt < at || (p.CreatedAt == at && p.Id < id));
+        }
+
+        var page = await pallets
             .Include(p => p.Color)
             .Include(p => p.Product)
             .Include(p => p.ShiftLine).ThenInclude(l => l.ProductionLine)
             .Include(p => p.ShiftLine).ThenInclude(l => l.ShiftReport)
             .Include(p => p.Assignments).ThenInclude(a => a.ProducedBag)
             .OrderByDescending(p => p.CreatedAt)
-            .Take(MaxRows)
+            .ThenByDescending(p => p.Id)
+            .Take(take)
             .AsSplitQuery()
             .ToListAsync(cancellationToken);
 
-        var codes = await CodesAsync(BarcodeObjectType.Pallet, pallets.Select(p => p.Id), cancellationToken);
+        var codes = await CodesAsync(BarcodeObjectType.Pallet, page.Select(p => p.Id), cancellationToken);
 
-        return pallets
+        var items = page
             .Select(p =>
             {
                 var live = p.Assignments.Where(a => a.ReversedAt is null).ToList();
@@ -256,6 +445,38 @@ public class ProducedStockService(ColorsDbContext db) : IProducedStockService
                     p.ShiftLine.ShiftReport.ProductionDate,
                     p.CreatedAt);
             })
+            .ToList();
+
+        return (items, total);
+    }
+
+    // A product and a colour as one number, so "bags of these pairs" is one IN list the
+    // database can answer. Colour ids stay far below the step.
+    private const long CodeKeyStep = 1_000_000;
+
+    /// <summary>The product and colour pairs whose bag code contains the search text.</summary>
+    private async Task<List<long>> CodeKeysMatchingAsync(
+        ProductCodeBook book,
+        string term,
+        CancellationToken cancellationToken)
+    {
+        var products = await db.Products
+            .AsNoTracking()
+            .Select(p => new { p.Id, p.IsAbsorbent, p.PiecesPerBag })
+            .ToListAsync(cancellationToken);
+        var colours = await db.Colors
+            .AsNoTracking()
+            .Select(c => new { c.Id, c.Code })
+            .ToListAsync(cancellationToken);
+
+        return products
+            .SelectMany(p => colours.Select(c => new
+            {
+                Key = (p.Id * CodeKeyStep) + c.Id,
+                Code = book.For(p.Id, c.Id, p.IsAbsorbent, p.PiecesPerBag, c.Code),
+            }))
+            .Where(x => x.Code.Contains(term, StringComparison.OrdinalIgnoreCase))
+            .Select(x => x.Key)
             .ToList();
     }
 
@@ -418,8 +639,8 @@ public class ProducedStockService(ColorsDbContext db) : IProducedStockService
     private static bool Wants(string? asked, string kind) =>
         asked is null || asked.Equals(kind, StringComparison.OrdinalIgnoreCase);
 
-    private static bool Has(string value, string term) =>
-        value.Contains(term, StringComparison.OrdinalIgnoreCase);
+    /// <summary>"Needs test", as a person picks it, back to <c>NeedsTest</c>.</summary>
+    private static string Unspaced(string status) => status.Replace(" ", string.Empty);
 
     /// <summary>
     /// <c>NeedsTest</c> is how the code spells it. <c>Needs test</c> is how a person

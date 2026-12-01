@@ -1,6 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState, type ReactElement } from 'react';
 import { useTranslation } from '../../hooks/useTranslation';
+import { usePagedList } from '../../hooks/usePagedList';
+import { LoadMore } from '../../components/ui/LoadMore';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { shiftReportsApi } from '../shifts/api';
 import { formatDate } from '../shifts/shiftFormat';
@@ -34,18 +36,25 @@ export function AuditPage(): ReactElement {
     queryFn: () => shiftReportsApi.list(),
   });
 
-  const lines = useQuery({
-    queryKey: ['audit', shiftReportId, objectType, refusalsOnly],
-    queryFn: () =>
-      auditApi.list({
-        ...(shiftReportId === '' ? {} : { shiftReportId }),
-        objectType,
-        refusalsOnly,
-        take: 300,
-      }),
-  });
+  const filters = {
+    ...(shiftReportId === '' ? {} : { shiftReportId }),
+    objectType,
+  };
 
-  const refused = (lines.data ?? []).filter((l) => l.result === 'Rejected').length;
+  // A page at a time as it is scrolled (section 19.41).
+  const lines = usePagedList<AuditEntryDto>(
+    ['audit', shiftReportId, objectType, refusalsOnly],
+    (after) => auditApi.list({ ...filters, refusalsOnly }, after),
+  );
+
+  // How many of them were refused, counted by the server over the whole log: the rows
+  // loaded are one page, and this count must not depend on how far it has been scrolled.
+  const refusedCount = useQuery({
+    queryKey: ['audit', shiftReportId, objectType, 'refused-count'],
+    queryFn: () => auditApi.list({ ...filters, refusalsOnly: true }, null, 1),
+    enabled: !refusalsOnly,
+  });
+  const refused = refusedCount.data?.total ?? 0;
 
   return (
     <>
@@ -111,7 +120,7 @@ export function AuditPage(): ReactElement {
       {lines.isPending && <p className="p-6 text-ink-muted">{t('common.loading')}</p>}
       {lines.isError && <p className="p-6 text-bad">{t('audit.loadFailed')}</p>}
 
-      {lines.data !== undefined && (
+      {!lines.isPending && !lines.isError && (
         <>
           {/* Said plainly, because a handful of refusals is normal and a pile of them is
               the thing this screen exists to surface. */}
@@ -122,10 +131,8 @@ export function AuditPage(): ReactElement {
             </p>
           )}
 
-          {lines.data.length === 0 ? (
-            <p className="card p-8 text-center text-ink-muted">
-              {t('audit.none')}
-            </p>
+          {lines.items.length === 0 ? (
+            <p className="card p-8 text-center text-ink-muted">{t('audit.none')}</p>
           ) : (
             <div className="card overflow-x-auto">
               <table className="w-full text-start text-sm">
@@ -139,7 +146,7 @@ export function AuditPage(): ReactElement {
                   </tr>
                 </thead>
                 <tbody>
-                  {lines.data.map((line) => (
+                  {lines.items.map((line) => (
                     <Line key={line.id} line={line} />
                   ))}
                 </tbody>
@@ -147,11 +154,13 @@ export function AuditPage(): ReactElement {
             </div>
           )}
 
-          {lines.data.length >= 300 && (
-            <p className="mt-3 text-sm text-ink-muted">
-              {t('audit.newest300')}
-            </p>
-          )}
+          <LoadMore
+            hasMore={lines.hasMore}
+            isLoadingMore={lines.isLoadingMore}
+            onLoadMore={lines.loadMore}
+            shown={lines.items.length}
+            total={lines.total}
+          />
         </>
       )}
     </>

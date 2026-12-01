@@ -1,4 +1,5 @@
 ﻿import { apiRequest } from '../../lib/apiClient';
+import { pageQuery, type Page } from '../../lib/paging';
 
 /**
  * Produced stock and its labels, mirroring
@@ -56,26 +57,28 @@ export interface BarcodeLabelDto {
 }
 
 export const producedStockApi = {
-  list: (filters: {
-    kind?: ProducedKind;
-    status?: string;
-    search?: string;
-    availableOnly?: boolean;
-  }): Promise<ProducedStockItemDto[]> => {
-    const query = new URLSearchParams();
-    if (filters.kind !== undefined) query.set('kind', filters.kind);
-    if (filters.status !== undefined && filters.status !== '') {
-      query.set('status', filters.status);
-    }
-    if (filters.search !== undefined && filters.search !== '') {
-      query.set('search', filters.search);
-    }
-    if (filters.availableOnly === true) query.set('availableOnly', 'true');
+  /** One page, newest first, searched and filtered on the server (section 19.41). */
+  list: (
+    filters: {
+      kind?: ProducedKind;
+      status?: string;
+      search?: string;
+      availableOnly?: boolean;
+    },
+    after: string | null,
+  ): Promise<Page<ProducedStockItemDto>> =>
+    apiRequest<Page<ProducedStockItemDto>>(
+      `/api/inventory/produced?${pageQuery(
+        { ...filters, availableOnly: filters.availableOnly === true ? true : null },
+        after,
+      )}`,
+    ),
 
-    return apiRequest<ProducedStockItemDto[]>(
-      `/api/inventory/produced?${query.toString()}`,
-    );
-  },
+  /** Every status the kind can be in, as the list shows them, for its filter. */
+  statuses: (kind?: ProducedKind): Promise<string[]> =>
+    apiRequest<string[]>(
+      `/api/inventory/produced/statuses${kind === undefined ? '' : `?kind=${kind}`}`,
+    ),
 
   label: (barcode: string): Promise<BarcodeLabelDto> =>
     apiRequest<BarcodeLabelDto>(

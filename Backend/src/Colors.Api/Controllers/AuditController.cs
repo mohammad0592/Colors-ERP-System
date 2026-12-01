@@ -1,3 +1,4 @@
+using Colors.Application.Common.Models;
 using Colors.Application.Features.Audit;
 using Colors.Domain.Constants;
 using Microsoft.AspNetCore.Authorization;
@@ -20,7 +21,8 @@ public class AuditController(IAuditService audit) : ApiControllerBase
         [FromQuery] int? shiftReportId = null,
         [FromQuery] string? objectType = null,
         [FromQuery] bool refusalsOnly = false,
-        [FromQuery] int take = 200,
+        [FromQuery] string? after = null,
+        [FromQuery] int size = PageRequest.DefaultSize,
         CancellationToken cancellationToken = default)
     {
         // Comma separated, because one thing on the floor is several names in the log —
@@ -30,6 +32,6 @@ public class AuditController(IAuditService audit) : ApiControllerBase
                                             | StringSplitOptions.TrimEntries);
 
         return Ok(await audit.GetAsync(
-            shiftReportId, types, refusalsOnly, take, cancellationToken));
+            shiftReportId, types, refusalsOnly, new PageRequest(after, size), cancellationToken));
     }
 }

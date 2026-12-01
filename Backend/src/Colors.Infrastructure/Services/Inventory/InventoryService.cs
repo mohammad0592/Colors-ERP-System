@@ -103,22 +103,39 @@ public class InventoryService(
             units.OrderByDescending(u => u.QuantityInBaseUnit).ToList());
     }
 
-    public async Task<IReadOnlyList<InventoryMovementDto>> GetMovementsAsync(
+    public async Task<Page<InventoryMovementDto>> GetMovementsAsync(
         int? materialId = null,
-        int take = 100,
         MaterialScope scope = MaterialScope.All,
+        PageRequest? page = null,
         CancellationToken cancellationToken = default)
     {
-        var movements = await db.MaterialInventoryMovements
+        page ??= new PageRequest();
+
+        var matching = db.MaterialInventoryMovements
             .Include(m => m.Material).ThenInclude(m => m.BaseUnit)
             .Include(m => m.MovementType)
             .Where(m => materialId == null || m.MaterialId == materialId)
             .Where(m => scope == MaterialScope.All
-                        || m.Material.Category.IssuedOnTickets == (scope == MaterialScope.RawOnly))
-            .OrderByDescending(m => m.MovementDate)
-            .ThenByDescending(m => m.Id)
-            .Take(Math.Clamp(take, 1, 500))
-            .ToListAsync(cancellationToken);
+                        || m.Material.Category.IssuedOnTickets == (scope == MaterialScope.RawOnly));
+
+        var total = await matching.CountAsync(cancellationToken);
+
+        // Newest first; two movements can share a moment, so the id breaks the tie and is
+        // part of the cursor.
+        var after = Cursor.Decode(page.After, 2);
+        var afterAt = after is null ? (DateTimeOffset?)null : Cursor.Moment(after[0]);
+        var afterId = after is null ? 0 : (int)after[1];
+
+        var (movements, next) = await PageReader.ReadAsync(
+            matching
+                .Where(m => afterAt == null
+                            || m.MovementDate < afterAt
+                            || (m.MovementDate == afterAt && m.Id < afterId))
+                .OrderByDescending(m => m.MovementDate)
+                .ThenByDescending(m => m.Id),
+            page,
+            m => Cursor.Encode(Cursor.Of(m.MovementDate), m.Id),
+            cancellationToken);
 
         // Which of these deliveries have been taken back out.
         var shownIds = movements.Select(m => m.Id).ToList();
@@ -133,7 +150,7 @@ public class InventoryService(
             .Where(u => userIds.Contains(u.Id))
             .ToDictionaryAsync(u => u.Id, u => u.FullName, cancellationToken);
 
-        return movements
+        var items = movements
             .Select(m => new InventoryMovementDto(
                 m.Id,
                 m.MaterialId,
@@ -149,6 +166,8 @@ public class InventoryService(
                 reversed.Contains(m.Id),
                 m.ReversesMovementId))
             .ToList();
+
+        return new Page<InventoryMovementDto>(items, next, total);
     }
 
     public async Task<Result<bool>> ReverseDeliveryAsync(

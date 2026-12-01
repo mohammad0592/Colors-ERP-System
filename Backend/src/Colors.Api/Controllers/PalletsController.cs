@@ -1,6 +1,8 @@
 using System.Security.Claims;
+using Colors.Application.Common.Models;
 using Colors.Application.Features.Pallets;
 using Colors.Domain.Constants;
+using Colors.Domain.Enums;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -32,13 +34,23 @@ public class PalletsController(IPalletService pallets) : ApiControllerBase
     // stock for good, so it sits with the supervisor, the same as a reversal does.
     private const string CanShip = $"{RoleNames.Administrator},{RoleNames.Supervisor}";
 
+    /// <summary>The pallets, a page at a time, searched and filtered here (section 19.41).</summary>
     [HttpGet]
     public async Task<IActionResult> GetPallets(
         [FromQuery] int? shiftLineId = null,
         [FromQuery] bool openOnly = false,
+        [FromQuery] PalletStatus? status = null,
+        [FromQuery] int? productId = null,
+        [FromQuery] int? colorId = null,
+        [FromQuery] string? search = null,
+        [FromQuery] string? after = null,
+        [FromQuery] int size = PageRequest.DefaultSize,
         CancellationToken cancellationToken = default)
     {
-        return Ok(await pallets.GetPalletsAsync(shiftLineId, openOnly, cancellationToken));
+        return Ok(await pallets.GetPalletsAsync(
+            new PalletListFilter(shiftLineId, openOnly, status, productId, colorId, search),
+            new PageRequest(after, size),
+            cancellationToken));
     }
 
     [HttpGet("{id:int}")]

@@ -21,6 +21,10 @@ public class WoodenPalletConfiguration : IEntityTypeConfiguration<WoodenPallet>
 {
     public void Configure(EntityTypeBuilder<WoodenPallet> builder)
     {
+        // The list's order, newest first, ends in the id, so a page is read by walking
+        // this index from the cursor rather than sorting the whole table (section 19.41).
+        builder.HasIndex(e => new { e.CreatedAt, e.Id }).HasDatabaseName("ix_wooden_pallets_paged");
+
         builder.ToTable("WoodenPallets", t =>
         {
             // A pallet cannot be shipped before it was finished — full, or closed not full

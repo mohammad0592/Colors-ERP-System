@@ -2,8 +2,10 @@
 import { useState, type ReactElement } from 'react';
 import { ConfirmDialog, type ConfirmRequest } from '../../components/ui/ConfirmDialog';
 import { useTranslation } from '../../hooks/useTranslation';
+import { LoadMore } from '../../components/ui/LoadMore';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { useAuth } from '../../hooks/useAuth';
+import { usePagedList } from '../../hooks/usePagedList';
 import { ApiError } from '../../lib/apiClient';
 import { RoleNames } from '../../lib/roles';
 import { productionLinesApi, shiftsApi } from '../master-data/api';
@@ -52,10 +54,22 @@ export function ShiftsPage(): ReactElement {
     queryFn: () => peopleApi.list(false),
   });
 
-  const reports = useQuery({
-    queryKey: ['shift-reports', lineFilter, openOnly],
-    queryFn: () =>
-      shiftReportsApi.list(lineFilter === 'all' ? undefined : lineFilter, openOnly),
+  // A page at a time as it is scrolled (section 19.41).
+  const reports = usePagedList<ShiftReportSummaryDto>(
+    ['shift-reports', 'paged', lineFilter, openOnly],
+    (after) =>
+      shiftReportsApi.page(
+        lineFilter === 'all' ? undefined : lineFilter,
+        openOnly,
+        after,
+      ),
+  );
+
+  // How many are open, asked on its own: the rows loaded are one page, and the count
+  // beside the filter must not depend on how far the list has been scrolled.
+  const openShifts = useQuery({
+    queryKey: ['shift-reports', 'open'],
+    queryFn: () => shiftReportsApi.list(undefined, true),
   });
 
   function invalidate(): void {
@@ -107,7 +121,7 @@ export function ShiftsPage(): ReactElement {
     return <p className="p-6 text-bad">{t('shifts.loadFailed')}</p>;
   }
 
-  const openCount = reports.data.filter((report) => report.status === 'Open').length;
+  const openCount = openShifts.data?.length ?? 0;
 
   return (
     <>
@@ -165,7 +179,7 @@ export function ShiftsPage(): ReactElement {
       )}
 
       <p className="mb-3 text-sm text-ink-muted">
-        {reports.data.length} shift{reports.data.length === 1 ? '' : 's'}
+        {reports.total} shift{reports.total === 1 ? '' : 's'}
       </p>
 
       <div className="card overflow-x-auto">
@@ -183,14 +197,14 @@ export function ShiftsPage(): ReactElement {
             </tr>
           </thead>
           <tbody>
-            {reports.data.length === 0 && (
+            {reports.items.length === 0 && (
               <tr>
                 <td colSpan={8} className="px-4 py-8 text-center text-ink-muted">
                   {t('shifts.none')}
                 </td>
               </tr>
             )}
-            {reports.data.map((report) => (
+            {reports.items.map((report) => (
               <tr key={report.id} className="border-b border-line last:border-0">
                 <td className="px-4 py-3 font-semibold text-ink">
                   {formatDate(report.productionDate)}
@@ -287,6 +301,13 @@ export function ShiftsPage(): ReactElement {
           </tbody>
         </table>
       </div>
+      <LoadMore
+        hasMore={reports.hasMore}
+        isLoadingMore={reports.isLoadingMore}
+        onLoadMore={reports.loadMore}
+        shown={reports.items.length}
+        total={reports.total}
+      />
 
       {opening && (
         <OpenShiftDialog

@@ -1,14 +1,21 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactElement } from 'react';
 import { useTranslation } from '../../hooks/useTranslation';
+import { LoadMore } from '../../components/ui/LoadMore';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { useAuth } from '../../hooks/useAuth';
+import { usePagedList } from '../../hooks/usePagedList';
 import { ApiError } from '../../lib/apiClient';
 import { RoleNames } from '../../lib/roles';
 import { inventoryApi } from '../inventory/api';
 import { shiftReportsApi } from '../shifts/api';
 import { formatDate } from '../shifts/shiftFormat';
-import { materialIssueApi, type IssueTicketDto, type TicketScope } from './api';
+import {
+  materialIssueApi,
+  type IssueTicketDto,
+  type IssueTicketSummaryDto,
+  type TicketScope,
+} from './api';
 import { IssueTicketDialog } from './IssueTicketDialog';
 import { NewTicketDialog } from './NewTicketDialog';
 
@@ -38,10 +45,11 @@ export function MaterialIssuePage(): ReactElement {
   const [viewing, setViewing] = useState<IssueTicketDto | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
-  const tickets = useQuery({
-    queryKey: ['issue-tickets', openOnly, scope],
-    queryFn: () => materialIssueApi.list(openOnly, scope),
-  });
+  // A page at a time as it is scrolled (section 19.41).
+  const tickets = usePagedList<IssueTicketSummaryDto>(
+    ['issue-tickets', openOnly, scope],
+    (after) => materialIssueApi.list(openOnly, scope, after),
+  );
 
   const shifts = useQuery({
     queryKey: ['shift-reports', 'all', false],
@@ -173,14 +181,14 @@ export function MaterialIssuePage(): ReactElement {
             </tr>
           </thead>
           <tbody>
-            {tickets.data.length === 0 && (
+            {tickets.items.length === 0 && (
               <tr>
                 <td colSpan={10} className="px-4 py-8 text-center text-ink-muted">
                   {openOnly ? t('issue.nothingOutstanding') : t('issue.noTickets')}
                 </td>
               </tr>
             )}
-            {tickets.data.map((ticket) => (
+            {tickets.items.map((ticket) => (
               <tr key={ticket.id} className="border-b border-line last:border-0">
                 <td className="px-4 py-3 font-bold text-ink">{ticket.ticketNumber}</td>
                 <td className="px-4 py-3">
@@ -234,6 +242,13 @@ export function MaterialIssuePage(): ReactElement {
           </tbody>
         </table>
       </div>
+      <LoadMore
+        hasMore={tickets.hasMore}
+        isLoadingMore={tickets.isLoadingMore}
+        onLoadMore={tickets.loadMore}
+        shown={tickets.items.length}
+        total={tickets.total}
+      />
 
       {creating && (
         <NewTicketDialog

@@ -1,3 +1,4 @@
+using Colors.Application.Common.Models;
 using Colors.Application.Features.Audit;
 using Colors.Domain.Enums;
 using Colors.Infrastructure.Identity;
@@ -14,30 +15,45 @@ namespace Colors.Infrastructure.Services.Audit;
 /// </summary>
 public class AuditService(ColorsDbContext db) : IAuditService
 {
-    public async Task<IReadOnlyList<AuditEntryDto>> GetAsync(
+    public async Task<Page<AuditEntryDto>> GetAsync(
         int? shiftReportId = null,
         IReadOnlyList<string>? objectTypes = null,
         bool refusalsOnly = false,
-        int take = 200,
+        PageRequest? page = null,
         CancellationToken cancellationToken = default)
     {
+        page ??= new PageRequest();
         var wantedTypes = objectTypes?.Where(t => t.Length > 0).ToList();
 
-        var lines = await db.AuditEntries
+        var matching = db.AuditEntries
             .Where(e => shiftReportId == null || e.ShiftReportId == shiftReportId)
             .Where(e => wantedTypes == null || wantedTypes.Count == 0
                         || wantedTypes.Contains(e.ObjectType))
-            .Where(e => !refusalsOnly || e.Result == AuditResult.Rejected)
-            // Newest first: the question is almost always "what just happened".
-            .OrderByDescending(e => e.Timestamp)
-            .ThenByDescending(e => e.Id)
-            .Take(Math.Clamp(take, 1, 1000))
-            .ToListAsync(cancellationToken);
+            .Where(e => !refusalsOnly || e.Result == AuditResult.Rejected);
+
+        var total = await matching.CountAsync(cancellationToken);
+
+        // Newest first: the question is almost always "what just happened". Lines written
+        // in the same moment are told apart by id, which is part of the cursor.
+        var after = Cursor.Decode(page.After, 2);
+        var afterAt = after is null ? (DateTimeOffset?)null : Cursor.Moment(after[0]);
+        var afterId = after?[1] ?? 0;
+
+        var (lines, next) = await PageReader.ReadAsync(
+            matching
+                .Where(e => afterAt == null
+                            || e.Timestamp < afterAt
+                            || (e.Timestamp == afterAt && e.Id < afterId))
+                .OrderByDescending(e => e.Timestamp)
+                .ThenByDescending(e => e.Id),
+            page,
+            e => Cursor.Encode(Cursor.Of(e.Timestamp), e.Id),
+            cancellationToken);
 
         var names = await NamesAsync(lines.Select(l => l.UserId), cancellationToken);
         var shifts = await ShiftsAsync(lines.Select(l => l.ShiftReportId), cancellationToken);
 
-        return lines.Select(l => new AuditEntryDto(
+        var items = lines.Select(l => new AuditEntryDto(
             l.Id,
             l.UserId,
             l.UserId is null ? null : names.GetValueOrDefault(l.UserId.Value),
@@ -49,6 +65,8 @@ public class AuditService(ColorsDbContext db) : IAuditService
             l.Result.ToString(),
             l.Details,
             l.Timestamp)).ToList();
+
+        return new Page<AuditEntryDto>(items, next, total);
     }
 
     private async Task<Dictionary<int, string>> NamesAsync(

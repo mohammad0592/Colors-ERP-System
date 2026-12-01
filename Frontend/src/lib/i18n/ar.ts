@@ -623,7 +623,6 @@ export const ar: Record<TranslationKey, string> = {
   'audit.who': 'من',
   'audit.what': 'ماذا',
   'audit.details': 'التفاصيل',
-  'audit.newest300': 'أحدث 300. استخدم عوامل التصفية للعودة أبعد.',
   'login.system': 'نظام الإنتاج والمخزون',
   'login.password': 'كلمة المرور',
   'password.show': 'إظهار كلمة المرور',
@@ -1150,4 +1149,7 @@ export const ar: Record<TranslationKey, string> = {
   'issue.shiftHasNoLines': 'هناك وردية مفتوحة، لكن لا توجد عليها خطوط بعد. يضيفها المشرف إلى الوردية.',
   'issue.countBack': 'العدد المرتجع',
   'issue.weightBack': 'الوزن المرتجع (كغ)',
+  'list.loadingMore': 'جارٍ تحميل المزيد…',
+  'list.loadMore': 'تحميل المزيد',
+  'list.shown': 'معروض',
 };

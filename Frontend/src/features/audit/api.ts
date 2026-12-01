@@ -1,4 +1,5 @@
 import { apiRequest } from '../../lib/apiClient';
+import { pageQuery, type Page } from '../../lib/paging';
 
 /**
  * The audit log, mirroring Colors.Application.Features.Audit.
@@ -23,26 +24,21 @@ export interface AuditEntryDto {
 }
 
 export const auditApi = {
-  list: (query: {
-    shiftReportId?: number;
-    objectType?: string;
-    refusalsOnly?: boolean;
-    take?: number;
-  }): Promise<AuditEntryDto[]> => {
-    const parts: string[] = [];
-
-    if (query.shiftReportId !== undefined) {
-      parts.push(`shiftReportId=${String(query.shiftReportId)}`);
-    }
-    if (query.objectType !== undefined && query.objectType !== '') {
-      parts.push(`objectType=${encodeURIComponent(query.objectType)}`);
-    }
-    if (query.refusalsOnly === true) {
-      parts.push('refusalsOnly=true');
-    }
-
-    parts.push(`take=${String(query.take ?? 200)}`);
-
-    return apiRequest<AuditEntryDto[]>(`/api/audit?${parts.join('&')}`);
-  },
+  /** One page of the log, newest first (section 19.41). */
+  list: (
+    query: {
+      shiftReportId?: number;
+      objectType?: string;
+      refusalsOnly?: boolean;
+    },
+    after: string | null,
+    size?: number,
+  ): Promise<Page<AuditEntryDto>> =>
+    apiRequest<Page<AuditEntryDto>>(
+      `/api/audit?${pageQuery(
+        { ...query, refusalsOnly: query.refusalsOnly === true ? true : null },
+        after,
+        size,
+      )}`,
+    ),
 };

@@ -4,6 +4,25 @@ namespace Colors.Application.Features.Pallets;
 
 // Shapes crossing the API for pallets. Specification section 10.
 
+/// <summary>
+/// What the Pallets list is narrowed to (specification sections 19.40 and 19.41). Worked
+/// out on the server over every pallet, not over the rows a screen has loaded, so a search
+/// finds a pallet however far back it is.
+/// </summary>
+/// <param name="ShiftLineId">The pallets of one line of one shift.</param>
+/// <param name="OpenOnly">Being built: empty, or holding bags and not yet finished.</param>
+/// <param name="Status">One status only. Ignored when <paramref name="OpenOnly"/> is set.</param>
+/// <param name="ProductId">The product its first bag gave it.</param>
+/// <param name="ColorId">The colour its first bag gave it.</param>
+/// <param name="Search">Part of the pallet's number, code, product or colour.</param>
+public sealed record PalletListFilter(
+    int? ShiftLineId = null,
+    bool OpenOnly = false,
+    Domain.Enums.PalletStatus? Status = null,
+    int? ProductId = null,
+    int? ColorId = null,
+    string? Search = null);
+
 public sealed record PalletSummaryDto(
     int Id,
     int PalletNumber,
@@ -154,9 +173,10 @@ public sealed record ReverseShipmentRequest(string Reason);
 /// </summary>
 public interface IPalletService
 {
-    Task<IReadOnlyList<PalletSummaryDto>> GetPalletsAsync(
-        int? shiftLineId = null,
-        bool openOnly = false,
+    /// <summary>The pallets, newest first, a page at a time (section 19.41).</summary>
+    Task<Page<PalletSummaryDto>> GetPalletsAsync(
+        PalletListFilter? filter = null,
+        PageRequest? page = null,
         CancellationToken cancellationToken = default);
 
     Task<Result<PalletDto>> GetPalletAsync(

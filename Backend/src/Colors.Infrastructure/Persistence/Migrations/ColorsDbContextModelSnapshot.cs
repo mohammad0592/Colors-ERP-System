@@ -199,6 +199,9 @@ namespace Colors.Infrastructure.Persistence.Migrations
                     b.HasIndex("MaterialId", "MovementDate")
                         .HasDatabaseName("ix_material_movements_material_date");
 
+                    b.HasIndex("MovementDate", "Id")
+                        .HasDatabaseName("ix_material_movements_paged");
+
                     b.ToTable("MaterialInventoryMovements", null, t =>
                         {
                             t.HasCheckConstraint("ck_material_movements_positive", "\"Quantity\" > 0");
@@ -968,6 +971,9 @@ namespace Colors.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("ShippingReversedByUserId");
 
+                    b.HasIndex("CreatedAt", "Id")
+                        .HasDatabaseName("ix_wooden_pallets_paged");
+
                     b.ToTable("WoodenPallets", null, t =>
                         {
                             t.HasCheckConstraint("ck_pallets_cancelled_together", "(\"CancelledAt\" IS NULL) = (\"CancelledByUserId\" IS NULL) AND (\"CancelledAt\" IS NULL) = (\"CancellationReason\" IS NULL) AND (\"CancelledAt\" IS NULL OR (\"CompletedAt\" IS NULL AND \"ShippedAt\" IS NULL))");
@@ -1098,6 +1104,9 @@ namespace Colors.Infrastructure.Persistence.Migrations
                     b.HasIndex("ThermoProductionId")
                         .HasDatabaseName("ix_produced_bags_production");
 
+                    b.HasIndex("CreatedAt", "Id")
+                        .HasDatabaseName("ix_produced_bags_paged");
+
                     b.ToTable("ProducedBags", null, t =>
                         {
                             t.HasCheckConstraint("ck_produced_bags_positive", "\"Weight\" > 0 AND \"PieceCount\" > 0");
@@ -1138,6 +1147,9 @@ namespace Colors.Infrastructure.Persistence.Migrations
                     b.HasIndex("ShiftLineId")
                         .IsUnique()
                         .HasDatabaseName("ux_recycler_shift_line");
+
+                    b.HasIndex("RecordedAt", "Id")
+                        .HasDatabaseName("ix_recycler_productions_paged");
 
                     b.ToTable("RecyclerProductions", null, t =>
                         {
@@ -1234,6 +1246,9 @@ namespace Colors.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("Status")
                         .HasDatabaseName("ix_rolls_status");
+
+                    b.HasIndex("ProducedAt", "Id")
+                        .HasDatabaseName("ix_rolls_paged");
 
                     b.ToTable("Rolls", null, t =>
                         {
@@ -1996,11 +2011,11 @@ namespace Colors.Infrastructure.Persistence.Migrations
                     b.HasIndex("ShiftReportId")
                         .HasDatabaseName("ix_audit_shift");
 
-                    b.HasIndex("Timestamp")
-                        .HasDatabaseName("ix_audit_when");
-
                     b.HasIndex("ObjectType", "ObjectId")
                         .HasDatabaseName("ix_audit_object");
+
+                    b.HasIndex("Timestamp", "Id")
+                        .HasDatabaseName("ix_audit_when");
 
                     b.ToTable("AuditLog", (string)null);
                 });

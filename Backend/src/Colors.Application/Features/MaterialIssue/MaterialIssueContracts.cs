@@ -99,13 +99,14 @@ public sealed record RecordReturnsRequest(IReadOnlyList<ReturnLineRequest> Lines
 public interface IMaterialIssueService
 {
     /// <summary>
-    /// The tickets, newest first. <paramref name="scope"/> keeps to raw or packing tickets,
-    /// so each storekeeper sees his own (section 19.38).
+    /// The tickets, newest first, a page at a time (section 19.41). <paramref name="scope"/>
+    /// keeps to raw or packing tickets, so each storekeeper sees his own (section 19.38).
     /// </summary>
-    Task<IReadOnlyList<IssueTicketSummaryDto>> GetAllAsync(
+    Task<Page<IssueTicketSummaryDto>> GetAllAsync(
         int? shiftReportId = null,
         bool openOnly = false,
         MaterialScope scope = MaterialScope.All,
+        PageRequest? page = null,
         CancellationToken cancellationToken = default);
 
     Task<Result<IssueTicketDto>> GetAsync(int id, CancellationToken cancellationToken = default);

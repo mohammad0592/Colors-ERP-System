@@ -1,4 +1,5 @@
 import { apiRequest } from '../../lib/apiClient';
+import { pageQuery, type Page } from '../../lib/paging';
 
 /**
  * The store, mirroring the C# records in Colors.Application.Features.Inventory.
@@ -66,15 +67,18 @@ export const inventoryApi = {
       `/api/inventory/materials/${String(materialId)}/units`,
     ),
 
-  movements: (materialId?: number, take = 100): Promise<InventoryMovementDto[]> => {
-    const query = new URLSearchParams({ take: String(take) });
-    if (materialId !== undefined) {
-      query.set('materialId', String(materialId));
-    }
-    return apiRequest<InventoryMovementDto[]>(
-      `/api/inventory/movements?${query.toString()}`,
-    );
-  },
+  /**
+   * One page of the movements, newest first (section 19.41). `scope` keeps to the
+   * section on screen — raw or packing — so a page is never full of the other kind.
+   */
+  movements: (
+    materialId: number | null,
+    scope: 'RawOnly' | 'PackingOnly',
+    after: string | null,
+  ): Promise<Page<InventoryMovementDto>> =>
+    apiRequest<Page<InventoryMovementDto>>(
+      `/api/inventory/movements?${pageQuery({ materialId, scope }, after)}`,
+    ),
 
   receive: (body: {
     materialId: number;

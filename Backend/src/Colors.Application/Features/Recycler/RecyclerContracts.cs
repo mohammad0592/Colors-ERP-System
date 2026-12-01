@@ -48,10 +48,23 @@ public sealed record SaveRecyclerProductionRequest(
 ///
 /// Declared here, implemented in Infrastructure.
 /// </summary>
+/// <summary>
+/// One page of the recycler's records (section 19.41), with what every record the list
+/// holds produced altogether — so the total under the table is the whole list's, not the
+/// part that has been scrolled to.
+/// </summary>
+public sealed record RecyclerPageDto(
+    IReadOnlyList<RecyclerProductionDto> Items,
+    string? Next,
+    int Total,
+    decimal TotalWeight);
+
 public interface IRecyclerService
 {
-    Task<IReadOnlyList<RecyclerProductionDto>> GetAllAsync(
+    /// <summary>The records, newest first, a page at a time (section 19.41).</summary>
+    Task<RecyclerPageDto> GetAllAsync(
         int? shiftReportId = null,
+        PageRequest? page = null,
         CancellationToken cancellationToken = default);
 
     Task<Result<RecyclerDraftDto>> GetDraftAsync(

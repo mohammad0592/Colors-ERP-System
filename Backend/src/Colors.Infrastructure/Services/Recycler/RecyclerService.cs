@@ -25,19 +25,39 @@ public class RecyclerService(
     StockLedger ledger,
     TimeProvider timeProvider) : IRecyclerService
 {
-    public async Task<IReadOnlyList<RecyclerProductionDto>> GetAllAsync(
+    public async Task<RecyclerPageDto> GetAllAsync(
         int? shiftReportId = null,
+        PageRequest? page = null,
         CancellationToken cancellationToken = default)
     {
-        var records = await Query()
-            .Where(r => shiftReportId == null || r.ShiftLine.ShiftReportId == shiftReportId)
-            .OrderByDescending(r => r.RecordedAt)
-            .Take(200)
-            .ToListAsync(cancellationToken);
+        page ??= new PageRequest();
+
+        var matching = Query()
+            .Where(r => shiftReportId == null || r.ShiftLine.ShiftReportId == shiftReportId);
+
+        var total = await matching.CountAsync(cancellationToken);
+        var totalWeight = await matching.SumAsync(r => r.RecycledMaterialWeight, cancellationToken);
+
+        // Newest first, the id breaking a tie between two records made in the same moment.
+        var after = Cursor.Decode(page.After, 2);
+        var afterAt = after is null ? (DateTimeOffset?)null : Cursor.Moment(after[0]);
+        var afterId = after?[1] ?? 0;
+
+        var (records, next) = await PageReader.ReadAsync(
+            matching
+                .Where(r => afterAt == null
+                            || r.RecordedAt < afterAt
+                            || (r.RecordedAt == afterAt && r.Id < afterId))
+                .OrderByDescending(r => r.RecordedAt)
+                .ThenByDescending(r => r.Id),
+            page,
+            r => Cursor.Encode(Cursor.Of(r.RecordedAt), r.Id),
+            cancellationToken);
 
         var names = await UserNamesAsync(records.Select(r => r.RecordedByUserId), cancellationToken);
 
-        return records.Select(r => ToDto(r, names)).ToList();
+        return new RecyclerPageDto(
+            records.Select(r => ToDto(r, names)).ToList(), next, total, totalWeight);
     }
 
     public async Task<Result<RecyclerDraftDto>> GetDraftAsync(
