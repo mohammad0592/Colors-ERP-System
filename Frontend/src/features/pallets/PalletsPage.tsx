@@ -14,6 +14,7 @@ import { colorsApi, productsApi } from '../master-data/api';
 import { shiftReportsApi } from '../shifts/api';
 import { formatDate } from '../shifts/shiftFormat';
 import {
+  justFinished,
   palletName,
   palletsApi,
   type PalletDto,
@@ -77,9 +78,7 @@ export function PalletsPage(): ReactElement {
   const [reversing, setReversing] = useState<{ id: number; barcode: string } | null>(
     null,
   );
-  const [cancelling, setCancelling] = useState<{ id: number; number: number } | null>(
-    null,
-  );
+  const [cancelling, setCancelling] = useState<{ id: number; name: string } | null>(null);
   const [labelFor, setLabelFor] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -154,12 +153,12 @@ export function PalletsPage(): ReactElement {
   }
 
   /**
-   * The label comes up when a pallet is finished — full, or closed not full — because
-   * that is when it is given its code (section 19.26). A pallet reopened and finished
-   * again keeps the code it had, and its label is already on it.
+   * The label comes up when a pallet is finished — full, or closed — because only then is
+   * what is on it known (section 19.42). Its code it has had since it was started, and the
+   * label can be printed from the panel at any time.
    */
-  function labelIfJustCoded(before: { barcode: string }, after: PalletDto): void {
-    if (before.barcode === '' && after.barcode !== '') {
+  function labelIfJustFinished(before: PalletDto, after: PalletDto): void {
+    if (justFinished(before, after) && after.barcode !== '') {
       setLabelFor(after.barcode);
     }
   }
@@ -171,7 +170,7 @@ export function PalletsPage(): ReactElement {
     onSuccess: (pallet) => {
       setActionError(null);
       if (selected.data !== undefined) {
-        labelIfJustCoded(selected.data, pallet);
+        labelIfJustFinished(selected.data, pallet);
       }
       invalidate();
     },
@@ -260,8 +259,8 @@ export function PalletsPage(): ReactElement {
                 <PalletStatusBadge status={open.status} />
               </h2>
               <p className="mt-1 text-sm text-ink-muted">
-                Pallet {open.palletNumber} · {open.productionLineName}, shift{' '}
-                {open.shiftName}, {formatDate(open.productionDate)}
+                {open.productionLineName}, shift {open.shiftName},{' '}
+                {formatDate(open.productionDate)}
               </p>
             </div>
             <button
@@ -300,7 +299,7 @@ export function PalletsPage(): ReactElement {
                     type="button"
                     className="min-h-touch w-full rounded-control border px-4 text-sm font-semibold transition-colors disabled:opacity-50 border-line text-ink-soft hover:border-bad/40 hover:bg-bad-soft hover:text-bad"
                     onClick={() => {
-                      setCancelling({ id: open.id, number: open.palletNumber });
+                      setCancelling({ id: open.id, name: palletName(open) });
                     }}
                   >
                     {t('pallets.cancelThis')}
@@ -366,7 +365,7 @@ export function PalletsPage(): ReactElement {
                   pallet={open}
                   bags={availableBags.data ?? []}
                   onScanned={(updated) => {
-                    labelIfJustCoded(open, updated);
+                    labelIfJustFinished(open, updated);
                     invalidate();
                   }}
                 />
@@ -599,7 +598,7 @@ export function PalletsPage(): ReactElement {
       {cancelling !== null && (
         <CancelPalletDialog
           palletId={cancelling.id}
-          palletNumber={cancelling.number}
+          palletName={cancelling.name}
           onClose={() => {
             setCancelling(null);
           }}

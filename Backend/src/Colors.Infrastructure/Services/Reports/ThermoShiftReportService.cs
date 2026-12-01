@@ -215,6 +215,11 @@ public class ThermoShiftReportService(ColorsDbContext db) : IThermoShiftReportSe
             .OrderBy(p => p.PalletNumber)
             .ToListAsync(cancellationToken);
 
+        var palletIds = pallets.Select(p => p.Id).ToList();
+        var codes = await db.Barcodes
+            .Where(b => b.ObjectType == BarcodeObjectType.Pallet && palletIds.Contains(b.ObjectId) && b.IsActive)
+            .ToDictionaryAsync(b => b.ObjectId, b => b.Value, cancellationToken);
+
         return pallets
             .Select(p =>
             {
@@ -232,7 +237,8 @@ public class ThermoShiftReportService(ColorsDbContext db) : IThermoShiftReportSe
                     bags.Select(a => a.ProducedBag.ThermoProduction.Roll.RollCode)
                         .Distinct()
                         .Order()
-                        .ToList());
+                        .ToList(),
+                    codes.GetValueOrDefault(p.Id, "—"));
             })
             .ToList();
     }

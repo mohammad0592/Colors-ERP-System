@@ -22,10 +22,13 @@ public class ThermoController(IThermoService thermo) : ApiControllerBase
     private const string CanForm = $"{RoleNames.Administrator},{RoleNames.ThermoOperator}";
     private const string CanTest = $"{RoleNames.Administrator},{RoleNames.ThermoOperator}";
 
-    // Corrections (section 19.27). Changing saved counts adds or cancels bags, so it is a
-    // supervisor's; taking back a wrong start is the operator's own fresh mistake too; and
-    // a defective bag is found by whoever packs it.
-    private const string CanCorrect = $"{RoleNames.Administrator},{RoleNames.Supervisor}";
+    // Corrections (section 19.27). A count typed wrong is the thermo operator's own fresh
+    // mistake, so he puts it right himself as well as the supervisor (section 19.43); the
+    // correction still never takes away a bag already on a pallet, and keeps who made it
+    // and why. Taking back a wrong start is his too; and a defective bag is found by
+    // whoever packs it.
+    private const string CanCorrect =
+        $"{RoleNames.Administrator},{RoleNames.Supervisor},{RoleNames.ThermoOperator}";
     private const string CanUndoStart =
         $"{RoleNames.Administrator},{RoleNames.Supervisor},{RoleNames.ThermoOperator}";
     private const string CanMarkDefective =
@@ -95,8 +98,9 @@ public class ThermoController(IThermoService thermo) : ApiControllerBase
     }
 
     /// <summary>
-    /// Corrects counts saved wrong (section 19.27). A supervisor's job: it adds or cancels
-    /// bags, and those may already be on the floor.
+    /// Corrects counts saved wrong (sections 19.27 and 19.43): the thermo operator who typed
+    /// them or the supervisor. It adds or cancels bags; a bag already on a pallet is never
+    /// taken away by it.
     /// </summary>
     [HttpPost("runs/{id:int}/test/correct")]
     [Authorize(Roles = CanCorrect)]

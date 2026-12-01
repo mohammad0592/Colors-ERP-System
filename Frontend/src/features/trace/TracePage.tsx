@@ -106,10 +106,7 @@ function Chain({ trace }: { trace: TraceDto }): ReactElement {
       </div>
 
       {trace.pallet !== null && (
-        <Step
-          title={t('trace.onThePallet')}
-          subtitle={`Pallet ${String(trace.pallet.palletNumber)}`}
-        >
+        <Step title={t('trace.onThePallet')} subtitle={trace.pallet.barcode}>
           <Facts
             rows={[
               ['Barcode', trace.pallet.barcode],
@@ -165,10 +162,8 @@ function Chain({ trace }: { trace: TraceDto }): ReactElement {
               ['Made', when(trace.bag.createdAt)],
               [
                 'On pallet',
-                trace.bag.palletNumber === null
-                  ? null
-                  : (trace.bag.palletBarcode ??
-                    `Pallet ${String(trace.bag.palletNumber)}`),
+                // The pallet by its code, its only name (section 19.42).
+                trace.bag.palletNumber === null ? null : (trace.bag.palletBarcode ?? '—'),
               ],
               ['Note', trace.bag.notes],
               ['Removed', doneBy(trace.bag.removedAt, trace.bag.removedByName)],
@@ -200,7 +195,7 @@ function Chain({ trace }: { trace: TraceDto }): ReactElement {
                     className="border-b border-line last:border-0"
                   >
                     <td className="py-2 pe-4 font-mono font-semibold text-ink">
-                      {move.palletBarcode ?? `Pallet ${String(move.palletNumber)}`}
+                      {move.palletBarcode ?? '—'}
                     </td>
                     <td className="py-2 pe-4 text-ink-soft">
                       {doneBy(move.assignedAt, move.assignedByName)}
@@ -499,8 +494,7 @@ function BagTable({ bags }: { bags: TraceBagDto[] }): ReactElement {
                   )}
                 </td>
                 <td className="py-2 font-mono text-xs text-ink-soft">
-                  {bag.palletBarcode ??
-                    (bag.palletNumber === null ? '—' : String(bag.palletNumber))}
+                  {bag.palletBarcode ?? '—'}
                 </td>
               </tr>
             ))}

@@ -26,8 +26,13 @@ export function ThermoTestsPage(): ReactElement {
 
   const [waitingOnly, setWaitingOnly] = useState(true);
   const [counting, setCounting] = useState<ThermoRunSummaryDto | null>(null);
-  // Saved counts that were wrong. It adds or cancels bags, so it is a supervisor's (19.27).
-  const canCorrect = hasRole(RoleNames.Administrator, RoleNames.Supervisor);
+  // Saved counts that were wrong (19.27): the operator who typed them puts them right
+  // himself, as the supervisor can (19.43).
+  const canCorrect = hasRole(
+    RoleNames.Administrator,
+    RoleNames.Supervisor,
+    RoleNames.ThermoOperator,
+  );
   const [correcting, setCorrecting] = useState<ThermoRunSummaryDto | null>(null);
   const [justSaved, setJustSaved] = useState<{ run: ThermoRunDto; added: number } | null>(
     null,

@@ -270,14 +270,16 @@ public class ThermoShiftReportExcel : IThermoShiftReportExcel
 
             sheet.Cell(row, "A").Value = string.Join(", ", pallet.RollCodes);
             sheet.Cell(row, "A").Style.Alignment.ShrinkToFit = true;
-            sheet.Cell(row, "B").Value = pallet.PalletNumber;
+            // The pallet by its code, the name it has everywhere (section 19.42).
+            sheet.Cell(row, "B").Value = pallet.Barcode;
             sheet.Cell(row, "C").Value = pallet.BagCount;
             sheet.Cell(row, "D").FormulaA1 = $"=C{row}*{pallet.PiecesPerBag ?? 0}";
             sheet.Cell(row, "E").Value = string.Join(" ", new[] { pallet.ProductName, pallet.ColorName }
                 .Where(part => !string.IsNullOrEmpty(part)));
         }
 
-        sheet.Cell(totalsRow, "A").FormulaA1 = $"=COUNT(B{first}:B{last})";
+        // COUNTA: the pallet column holds codes, which are text (section 19.42).
+        sheet.Cell(totalsRow, "A").FormulaA1 = $"=COUNTA(B{first}:B{last})";
         sheet.Cell(totalsRow, "C").FormulaA1 = $"=SUM(C{first}:C{last})";
         sheet.Cell(totalsRow, "D").FormulaA1 = $"=SUM(D{first}:D{last})";
     }

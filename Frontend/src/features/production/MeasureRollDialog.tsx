@@ -4,10 +4,6 @@ import { useTranslation } from '../../hooks/useTranslation';
 import { ApiError } from '../../lib/apiClient';
 import { productionApi, type RollDto, type RollSummaryDto } from './api';
 
-/** A roll weighs between these. 350 means the length went into the weight box. */
-const MinWeight = 50;
-const MaxWeight = 150;
-
 interface MeasureRollDialogProps {
   /** From the list, or the roll just logged. */
   roll: Pick<
@@ -41,12 +37,13 @@ export function MeasureRollDialog({
   const [isSaving, setIsSaving] = useState(false);
 
   const weightNumber = Number(weight);
-  const weightTyped = weight.trim() !== '' && Number.isFinite(weightNumber);
-  // The mistake that is already in the real Roll Log: the length typed into the weight
-  // box. Caught while he is still at the machine.
-  const weightLooksWrong =
-    weightTyped && (weightNumber < MinWeight || weightNumber > MaxWeight);
-  const complete = weightTyped && !weightLooksWrong && Number(length) > 0;
+  // Any weight and any length above nothing (section 19.44): the factory makes rolls of
+  // every size, so no range is held to.
+  const complete =
+    weight.trim() !== '' &&
+    Number.isFinite(weightNumber) &&
+    weightNumber > 0 &&
+    Number(length) > 0;
 
   async function save(): Promise<void> {
     setError(null);
@@ -118,12 +115,6 @@ export function MeasureRollDialog({
             />
           </div>
         </div>
-
-        {weightLooksWrong && (
-          <p className="mb-4 rounded-control border border-s-4 border-warn/30 border-s-warn bg-warn-soft px-4 py-3 text-sm font-medium text-warn">
-            {t('rolls.weightLooksWrong')}
-          </p>
-        )}
 
         {error !== null && (
           <p

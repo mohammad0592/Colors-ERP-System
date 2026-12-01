@@ -197,7 +197,9 @@ public class TraceService(ColorsDbContext db) : ITraceService
         return Result<TraceDto>.Success(new TraceDto(
             barcode,
             "Pallet",
-            $"Pallet {pallet.PalletNumber}",
+            // What is on it, as a bag's headline is its product. Its code is the barcode
+            // above; its number is never shown (section 19.42).
+            pallet.Product?.Name ?? "Empty pallet",
             null,
             null,
             null,

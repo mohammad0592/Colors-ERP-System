@@ -252,7 +252,9 @@ export function ThermoShiftReport({
                 key={pallet.palletNumber}
                 className="border-b border-line last:border-0"
               >
-                <td className="px-3 py-2 font-bold text-ink">{pallet.palletNumber}</td>
+                <td className="px-3 py-2 font-mono font-bold text-ink">
+                  {pallet.barcode}
+                </td>
                 <td className="px-3 py-2 text-ink-soft">{pallet.productName ?? '—'}</td>
                 <td className="px-3 py-2 text-ink-soft">{pallet.colorName ?? '—'}</td>
                 <Num value={pallet.bagCount} />

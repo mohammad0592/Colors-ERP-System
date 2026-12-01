@@ -40,9 +40,8 @@ public class RollConfiguration : IEntityTypeConfiguration<Roll>
         // this index from the cursor rather than sorting the whole table (section 19.41).
         builder.HasIndex(e => new { e.ProducedAt, e.Id }).HasDatabaseName("ix_rolls_paged");
 
-        // The Roll Log export contains a roll weighing 350 — the operator typed the length
-        // into the weight box. Ranges are checked in the service while he is still at the
-        // machine; this is the outer wall no path gets past.
+        // A roll that has been measured weighs something and has a length. There is no
+        // range beyond that (section 19.44); this is the outer wall no path gets past.
         builder.ToTable("Rolls", t =>
         {
             t.HasCheckConstraint(

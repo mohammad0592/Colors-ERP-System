@@ -276,8 +276,6 @@ export const en = {
   'rolls.measure': 'Measure',
   'rolls.measureNote':
     'The roll goes to the thermo once it is both measured and tested, in either order.',
-  'rolls.weightLooksWrong':
-    'A roll weighs between 50 and 150 kg. Is this the length typed into the weight box?',
   'rolls.testTitle': 'Roll test',
   'rolls.test': 'Test',
   'rolls.nextNumber': 'Next roll',
@@ -294,8 +292,7 @@ export const en = {
   'status.roll.needsTestAndMeasure': 'Needs test and measuring',
   'refusal.roll.alreadyFormed':
     'Roll {0} has gone into the thermo. Its weight is part of that run now.',
-  'refusal.roll.weightOutOfRange':
-    'A roll weighs between {0} and {1} kg. This looks like the length typed into the weight box.',
+  'refusal.roll.weightMissing': "The roll's weight is missing.",
   'refusal.roll.lengthMissing': "The roll's length is missing.",
   'refusal.barcode.valueTaken': 'Another label already carries {0}.',
   'rolls.outAtHint':
@@ -1169,7 +1166,7 @@ export const en = {
   'materials.weighedWhenIssuedHint':
     'For the bags: they go out and come back by their weight, so keep this material in kg. Without it the count is required and the weight is optional.',
   'pallets.closePanel': 'Close',
-  'pallets.search': 'Search by pallet number, barcode, product or colour',
+  'pallets.search': 'Search by barcode, product or colour',
   'pallets.allStatuses': 'Every status',
   'pallets.allProducts': 'Every product',
   'pallets.allColours': 'Every colour',

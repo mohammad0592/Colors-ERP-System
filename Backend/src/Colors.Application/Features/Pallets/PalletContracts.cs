@@ -117,8 +117,12 @@ public sealed record AvailableBagDto(
     int PieceCount,
     DateTimeOffset CreatedAt);
 
-/// <summary>Starts an empty pallet. It has no colour and no product until a bag lands on it.</summary>
-public sealed record StartPalletRequest(int ShiftLineId, string? Notes);
+/// <summary>
+/// Starts an empty pallet. It has no colour and no product until a bag lands on it, but it
+/// has its code at once — the day's number and the time it was started, on the factory's
+/// clock (section 19.42) — hence the tablet's distance from UTC.
+/// </summary>
+public sealed record StartPalletRequest(int ShiftLineId, string? Notes, int UtcOffsetMinutes = 0);
 
 /// <summary>
 /// Puts one bag on one pallet.
@@ -126,15 +130,16 @@ public sealed record StartPalletRequest(int ShiftLineId, string? Notes);
 /// The operator scans; the id is there for the office. Nothing else is given — the
 /// colour and the product come from the bag itself.
 ///
-/// <c>UtcOffsetMinutes</c> is the tablet's distance from UTC. The bag that fills the
-/// pallet finishes it, and a finished pallet is given its code — the day's number and the
-/// time, on the factory's clock (section 19.26).
+/// <c>UtcOffsetMinutes</c> is the tablet's distance from UTC. A pallet started before
+/// pallets were coded as they started is given its code the next time a bag goes on it,
+/// from the time it was started (section 19.42).
 /// </summary>
 public sealed record ScanBagRequest(string? BagBarcode, int? ProducedBagId, int UtcOffsetMinutes = 0);
 
 /// <summary>
-/// Closes a pallet that is not full (section 19.21). Closing finishes it, so it is given
-/// its code then, on the factory's clock — hence the tablet's distance from UTC.
+/// Closes a pallet that is not full (section 19.21). One started before pallets were coded
+/// as they started is given its code here if it has none yet, from the time it was started
+/// (section 19.42) — hence the tablet's distance from UTC.
 /// </summary>
 public sealed record ClosePalletRequest(int UtcOffsetMinutes = 0);
 

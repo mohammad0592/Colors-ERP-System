@@ -76,7 +76,7 @@ public class ProducedStockService(ColorsDbContext db) : IProducedStockService
 
         if (Wants(wanted, "Pallet"))
         {
-            var (items, count) = await PalletsAsync(wantedStatus, pattern, availableOnly, from, take, cancellationToken);
+            var (items, count) = await PalletsAsync(wantedStatus, pattern, term, availableOnly, from, take, cancellationToken);
             rows.AddRange(items.Select(i => (i, PalletRank)));
             total += count;
         }
@@ -294,14 +294,17 @@ public class ProducedStockService(ColorsDbContext db) : IProducedStockService
 
             // The label, the product code, what it is, its colour, the roll it came from —
             // the roll stays searchable once the bag is packed, which is the traceability the
-            // bag labels exist for — or the pallet it is on.
+            // bag labels exist for — or the code of the pallet it is on.
             bags = bags.Where(b =>
                 EF.Functions.ILike(b.Product.Name, pattern)
                 || EF.Functions.ILike(b.Color.Name, pattern)
                 || EF.Functions.ILike(b.ThermoProduction.Roll.RollCode, pattern)
                 || codeKeys.Contains(((long)b.ProductId * CodeKeyStep) + b.ColorId)
                 || db.BagPalletAssignments.Any(a => a.ProducedBagId == b.Id && a.ReversedAt == null
-                                                    && EF.Functions.ILike(a.WoodenPallet.PalletNumber.ToString(), pattern))
+                                                    && db.Barcodes.Any(c => c.ObjectType == BarcodeObjectType.Pallet
+                                                                            && c.ObjectId == a.WoodenPalletId
+                                                                            && c.IsActive
+                                                                            && EF.Functions.ILike(c.Value, pattern)))
                 || db.Barcodes.Any(c => c.ObjectType == BarcodeObjectType.Bag && c.ObjectId == b.Id
                                         && c.IsActive && EF.Functions.ILike(c.Value, pattern)));
         }
@@ -335,8 +338,9 @@ public class ProducedStockService(ColorsDbContext db) : IProducedStockService
         var bagIds = page.Select(b => b.Id).ToList();
         var onPallets = await db.BagPalletAssignments
             .Where(a => bagIds.Contains(a.ProducedBagId) && a.ReversedAt == null)
-            .Select(a => new { a.ProducedBagId, a.WoodenPallet.PalletNumber })
-            .ToDictionaryAsync(a => a.ProducedBagId, a => a.PalletNumber, cancellationToken);
+            .Select(a => new { a.ProducedBagId, a.WoodenPalletId })
+            .ToDictionaryAsync(a => a.ProducedBagId, a => a.WoodenPalletId, cancellationToken);
+        var palletCodes = await CodesAsync(BarcodeObjectType.Pallet, onPallets.Values, cancellationToken);
 
         var items = page
             .Select(b => new ProducedStockItemDto(
@@ -351,8 +355,9 @@ public class ProducedStockService(ColorsDbContext db) : IProducedStockService
                 // roll code has to find the bags it made — that is the traceability the
                 // bag barcodes exist for, and it would be lost the moment the bag went
                 // onto a pallet.
-                onPallets.TryGetValue(b.Id, out var pallet)
-                    ? $"Pallet {pallet} · from roll {b.ThermoProduction.Roll.RollCode}"
+                // The pallet by its code, the name it has everywhere (section 19.42).
+                onPallets.TryGetValue(b.Id, out var palletId)
+                    ? $"On {palletCodes.GetValueOrDefault(palletId, "a pallet")} · from roll {b.ThermoProduction.Roll.RollCode}"
                     : $"From roll {b.ThermoProduction.Roll.RollCode}",
                 b.Weight,
                 null,
@@ -367,6 +372,7 @@ public class ProducedStockService(ColorsDbContext db) : IProducedStockService
     private async Task<(List<ProducedStockItemDto> Items, int Total)> PalletsAsync(
         string? status,
         string? pattern,
+        string? term,
         bool availableOnly,
         Position? from,
         int take,
@@ -386,10 +392,16 @@ public class ProducedStockService(ColorsDbContext db) : IProducedStockService
             pallets = pallets.BeingBuilt();
         }
 
-        if (pattern is not null)
+        var productCodes = await ProductCodeBook.LoadAsync(db, cancellationToken);
+
+        if (pattern is not null && term is not null)
         {
+            // The pallet's own code, its general code (PN500B — worked out, so matched
+            // the way a bag's code is), what is on it, or the line that built it.
+            var codeKeys = await CodeKeysMatchingAsync(productCodes, term, cancellationToken, prefix: "P");
             pallets = pallets.Where(p =>
-                EF.Functions.ILike(p.PalletNumber.ToString(), pattern)
+                (p.ProductId != null && p.ColorId != null
+                    && codeKeys.Contains(((long)p.ProductId.Value * CodeKeyStep) + p.ColorId.Value))
                 || (p.Product != null && EF.Functions.ILike(p.Product.Name, pattern))
                 || (p.Color != null && EF.Functions.ILike(p.Color.Name, pattern))
                 || EF.Functions.ILike(p.ShiftLine.ProductionLine.Name, pattern)
@@ -431,7 +443,13 @@ public class ProducedStockService(ColorsDbContext db) : IProducedStockService
                     "Pallet",
                     p.Id,
                     codes.GetValueOrDefault(p.Id, string.Empty),
-                    $"Pallet {p.PalletNumber}",
+                    // Its general code, P and the code of the bags on it (section 19.26) —
+                    // never its number, which nobody sees (section 19.42). An empty pallet
+                    // has no product yet, so no general code.
+                    p.Product is null || p.Color is null
+                        ? "Empty"
+                        : PalletCode.General(productCodes.For(
+                            p.Product.Id, p.Color.Id, p.Product.IsAbsorbent, p.Product.PiecesPerBag, p.Color.Code)),
                     p.Product is null
                         ? "Nothing on it yet"
                         : $"{p.Product.Name} · {p.Color?.Name}",
@@ -454,11 +472,15 @@ public class ProducedStockService(ColorsDbContext db) : IProducedStockService
     // database can answer. Colour ids stay far below the step.
     private const long CodeKeyStep = 1_000_000;
 
-    /// <summary>The product and colour pairs whose bag code contains the search text.</summary>
+    /// <summary>
+    /// The product and colour pairs whose code contains the search text — a bag's code, or
+    /// with <paramref name="prefix"/> "P" a pallet's general code.
+    /// </summary>
     private async Task<List<long>> CodeKeysMatchingAsync(
         ProductCodeBook book,
         string term,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string prefix = "")
     {
         var products = await db.Products
             .AsNoTracking()
@@ -473,7 +495,7 @@ public class ProducedStockService(ColorsDbContext db) : IProducedStockService
             .SelectMany(p => colours.Select(c => new
             {
                 Key = (p.Id * CodeKeyStep) + c.Id,
-                Code = book.For(p.Id, c.Id, p.IsAbsorbent, p.PiecesPerBag, c.Code),
+                Code = prefix + book.For(p.Id, c.Id, p.IsAbsorbent, p.PiecesPerBag, c.Code),
             }))
             .Where(x => x.Code.Contains(term, StringComparison.OrdinalIgnoreCase))
             .Select(x => x.Key)

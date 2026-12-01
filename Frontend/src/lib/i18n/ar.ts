@@ -286,8 +286,6 @@ export const ar: Record<TranslationKey, string> = {
     'الرقم والنوع والتاريخ والوقت واللون — يحسبه النظام. وهو الباركود أيضاً.',
   'rolls.measure': 'قياس',
   'rolls.measureNote': 'يذهب الرول إلى التشكيل بعد قياسه وفحصه معاً، بأي ترتيب.',
-  'rolls.weightLooksWrong':
-    'وزن الرول بين 50 و150 كغم. هل هذا هو الطول كُتب في خانة الوزن؟',
   'rolls.testTitle': 'فحص الرول',
   'rolls.test': 'فحص',
   'rolls.nextNumber': 'الرول التالي',
@@ -302,8 +300,7 @@ export const ar: Record<TranslationKey, string> = {
   'status.roll.needsMeasure': 'بحاجة إلى قياس',
   'status.roll.needsTestAndMeasure': 'بحاجة إلى فحص وقياس',
   'refusal.roll.alreadyFormed': 'الرول {0} دخل التشكيل. وزنه أصبح جزءاً من تلك الدورة.',
-  'refusal.roll.weightOutOfRange':
-    'وزن الرول بين {0} و{1} كغم. يبدو أن الطول كُتب في خانة الوزن.',
+  'refusal.roll.weightMissing': 'وزن الرول مفقود.',
   'refusal.roll.lengthMissing': 'طول الرول مفقود.',
   'refusal.barcode.valueTaken': 'يوجد ملصق آخر يحمل {0}.',
   'rolls.outAtHint': 'وقت خروج الرول من البثّاقة — الآن، إلا إن سُجّل متأخراً.',
@@ -1135,7 +1132,7 @@ export const ar: Record<TranslationKey, string> = {
   'materials.weighedWhenIssuedHint':
     'للأكياس: تُصرف وتُرجع بوزنها، لذا اجعل وحدة هذه المادة كغ. بدونه يكون العدد إلزامياً والوزن اختيارياً.',
   'pallets.closePanel': 'إغلاق',
-  'pallets.search': 'ابحث برقم المشتاح أو الباركود أو المنتج أو اللون',
+  'pallets.search': 'ابحث بالباركود أو المنتج أو اللون',
   'pallets.allStatuses': 'كل الحالات',
   'pallets.allProducts': 'كل المنتجات',
   'pallets.allColours': 'كل الألوان',

@@ -85,12 +85,24 @@ export interface AvailableBagDto {
 }
 
 /**
- * What to call a pallet on screen: its code once it has one, and its number while it is
- * still being filled. A pallet is given its code when it is finished, full or closed,
- * because the code carries the time it was finished (section 19.26).
+ * What to call a pallet on screen: its code, from the moment it is started (section
+ * 19.42). Never its number, which nobody on the floor sees. Only a pallet started before
+ * pallets were coded as they started can be without a code, until its next bag gives it one.
  */
-export function palletName(pallet: { barcode: string; palletNumber: number }): string {
-  return pallet.barcode === '' ? `Pallet ${String(pallet.palletNumber)}` : pallet.barcode;
+export function palletName(pallet: { barcode: string }): string {
+  return pallet.barcode === '' ? 'No code yet' : pallet.barcode;
+}
+
+/**
+ * Finished just now: full or closed after being built. That is when the label is printed,
+ * because only then is what is on the pallet known (section 19.42).
+ */
+export function justFinished(
+  before: { status: PalletStatus },
+  after: { status: PalletStatus },
+): boolean {
+  const building = before.status === 'Empty' || before.status === 'Opened';
+  return building && (after.status === 'Completed' || after.status === 'ClosedNotFull');
 }
 
 /**
@@ -134,10 +146,11 @@ export const palletsApi = {
   },
 
   /** Also takes the wooden pallet out of the store. Refused when there is none. */
+  /** Starts a pallet. Its code carries the time on the factory's clock (section 19.42). */
   start: (shiftLineId: number, notes: string | null): Promise<PalletDto> =>
     apiRequest<PalletDto>('/api/pallets', {
       method: 'POST',
-      body: { shiftLineId, notes },
+      body: { shiftLineId, notes, utcOffsetMinutes: utcOffsetMinutes() },
     }),
 
   /** Cancels an empty pallet and sends its wooden pallet back to the store. */

@@ -5,7 +5,7 @@ import { PageHeader } from '../../components/ui/PageHeader';
 import { ScanField } from '../../components/ui/ScanField';
 import { ApiError } from '../../lib/apiClient';
 import type { EntryMethod } from '../../lib/barcodeScanner';
-import { palletsApi, type PalletSummaryDto } from '../pallets/api';
+import { palletName, palletsApi, type PalletSummaryDto } from '../pallets/api';
 import { PalletStatusBadge } from '../pallets/PalletStatusBadge';
 import { formatDate } from '../shifts/shiftFormat';
 import { isStale, waitingLabel } from './dispatchFormat';
@@ -34,9 +34,7 @@ export function DispatchPage(): ReactElement {
   const [error, setError] = useState<string | null>(null);
   const [lastShipped, setLastShipped] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
-  const [unshipping, setUnshipping] = useState<{ id: number; number: number } | null>(
-    null,
-  );
+  const [unshipping, setUnshipping] = useState<{ id: number; name: string } | null>(null);
 
   const inStock = useQuery({
     queryKey: ['pallets', 'in-stock'],
@@ -66,7 +64,7 @@ export function DispatchPage(): ReactElement {
         { palletBarcode: code, palletId: null },
         entry,
       );
-      setLastShipped(`Pallet ${String(pallet.palletNumber)}`);
+      setLastShipped(palletName(pallet));
       setBarcode('');
       await refresh();
     } catch (caught) {
@@ -103,11 +101,10 @@ export function DispatchPage(): ReactElement {
           // sent out — so a torn label costs nothing.
           options={waiting.map((pallet) => ({
             value: pallet.barcode,
-            label: `${pallet.barcode} — pallet ${String(pallet.palletNumber)}, ${pallet.colorName ?? ''} ${pallet.productName ?? ''}`,
+            label: `${pallet.barcode} — ${pallet.colorName ?? ''} ${pallet.productName ?? ''}`,
             title: pallet.productName ?? undefined,
             colour: pallet.colorName ?? undefined,
             details: [
-              `${t('term.pallet')} ${String(pallet.palletNumber)}`,
               `${String(pallet.bagCount)} ${(pallet.bagCount === 1 ? t('term.bag') : t('term.bags')).toLowerCase()}`,
               formatDate(pallet.productionDate),
             ],
@@ -202,7 +199,7 @@ export function DispatchPage(): ReactElement {
               <tbody>
                 {gone.map((pallet) => (
                   <tr key={pallet.id} className="border-b border-line/60">
-                    <td className="py-2 pe-4 font-mono">{pallet.palletNumber}</td>
+                    <td className="py-2 pe-4 font-mono">{palletName(pallet)}</td>
                     <td className="py-2 pe-4">
                       {pallet.colorName ?? '—'} {pallet.productName ?? ''}
                     </td>
@@ -217,7 +214,7 @@ export function DispatchPage(): ReactElement {
                         onClick={() => {
                           setUnshipping({
                             id: pallet.id,
-                            number: pallet.palletNumber,
+                            name: palletName(pallet),
                           });
                         }}
                       >
@@ -235,7 +232,7 @@ export function DispatchPage(): ReactElement {
       {unshipping !== null && (
         <UnshipDialog
           palletId={unshipping.id}
-          palletNumber={unshipping.number}
+          palletName={unshipping.name}
           onClose={() => {
             setUnshipping(null);
           }}
@@ -254,7 +251,7 @@ function Row({ pallet, now }: { pallet: PalletSummaryDto; now: Date }): ReactEle
   return (
     <tr className="border-b border-line/60">
       <td className="py-2 pe-4 font-mono">
-        {pallet.palletNumber} <PalletStatusBadge status={pallet.status} />
+        {palletName(pallet)} <PalletStatusBadge status={pallet.status} />
       </td>
       <td className="py-2 pe-4">
         {pallet.colorName ?? '—'} {pallet.productName ?? ''}

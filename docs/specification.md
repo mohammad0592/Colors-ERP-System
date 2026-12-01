@@ -916,7 +916,7 @@ Named by position, not `Thickness1..4`, because that is what the Roll Log app sh
 
 **The "out time" is `Rolls.ProducedAt`, not a separate field.** The Roll Log app has an *Out Time* box because it has no clock of its own. In the new system the moment the roll leaves the extruder *is* the moment it is created, so it is stored once, as a full timestamp, on the roll. The screen still shows it as "out time" to the operator, and he can correct it if he logs the roll a few minutes late.
 
-**Validation matters here.** The real Roll Log export contains a roll with weight `350` — the operator copied the length into the weight box. A range check (*roll weight 50–150 kg*) would have caught it while he was still standing at the machine. On paper it is wrong forever.
+**Validation matters here.** The real Roll Log export contains a roll with weight `350` — the operator copied the length into the weight box. A range check (*roll weight 50–150 kg*) was added to catch it while he was still standing at the machine, and later taken out: the factory makes rolls of every size, and the range refused real ones (19.44). A roll's weight and length need only be there — above zero.
 
 **Relationship:** a roll may have **no** test report yet — `1 → 0..1`, a nullable unique foreign key. A required 1:1 would make it impossible to save a roll before its measurements exist.
 
@@ -1815,7 +1815,7 @@ The operators do **not** get this screen. Each of them gets a small screen showi
 
 ## 19. The next round
 
-Forty-one changes, from watching the factory use the system. They are written here rather
+Forty-four changes, from watching the factory use the system. They are written here rather
 than kept in a message so none of them is lost, and so the decisions behind them are
 recorded next to the rules they change.
 
@@ -2592,7 +2592,7 @@ Which way out depends on what has happened to the thing:
 
 Pallets already had all of this (19.21 and section 10). The rest:
 
-**Thermo counts corrected** (supervisor, administrator). The counts of a run open again with
+**Thermo counts corrected** (thermo operator — 19.43 — supervisor, administrator). The counts of a run open again with
 the figures as saved. A higher bag count makes the missing bags, coded as of now, and their
 labels come up to print. A lower one cancels the extra bags — newest first, and only bags
 not on a pallet; if not enough are off a pallet, it says how many to take off first. A
@@ -3052,6 +3052,54 @@ across a boundary and lost or shown twice; rolls, bags and pallets, from three t
 ordered by when each was made, then by kind, then id. A page never holds more than 100 rows
 whatever is asked, and each order has an index the database walks from the cursor rather
 than sorting the table. A cursor that is missing or altered reads as the start of the list.
+
+### 19.42 A pallet is known by its barcode from the start
+
+**Built.** A pallet is given its code — its barcode — **the moment it is started**, and that
+code is its name on every screen, in every message, report and label. Nothing shows the
+pallet's number any more ("Pallet 3"); the number stays inside the database, where it
+orders the pallets and links them, and nobody sees it.
+
+**The code carries the time it was started**, not the time it was finished:
+`P010112261317` is the first pallet started on 1 December 2026, at 13:17 on the factory's
+clock. The day's count is of pallets started. Before this, a pallet was coded when it was
+full or closed (19.26), so while it was being built it had only its number — the reason
+the number was on screen at all.
+
+**The label is still printed when the pallet is finished**, full or closed: only then is
+what is on it known — the product, the bags, the pieces, the weight. The code it has had
+since it was started; the label can be printed from the pallet's panel at any time.
+
+**Two codes on every pallet's row in the Inventory**: its barcode, and its general code — P
+and the code of the bags on it, `PAB500B` (19.26). A pallet nothing has gone on yet has no
+product, so its general code reads **Empty**. A bag on a pallet says which by the pallet's
+barcode: "On P010111261244 · from roll …". The stock list finds a pallet by either code.
+
+**Pallets from before keep their codes.** A pallet finished before this change keeps the
+code it was given, with the time it was finished: that code is on its label. One that was
+still being built, and so had no code, gets one with its next bag or when it is closed —
+from the time it was started.
+
+### 19.43 The thermo operator corrects a count he typed wrong
+
+**Built.** Correcting a thermo test's saved counts (19.27) was the supervisor's and the
+administrator's. A bag count typed wrong is the thermo operator's own fresh mistake, made
+at the machine he stands at, so he now puts it right himself on Thermo Tests rather than
+waiting for the supervisor.
+
+Nothing else about a correction changes. A higher count makes the missing bags and brings
+their labels up to print; a lower one cancels the extra bags, newest first, and never a bag
+already on a pallet — it says how many to take off first. Every correction keeps who made
+it, and the supervisor can still make one.
+
+### 19.44 No limits on a roll's weight or length
+
+**Built.** Measuring a roll on the extruder held its weight to 50–150 kg, to catch the
+length typed into the weight box (section 8). The factory makes rolls of every size, and the
+range refused real rolls, so it is gone. A roll's weight and its length are taken as
+measured, whatever they are; each need only be there — above zero — since a roll with no
+weight or no length has not been measured. The warning under the weight box went with the
+range.
 
 ---
 ---

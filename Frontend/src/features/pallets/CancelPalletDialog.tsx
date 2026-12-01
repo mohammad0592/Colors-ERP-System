@@ -6,7 +6,8 @@ import { palletsApi, type PalletDto } from './api';
 
 interface CancelPalletDialogProps {
   palletId: number;
-  palletNumber: number;
+  /** Its code, its name everywhere (section 19.42). */
+  palletName: string;
   onClose: () => void;
   onCancelled: (pallet: PalletDto) => void;
 }
@@ -20,7 +21,7 @@ interface CancelPalletDialogProps {
  */
 export function CancelPalletDialog({
   palletId,
-  palletNumber,
+  palletName,
   onClose,
   onCancelled,
 }: CancelPalletDialogProps): ReactElement {
@@ -46,7 +47,7 @@ export function CancelPalletDialog({
   }
 
   return (
-    <Modal title={`Cancel pallet ${String(palletNumber)}`} onClose={onClose}>
+    <Modal title={`Cancel pallet ${palletName}`} onClose={onClose}>
       <form
         onSubmit={(event) => {
           event.preventDefault();

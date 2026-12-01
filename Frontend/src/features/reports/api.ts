@@ -213,6 +213,8 @@ export interface ThermoReportPalletDto {
   productName: string | null;
   colorName: string | null;
   rollCodes: string[];
+  /** Its code — its name everywhere (section 19.42). The number is never shown. */
+  barcode: string;
 }
 
 /** Packing Inventory Manager - P issued the line on the shift (section 19.38). */

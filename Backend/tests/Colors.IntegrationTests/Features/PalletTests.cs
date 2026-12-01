@@ -118,8 +118,8 @@ public class PalletTests(DatabaseFixture fixture)
         Assert.Null(pallet.ProductId);
         Assert.Equal(0, pallet.BagCount);
 
-        // No code yet: a pallet's code carries the time it was finished (section 19.26).
-        Assert.Equal(string.Empty, pallet.Barcode);
+        // Its code from the start: the code is its name everywhere (section 19.42).
+        Assert.StartsWith("P", pallet.Barcode);
     }
 
     [Fact]
@@ -237,9 +237,10 @@ public class PalletTests(DatabaseFixture fixture)
 
         Assert.False(again.IsSuccess);
 
-        // The refusal names the pallet, so nobody walks the line looking for it.
-        Assert.Contains(
-            $"pallet {first.PalletNumber}", again.Message!, StringComparison.OrdinalIgnoreCase);
+        // The refusal names the pallet by its code — never its number, which nobody sees —
+        // so nobody walks the line looking for it (section 19.42).
+        Assert.Contains(first.Barcode, again.Message!, StringComparison.Ordinal);
+        Assert.DoesNotContain($"pallet {first.PalletNumber}.", again.Message!, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -1055,25 +1056,22 @@ public class PalletTests(DatabaseFixture fixture)
         new(db, new BarcodeService(db, clock), clock);
 
     [Fact]
-    public async Task A_closed_pallet_is_coded_with_its_number_that_day_and_the_time()
+    public async Task A_pallet_is_coded_as_it_starts_with_its_number_that_day_and_the_time()
     {
         await using var db = fixture.CreateContext();
         var ids = await FactoryData.CreateAsync(db, "PCO1");
-        var (first, _) = await PartPalletAsync(db, ids, "PCO1", 2, 2);
-        var (second, _) = await PartPalletAsync(db, ids, "PCO1b", 2, 2);
-        var (nextDay, _) = await PartPalletAsync(db, ids, "PCO1c", 2, 2);
 
         // 14:58 UTC is 17:58 in the factory, three hours ahead.
         var clock = new TestClock(new DateTimeOffset(2092, 2, 3, 14, 58, 0, TimeSpan.Zero));
         var service = ServiceAt(db, clock);
-        var at = new ClosePalletRequest(UtcOffsetMinutes: 180);
+        var start = new StartPalletRequest(ids.ThermoShiftLineId, null, UtcOffsetMinutes: 180);
 
-        var a = await service.ClosePalletAsync(first.Id, at, ids.UserId);
-        var b = await service.ClosePalletAsync(second.Id, at, ids.UserId);
+        var a = await service.StartPalletAsync(start, ids.UserId);
+        var b = await service.StartPalletAsync(start, ids.UserId);
 
         // Midnight on the factory's clock, where shift B ends, starts the count again.
         clock.Advance(TimeSpan.FromHours(7));
-        var c = await service.ClosePalletAsync(nextDay.Id, at, ids.UserId);
+        var c = await service.StartPalletAsync(start, ids.UserId);
 
         Assert.Equal("P010302921758", a.Value!.Barcode);
         Assert.Equal("P020302921758", b.Value!.Barcode);
@@ -1081,26 +1079,55 @@ public class PalletTests(DatabaseFixture fixture)
     }
 
     [Fact]
-    public async Task A_pallet_is_coded_when_the_bag_that_fills_it_goes_on()
+    public async Task A_pallet_keeps_the_code_it_started_with_when_it_fills()
     {
         await using var db = fixture.CreateContext();
         var ids = await FactoryData.CreateAsync(db, "PCO2");
         var bags = await BagsAsync(db, ids, "PCO2", 15);
-        var pallet = await PalletAsync(db, ids);
         var clock = new TestClock(new DateTimeOffset(2092, 5, 6, 9, 30, 0, TimeSpan.Zero));
         var service = ServiceAt(db, clock);
 
+        var pallet = (await service.StartPalletAsync(
+            new StartPalletRequest(ids.ThermoShiftLineId, null, UtcOffsetMinutes: 180), ids.UserId)).Value!;
+        Assert.Equal("P010605921230", pallet.Barcode);
+
+        // Filled two hours later: the time in its code is still the time it was started.
+        clock.Advance(TimeSpan.FromHours(2));
         PalletDto latest = pallet;
         foreach (var bag in bags)
         {
-            // Still being filled, so no code yet.
-            Assert.Equal(string.Empty, latest.Barcode);
             latest = (await service.ScanBagAsync(
                 pallet.Id, new ScanBagRequest(bag.Barcode, null, UtcOffsetMinutes: 180), ids.UserId)).Value!;
         }
 
         Assert.Equal(PalletStatus.Completed.ToString(), latest.Status);
         Assert.Equal("P010605921230", latest.Barcode);
+    }
+
+    [Fact]
+    public async Task A_pallet_started_before_codes_gets_one_from_its_start_time()
+    {
+        // A pallet being built when pallets began to be coded as they start has no code.
+        // Its next bag gives it one — with the time it was started, not the time of the bag.
+        await using var db = fixture.CreateContext();
+        var ids = await FactoryData.CreateAsync(db, "PCO5");
+        var bags = await BagsAsync(db, ids, "PCO5", 2);
+        var clock = new TestClock(new DateTimeOffset(2092, 9, 10, 6, 15, 0, TimeSpan.Zero));
+        var service = ServiceAt(db, clock);
+
+        var pallet = (await service.StartPalletAsync(
+            new StartPalletRequest(ids.ThermoShiftLineId, null, UtcOffsetMinutes: 180), ids.UserId)).Value!;
+        await db.Barcodes
+            .Where(b => b.ObjectType == BarcodeObjectType.Pallet && b.ObjectId == pallet.Id)
+            .ExecuteDeleteAsync();
+
+        clock.Advance(TimeSpan.FromHours(3));
+        var scanned = await service.ScanBagAsync(
+            pallet.Id, new ScanBagRequest(bags[0].Barcode, null, UtcOffsetMinutes: 180), ids.UserId);
+
+        // 02: the code taken away above, standing in for "none yet", had used the day's 01.
+        Assert.True(scanned.IsSuccess, scanned.Message);
+        Assert.Equal("P021009920915", scanned.Value!.Barcode);
     }
 
     [Fact]
@@ -1252,5 +1279,26 @@ public class PalletTests(DatabaseFixture fixture)
         Assert.Equal(6, seen.Select(i => (i.Kind, i.Id)).Distinct().Count());
         Assert.Single(seen, i => i.Kind == "Roll");
         Assert.Equal(seen.OrderByDescending(i => i.CreatedAt).Select(i => i.CreatedAt), seen.Select(i => i.CreatedAt));
+    }
+
+    [Fact]
+    public async Task Produced_stock_shows_a_pallets_general_code_never_its_number()
+    {
+        await using var db = fixture.CreateContext();
+        var ids = await FactoryData.CreateAsync(db, "PRDGC");
+        var bags = await BagsAsync(db, ids, "PRDGC", 1);
+        var filled = await PalletAsync(db, ids);
+        var empty = await PalletAsync(db, ids);
+        await NewService(db).ScanBagAsync(filled.Id, new ScanBagRequest(bags[0].Barcode, null), ids.UserId);
+        var stock = new ProducedStockService(db);
+
+        var bagCode = Assert.Single((await stock.GetAsync(kind: "Bag", search: bags[0].Barcode)).Items).Code;
+        var filledRow = Assert.Single((await stock.GetAsync(kind: "Pallet", search: filled.Barcode)).Items);
+        var emptyRow = Assert.Single((await stock.GetAsync(kind: "Pallet", search: empty.Barcode)).Items);
+
+        // P and the code of the bags on it (sections 19.26 and 19.42); nothing yet, "Empty".
+        Assert.Equal($"P{bagCode}", filledRow.Code);
+        Assert.Equal("Empty", emptyRow.Code);
+        Assert.Equal(filled.Barcode, filledRow.Barcode);
     }
 }

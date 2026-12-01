@@ -61,7 +61,10 @@ public sealed record ThermoReportPalletDto(
     string? ProductName,
     string? ColorName,
     // The rolls its bags came from.
-    IReadOnlyList<string> RollCodes);
+    IReadOnlyList<string> RollCodes,
+    // Its code, its name everywhere (section 19.42). The number above only orders the
+    // rows and is never shown.
+    string Barcode = "");
 
 /// <summary>
 /// A packing material the line was given on the shift by Inventory Manager - P: issued,

@@ -229,23 +229,43 @@ public class ProductionTests(DatabaseFixture fixture)
     }
 
     [Fact]
-    public async Task A_roll_weighing_350_is_refused()
+    public async Task A_roll_of_any_weight_and_length_is_taken()
     {
+        // No limits on either figure (section 19.44): a heavy roll, a light one, a long one.
         await using var db = fixture.CreateContext();
         var ids = await FactoryData.CreateAsync(db, "PRD5");
         var (colourId, recipeId) = await RecipeAndColourAsync(db, "PRD5", ids.UserId);
         var service = NewService(db);
 
+        foreach (var (weight, length) in new[] { (350m, 1200m), (12.5m, 90m), (95m, 25000m) })
+        {
+            var roll = await service.CreateRollAsync(
+                new CreateRollRequest(ids.ShiftLineId, recipeId, colourId, ids.NormalProductId, null, null),
+                ids.UserId);
+
+            var measured = await service.MeasureRollAsync(
+                roll.Value!.Id, new MeasureRollRequest(weight, length), ids.UserId);
+
+            Assert.True(measured.IsSuccess, measured.Message);
+            Assert.Equal((weight, length), (measured.Value!.Weight, measured.Value.Length));
+        }
+    }
+
+    [Fact]
+    public async Task A_roll_without_a_weight_is_refused()
+    {
+        await using var db = fixture.CreateContext();
+        var ids = await FactoryData.CreateAsync(db, "PRD5B");
+        var (colourId, recipeId) = await RecipeAndColourAsync(db, "PRD5B", ids.UserId);
+        var service = NewService(db);
+
         var roll = await service.CreateRollAsync(
             new CreateRollRequest(ids.ShiftLineId, recipeId, colourId, ids.NormalProductId, null, null), ids.UserId);
 
-        // The real Roll Log export has one: the operator typed the length into the
-        // weight box. On paper it was wrong for ever; here he is still at the machine.
         var measured = await service.MeasureRollAsync(
-            roll.Value!.Id, new MeasureRollRequest(350m, 1200m), ids.UserId);
+            roll.Value!.Id, new MeasureRollRequest(0m, 1200m), ids.UserId);
 
-        Assert.False(measured.IsSuccess);
-        Assert.Equal("roll.weightOutOfRange", measured.MessageCode);
+        Assert.Equal("roll.weightMissing", measured.MessageCode);
     }
 
     [Fact]

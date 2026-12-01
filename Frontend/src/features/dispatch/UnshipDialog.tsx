@@ -6,7 +6,8 @@ import { palletsApi, type PalletDto } from '../pallets/api';
 
 interface UnshipDialogProps {
   palletId: number;
-  palletNumber: number;
+  /** Its code, its name everywhere (section 19.42). */
+  palletName: string;
   onClose: () => void;
   onReversed: (pallet: PalletDto) => void;
 }
@@ -20,7 +21,7 @@ interface UnshipDialogProps {
  */
 export function UnshipDialog({
   palletId,
-  palletNumber,
+  palletName,
   onClose,
   onReversed,
 }: UnshipDialogProps): ReactElement {
@@ -46,7 +47,7 @@ export function UnshipDialog({
   }
 
   return (
-    <Modal title={`Pallet ${String(palletNumber)} did not go`} onClose={onClose}>
+    <Modal title={`${palletName} did not go`} onClose={onClose}>
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -87,9 +88,7 @@ export function UnshipDialog({
         >
           {isSaving ? 'Saving…' : t('dispatch.backToList')}
         </button>
-        <p className="mt-2 text-xs text-ink-muted">
-          {t('dispatch.backToList')}
-        </p>
+        <p className="mt-2 text-xs text-ink-muted">{t('dispatch.backToList')}</p>
       </form>
     </Modal>
   );

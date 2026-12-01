@@ -84,8 +84,7 @@ public class PalletService(
         if (pattern is not null)
         {
             pallets = pallets.Where(p =>
-                EF.Functions.ILike(p.PalletNumber.ToString(), pattern)
-                || (p.Product != null && EF.Functions.ILike(p.Product.Name, pattern))
+                (p.Product != null && EF.Functions.ILike(p.Product.Name, pattern))
                 || (p.Color != null && EF.Functions.ILike(p.Color.Name, pattern))
                 || db.Barcodes.Any(b => b.ObjectType == BarcodeObjectType.Pallet
                                         && b.ObjectId == p.Id
@@ -154,6 +153,11 @@ public class PalletService(
         int userId,
         CancellationToken cancellationToken = default)
     {
+        if (!ValidOffset(request.UtcOffsetMinutes))
+        {
+            return Invalid(BadOffset);
+        }
+
         var shiftLine = await db.ShiftLines
             .Include(l => l.ProductionLine)
             .Include(l => l.ShiftReport).ThenInclude(r => r.Shift)
@@ -179,10 +183,12 @@ public class PalletService(
             return Invalid(ShiftWork.RefusalFor(shiftLine.ShiftReport));
         }
 
-        // No code yet: a pallet's code carries the time it was finished, so it is given one
-        // when it is full or closed, and its label is printed then (section 19.26).
+        // Its code at once, with the time it was started (section 19.42): the code is the
+        // pallet's name from its first minute, on every screen, so there is never a pallet
+        // on the floor known only by a number. The label is still printed when it is
+        // finished, when what is on it is known.
         //
-        // No wood leaves the store here either. The wooden pallets go out on a packing
+        // No wood leaves the store here. The wooden pallets go out on a packing
         // ticket from Inventory Manager - P with the rest of the line's packing (section
         // 19.38); taking one off again as the pallet starts would count each one twice.
         var pallet = new WoodenPallet
@@ -195,8 +201,21 @@ public class PalletService(
             Notes = Trimmed(request.Notes),
         };
 
+        // The pallet and its code are one act: a pallet without a code would have no name.
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
         db.WoodenPallets.Add(pallet);
         await db.SaveChangesAsync(cancellationToken);
+
+        var coded = await GiveCodeAsync(pallet, request.UtcOffsetMinutes, cancellationToken);
+        if (coded is not null)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            db.ChangeTracker.Clear();
+            return Invalid(coded);
+        }
+
+        await transaction.CommitAsync(cancellationToken);
 
         return await LoadAsync(pallet.Id, cancellationToken);
     }
@@ -222,18 +241,18 @@ public class PalletService(
         if (pallet.CancelledAt is not null)
         {
             return Invalid(
-                $"Pallet {pallet.PalletNumber} has already been cancelled.",
+                $"Pallet {await NameAsync(pallet.Id, cancellationToken)} has already been cancelled.",
                 "pallet.alreadyCancelled",
-                pallet.PalletNumber.ToString());
+                await NameAsync(pallet.Id, cancellationToken));
         }
 
         if (pallet.ShippedAt is not null || pallet.CompletedAt is not null)
         {
             return Invalid(
-                $"Pallet {pallet.PalletNumber} is finished. Take its bags off first if it "
+                $"Pallet {await NameAsync(pallet.Id, cancellationToken)} is finished. Take its bags off first if it "
                 + "was built by mistake.",
                 "pallet.finishedTakeBagsOff",
-                pallet.PalletNumber.ToString());
+                await NameAsync(pallet.Id, cancellationToken));
         }
 
         // The wood only comes back if nothing was stacked on it. Once a bag is on the
@@ -241,10 +260,10 @@ public class PalletService(
         if (pallet.Assignments.Any(a => a.ReversedAt is null))
         {
             return Invalid(
-                $"Pallet {pallet.PalletNumber} has bags on it. Take them off before "
+                $"Pallet {await NameAsync(pallet.Id, cancellationToken)} has bags on it. Take them off before "
                 + "cancelling it.",
                 "pallet.hasBagsOn",
-                pallet.PalletNumber.ToString());
+                await NameAsync(pallet.Id, cancellationToken));
         }
 
         // Not tied to the shift being open (section 19.40). An empty pallet changes no
@@ -286,16 +305,16 @@ public class PalletService(
         {
             case PalletStatus.Empty:
                 return Invalid(
-                    $"Pallet {pallet.PalletNumber} has nothing on it. Cancel it instead.",
+                    $"Pallet {await NameAsync(pallet.Id, cancellationToken)} has nothing on it. Cancel it instead.",
                     "pallet.closeEmpty",
-                    pallet.PalletNumber.ToString());
+                    await NameAsync(pallet.Id, cancellationToken));
             case PalletStatus.Opened:
                 break;
             default:
                 return Invalid(
-                    $"Pallet {pallet.PalletNumber} is not being built, so there is nothing to close.",
+                    $"Pallet {await NameAsync(pallet.Id, cancellationToken)} is not being built, so there is nothing to close.",
                     "pallet.closeNotBuilding",
-                    pallet.PalletNumber.ToString());
+                    await NameAsync(pallet.Id, cancellationToken));
         }
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
@@ -304,7 +323,9 @@ public class PalletService(
         pallet.ClosedByUserId = userId;
         await db.SaveChangesAsync(cancellationToken);
 
-        var coded = await GiveCodeAsync(pallet, pallet.ClosedAt.Value, request.UtcOffsetMinutes, cancellationToken);
+        // Only does anything for a pallet started before pallets were coded as they
+        // started; every other one has had its code since it began (section 19.42).
+        var coded = await GiveCodeAsync(pallet, request.UtcOffsetMinutes, cancellationToken);
         if (coded is not null)
         {
             await transaction.RollbackAsync(cancellationToken);
@@ -331,9 +352,9 @@ public class PalletService(
         if (pallet.Status != PalletStatus.ClosedNotFull)
         {
             return Invalid(
-                $"Pallet {pallet.PalletNumber} is not closed, so it cannot be reopened.",
+                $"Pallet {await NameAsync(pallet.Id, cancellationToken)} is not closed, so it cannot be reopened.",
                 "pallet.reopenNotClosed",
-                pallet.PalletNumber.ToString());
+                await NameAsync(pallet.Id, cancellationToken));
         }
 
         pallet.ClosedAt = null;
@@ -358,34 +379,34 @@ public class PalletService(
         if (pallet.CancelledAt is not null)
         {
             return Invalid(
-                $"Pallet {pallet.PalletNumber} was cancelled. Start a new one.",
+                $"Pallet {await NameAsync(pallet.Id, cancellationToken)} was cancelled. Start a new one.",
                 "pallet.cancelledStartNew",
-                pallet.PalletNumber.ToString());
+                await NameAsync(pallet.Id, cancellationToken));
         }
 
         if (pallet.ShippedAt is not null)
         {
             return Invalid(
-                $"Pallet {pallet.PalletNumber} has already been shipped.",
+                $"Pallet {await NameAsync(pallet.Id, cancellationToken)} has already been shipped.",
                 "pallet.alreadyShipped",
-                pallet.PalletNumber.ToString());
+                await NameAsync(pallet.Id, cancellationToken));
         }
 
         if (pallet.CompletedAt is not null)
         {
             return Invalid(
-                $"Pallet {pallet.PalletNumber} is full. Start a new one for the next bag.",
+                $"Pallet {await NameAsync(pallet.Id, cancellationToken)} is full. Start a new one for the next bag.",
                 "pallet.isFull",
-                pallet.PalletNumber.ToString());
+                await NameAsync(pallet.Id, cancellationToken));
         }
 
         // Put away as it was. More bags go on only once somebody reopens it on purpose.
         if (pallet.ClosedAt is not null)
         {
             return Invalid(
-                $"Pallet {pallet.PalletNumber} is closed. Reopen it to add more bags.",
+                $"Pallet {await NameAsync(pallet.Id, cancellationToken)} is closed. Reopen it to add more bags.",
                 "pallet.closedReopenFirst",
-                pallet.PalletNumber.ToString());
+                await NameAsync(pallet.Id, cancellationToken));
         }
 
         if (!ValidOffset(request.UtcOffsetMinutes))
@@ -417,11 +438,11 @@ public class PalletService(
         else if (pallet.ColorId != bag.ColorId || pallet.ProductId != bag.ProductId)
         {
             return Invalid(
-                $"Pallet {pallet.PalletNumber} is {pallet.Color?.Name} "
+                $"Pallet {await NameAsync(pallet.Id, cancellationToken)} is {pallet.Color?.Name} "
                 + $"{pallet.Product?.Name}. This bag is {bag.Color.Name} {bag.Product.Name}, "
                 + "so it belongs on a different pallet.",
                 "pallet.bagDoesNotFit",
-                pallet.PalletNumber.ToString(),
+                await NameAsync(pallet.Id, cancellationToken),
                 $"{pallet.Color?.Name} {pallet.Product?.Name}",
                 $"{bag.Color.Name} {bag.Product.Name}");
         }
@@ -452,20 +473,18 @@ public class PalletService(
             pallet.CompletedAt = now;
         }
 
-        // The bag and the code it may finish the pallet with are one act: a full pallet
-        // without a code could not be labelled or shipped.
+        // The bag and the pallet's code are one act. A pallet started before pallets were
+        // coded as they started gets its code with its next bag, from the time it was
+        // started (section 19.42); every other one already has it, and this does nothing.
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
 
-        if (pallet.CompletedAt is not null)
+        var coded = await GiveCodeAsync(pallet, request.UtcOffsetMinutes, cancellationToken);
+        if (coded is not null)
         {
-            var coded = await GiveCodeAsync(pallet, now, request.UtcOffsetMinutes, cancellationToken);
-            if (coded is not null)
-            {
-                await transaction.RollbackAsync(cancellationToken);
-                db.ChangeTracker.Clear();
-                return Invalid(coded);
-            }
+            await transaction.RollbackAsync(cancellationToken);
+            db.ChangeTracker.Clear();
+            return Invalid(coded);
         }
 
         await transaction.CommitAsync(cancellationToken);
@@ -505,10 +524,10 @@ public class PalletService(
         if (assignment.WoodenPallet.ShippedAt is not null)
         {
             return Invalid(
-                $"Pallet {assignment.WoodenPallet.PalletNumber} has left the factory. "
+                $"Pallet {await NameAsync(assignment.WoodenPalletId, cancellationToken)} has left the factory. "
                 + "A bag cannot be taken off it now.",
                 "pallet.leftTheFactory",
-                assignment.WoodenPallet.PalletNumber.ToString());
+                await NameAsync(assignment.WoodenPalletId, cancellationToken));
         }
 
         assignment.ReversedByUserId = userId;
@@ -572,17 +591,17 @@ public class PalletService(
         if (pallet.CancelledAt is not null)
         {
             return Invalid(
-                $"Pallet {pallet.PalletNumber} was cancelled. It never held anything.",
+                $"Pallet {await NameAsync(pallet.Id, cancellationToken)} was cancelled. It never held anything.",
                 "pallet.cancelledNeverHeld",
-                pallet.PalletNumber.ToString());
+                await NameAsync(pallet.Id, cancellationToken));
         }
 
         if (pallet.ShippedAt is not null)
         {
             return Invalid(
-                $"Pallet {pallet.PalletNumber} has already gone.",
+                $"Pallet {await NameAsync(pallet.Id, cancellationToken)} has already gone.",
                 "pallet.alreadyGone",
-                pallet.PalletNumber.ToString());
+                await NameAsync(pallet.Id, cancellationToken));
         }
 
         if (pallet.CompletedAt is null && pallet.ClosedAt is null)
@@ -591,9 +610,9 @@ public class PalletService(
             // take a shipping date without a completion or closing date. Said here in
             // words the man on the floor can act on, rather than as a constraint violation.
             return Invalid(
-                $"Pallet {pallet.PalletNumber} is still being built. Only a full or a closed pallet leaves.",
+                $"Pallet {await NameAsync(pallet.Id, cancellationToken)} is still being built. Only a full or a closed pallet leaves.",
                 "pallet.notFinished",
-                pallet.PalletNumber.ToString());
+                await NameAsync(pallet.Id, cancellationToken));
         }
 
         // No open shift is required, and that is deliberate. Cancelling is shift work -
@@ -635,9 +654,9 @@ public class PalletService(
         if (pallet.ShippedAt is null)
         {
             return Invalid(
-                $"Pallet {pallet.PalletNumber} has not been shipped.",
+                $"Pallet {await NameAsync(pallet.Id, cancellationToken)} has not been shipped.",
                 "pallet.notShipped",
-                pallet.PalletNumber.ToString());
+                await NameAsync(pallet.Id, cancellationToken));
         }
 
         pallet.ShippedAt = null;
@@ -759,15 +778,27 @@ public class PalletService(
             return BagRefusal(bag);
         }
 
-        var pallet = await db.BagPalletAssignments
+        var palletId = await db.BagPalletAssignments
             .Where(a => a.ProducedBagId == bag.Id && a.ReversedAt == null)
-            .Select(a => (int?)a.WoodenPallet.PalletNumber)
+            .Select(a => (int?)a.WoodenPalletId)
             .FirstOrDefaultAsync(cancellationToken);
 
-        return pallet is null
+        return palletId is null
             ? BagRefusal(bag)
-            : $"This bag is already on pallet {pallet}.";
+            : $"This bag is already on pallet {await NameAsync(palletId.Value, cancellationToken)}.";
     }
+
+    /// <summary>
+    /// What a pallet is called in a message: its code (section 19.42). Never its number,
+    /// which nobody on the floor sees. Only a pallet started before pallets were coded as
+    /// they started can be without one, until its next bag gives it one.
+    /// </summary>
+    private async Task<string> NameAsync(int palletId, CancellationToken cancellationToken) =>
+        await db.Barcodes
+            .Where(b => b.ObjectType == BarcodeObjectType.Pallet && b.ObjectId == palletId && b.IsActive)
+            .Select(b => b.Value)
+            .FirstOrDefaultAsync(cancellationToken)
+        ?? "with no code yet";
 
     private static string BagRefusal(ProducedBag bag) => bag.Status switch
     {
@@ -777,17 +808,16 @@ public class PalletService(
     };
 
     /// <summary>
-    /// Gives a finished pallet its code — P, the day's number, the date and the time it
-    /// was finished (section 19.26) — and returns why not, or null when it has one.
+    /// Gives a pallet its code — P, the day's number, the date and the time it was started
+    /// (sections 19.26 and 19.42) — and returns why not, or null when it has one.
     ///
-    /// Only once. A closed pallet reopened and finished again keeps the code it was given
-    /// the first time, because that is the label already stuck on it; a second code would
-    /// leave the pallet carrying a label that no longer scans. Pallets started before
-    /// this change keep the code they were printed with for the same reason.
+    /// Only once. A pallet keeps the code it was given, because that is the name everybody
+    /// has known it by and the label stuck on it; a second code would leave it carrying a
+    /// label that no longer scans. Pallets finished before this change keep the code they
+    /// were given then, with the time they were finished, for the same reason.
     /// </summary>
     private async Task<string?> GiveCodeAsync(
         WoodenPallet pallet,
-        DateTimeOffset finishedAt,
         int utcOffsetMinutes,
         CancellationToken cancellationToken)
     {
@@ -799,7 +829,7 @@ public class PalletService(
             return null;
         }
 
-        var local = finishedAt.ToOffset(TimeSpan.FromMinutes(utcOffsetMinutes));
+        var local = pallet.CreatedAt.ToOffset(TimeSpan.FromMinutes(utcOffsetMinutes));
         var number = await TakePalletNumberAsync(DateOnly.FromDateTime(local.DateTime), cancellationToken);
 
         var barcode = await barcodes.IssueAsync(

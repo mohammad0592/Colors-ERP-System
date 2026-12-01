@@ -26,14 +26,6 @@ public class ProductionService(
     IBarcodeService barcodes,
     TimeProvider timeProvider) : IProductionService
 {
-    /// <summary>
-    /// The Roll Log export contains a roll weighing 350 — the operator typed the length
-    /// into the weight box. Caught here while he is still standing at the machine; on
-    /// paper it was wrong for ever.
-    /// </summary>
-    private const decimal MinRollWeight = 50m;
-    private const decimal MaxRollWeight = 150m;
-
     public async Task<IReadOnlyList<BatchSummaryDto>> GetBatchesAsync(
         int? shiftReportId = null,
         bool openOnly = false,
@@ -658,16 +650,12 @@ public class ProductionService(
                 roll.RollCode);
         }
 
-        // The Roll Log export has one: the operator typed the length into the weight box.
-        // On paper it was wrong for ever; here he is still at the machine.
-        if (request.Weight is < MinRollWeight or > MaxRollWeight)
+        // No upper or lower limit on either figure (section 19.44): the factory makes rolls
+        // of every size, and a range that suited one product refused another. Only a
+        // figure that is not there is refused — a roll weighs something and has a length.
+        if (request.Weight <= 0)
         {
-            return InvalidRoll(
-                $"A roll weighs between {MinRollWeight:0} and {MaxRollWeight:0} kg. "
-                + $"{request.Weight:0.###} looks like the length typed into the weight box.",
-                "roll.weightOutOfRange",
-                MinRollWeight.ToString("0", System.Globalization.CultureInfo.InvariantCulture),
-                MaxRollWeight.ToString("0", System.Globalization.CultureInfo.InvariantCulture));
+            return InvalidRoll("The roll's weight is missing.", "roll.weightMissing");
         }
 
         if (request.Length <= 0)
