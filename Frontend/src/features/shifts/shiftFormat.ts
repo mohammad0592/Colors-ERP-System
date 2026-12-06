@@ -17,6 +17,25 @@ export function formatDate(isoDate: string): string {
 }
 
 /**
+ * A moment, day and clock time: "06/12/2026, 23:06". `formatDate` is for a bare day
+ * ("2026-12-06") and turns a full timestamp into nonsense, which is what the Dispatch
+ * screen showed for when a pallet left before this existed.
+ */
+export function formatMoment(iso: string): string {
+  const moment = new Date(iso);
+  if (Number.isNaN(moment.getTime())) {
+    return iso;
+  }
+  return moment.toLocaleString('en-GB', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+/**
  * Today, as the "yyyy-MM-dd" the API expects, on the clock the worker is looking at.
  *
  * This was right, and the reports screen's copy of it was not. Now there is one copy

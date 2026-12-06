@@ -441,7 +441,8 @@ public class TraceService(ColorsDbContext db) : ITraceService
         string barcode,
         CancellationToken cancellationToken)
     {
-        var live = pallet.Assignments.Where(a => a.ReversedAt is null).ToList();
+        // On it while here; everything that went once gone (section 19.47).
+        var live = pallet.CountedBags().ToList();
 
         var names = await UserNamesAsync(
             new int?[]

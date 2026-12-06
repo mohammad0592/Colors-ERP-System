@@ -271,6 +271,36 @@ export const en = {
   'dispatch.whyComingBack': 'Why is it coming back?',
   'dispatch.backToList': 'The pallet goes back to the list.',
   'dispatch.wrongAtLorry': 'Scanned the wrong pallet at the lorry',
+  'dispatch.sendOut': 'Send out',
+  'dispatch.pieces': 'pieces',
+  'dispatch.hasGone': 'has gone.',
+  'dispatch.wholePallet': 'The whole pallet',
+  'dispatch.someBags': 'Some of its bags',
+  'dispatch.someBagsHint':
+    'Some bags: tick or scan each one that goes. The rest stay on the pallet, Partly dispatched.',
+  'dispatch.scanBag': 'Scan or type a bag label',
+  'dispatch.tick': 'Tick',
+  'dispatch.allBags': 'All the bags',
+  'dispatch.lastBagsShip':
+    'These are all the bags left on it. Sending them ships the pallet.',
+  'dispatch.bagsFrom': 'bags from',
+  'dispatch.haveGone': 'have gone.',
+  'dispatch.sendBags': 'Send these bags',
+  'dispatch.back': 'Back',
+  'dispatch.bagNotOnThisPallet': 'this bag is not on this pallet, or has already gone.',
+  'dispatch.bagDispatched': 'Dispatched',
+  'dispatch.notInFactory': 'no finished pallet in the factory has this barcode.',
+  'dispatch.partialTitle': 'Bags sent out on their own',
+  'dispatch.partialNote':
+    'The last ten partial dispatches. Their pallets stay in the list above with what is left on them.',
+  'dispatch.noPartial': 'No bags have been sent out on their own yet.',
+  'dispatch.lastBags': '(the last on it — the pallet shipped)',
+  'dispatch.theyDidNotGo': 'They did not go',
+  'dispatch.takenBack': 'Taken back',
+  'dispatch.takeBackExplain':
+    'The bags of this dispatch go back on their pallet, as if they had never left.',
+  'dispatch.whyBack': 'Why are the bags coming back?',
+  'dispatch.takeBack': 'Take them back',
   'rolls.codeHint':
     'Number, type, date and time, colour — worked out by the system. It is the barcode too.',
   'rolls.measure': 'Measure',
@@ -715,6 +745,7 @@ export const en = {
   'status.pallet.building': 'Building',
   'status.pallet.full': 'Full',
   'status.pallet.closedNotFull': 'Closed – not full',
+  'status.pallet.partlyDispatched': 'Partly dispatched',
   'pallets.closeNotFull': 'Close – not full',
   'pallets.closeConfirm':
     'Close this pallet as it is and store it in the warehouse? No more bags go on unless it is reopened. It can be dispatched like a full one.',
@@ -931,6 +962,18 @@ export const en = {
   'refusal.pallet.sayWhyComingBack': 'Say why the pallet is coming back.',
   'refusal.pallet.notShipped': 'Pallet {0} has not been shipped.',
   'refusal.pallet.doesNotExist': 'This pallet does not exist.',
+  'refusal.pallet.chooseBagsToDispatch': 'Scan or tick the bags that are going.',
+  'refusal.pallet.bagNotOnPallet':
+    'A bag chosen is not on pallet {0}, or has already gone. Check the bags and try again.',
+  'refusal.pallet.shippedByPartialDispatch':
+    'Pallet {0} went bag by bag. Take back the dispatch of its last bags instead.',
+  'refusal.pallet.sayWhyBagsComingBack': 'Say why the bags are coming back.',
+  'refusal.pallet.dispatchNotFound': 'This dispatch does not exist.',
+  'refusal.pallet.dispatchAlreadyReversed': 'This dispatch has already been taken back.',
+  'refusal.pallet.shippedSinceDispatch':
+    'Pallet {0} has gone whole since. Bring the pallet back first.',
+  'refusal.pallet.bagDispatched':
+    'This bag has been dispatched. Take back its dispatch if it did not go.',
   'refusal.auth.inactive': 'This account is no longer active. Ask an administrator.',
   'refusal.auth.sessionEnded': 'Your session has ended. Please sign in again.',
   'refusal.auth.tooManyAttempts': 'Too many failed attempts. Try again in a few minutes.',
@@ -1178,34 +1221,42 @@ export const en = {
   'pallets.noneMatch': 'No pallet matches the search and filters.',
   'issue.findingShift': 'Looking for the open shift…',
   'issue.shiftNotLoaded': 'The open shift could not be loaded. Close this and try again.',
-  'issue.noRawLine': 'The open shift has no line that takes raw material. The extruder has to be on the shift first — the supervisor adds it.',
-  'issue.noRawLineTryPacking': 'The open shift has no line that takes raw material — the extruder is not on it. Packing can still be issued: choose Packing above.',
-  'issue.shiftHasNoLines': 'A shift is open, but it has no lines on it yet. The supervisor adds them to the shift.',
+  'issue.noRawLine':
+    'The open shift has no line that takes raw material. The extruder has to be on the shift first — the supervisor adds it.',
+  'issue.noRawLineTryPacking':
+    'The open shift has no line that takes raw material — the extruder is not on it. Packing can still be issued: choose Packing above.',
+  'issue.shiftHasNoLines':
+    'A shift is open, but it has no lines on it yet. The supervisor adds them to the shift.',
   'issue.countBack': 'Count back',
   'issue.weightBack': 'Kg back',
   'list.loadingMore': 'Loading more…',
   'list.loadMore': 'Load more',
   'list.shown': 'shown',
   'shiftCfg.doneTitle': 'Finished with this shift',
-  'shiftCfg.doneExplain': 'Mark the line done once every figure of this shift is in. The shift closes — or the next planned one opens — only when its end time has passed and every line is done.',
+  'shiftCfg.doneExplain':
+    'Mark the line done once every figure of this shift is in. The shift closes — or the next planned one opens — only when its end time has passed and every line is done.',
   'shiftCfg.markDone': 'Mark as done',
   'shiftCfg.doneBy': 'Done — marked by',
   'shiftCfg.undoDone': 'Not done yet — undo',
   'shiftCfg.linesDone': 'Lines:',
   'shiftCfg.stillEntering': 'still entering',
   'shiftCfg.lineDone': 'done',
-  'shiftCfg.allDone': 'Every line is done. The shift closes, or the next one opens, once its end time has passed.',
-  'refusal.shift.notLineOperatorDone': 'Only the operator set on {0} for this shift, the supervisor or an administrator can mark it done.',
+  'shiftCfg.allDone':
+    'Every line is done. The shift closes, or the next one opens, once its end time has passed.',
+  'refusal.shift.notLineOperatorDone':
+    'Only the operator set on {0} for this shift, the supervisor or an administrator can mark it done.',
   'nav.quality': 'Quality',
   'nav.qualityControl': 'Quality Control',
   'page.quality.title': 'Quality Control',
-  'page.quality.subtitle': 'Samples of the rolls in the thermo: weight, cut, solid and colour.',
+  'page.quality.subtitle':
+    'Samples of the rolls in the thermo: weight, cut, solid and colour.',
   'md.weightRanges': 'Weight ranges',
   'quality.loadFailed': 'Quality Control could not be loaded.',
   'quality.inMachine': 'In the machine now',
   'quality.noneInMachine': 'No roll is in the thermo right now.',
   'quality.outOfMachine': 'Out of the machine this shift',
-  'quality.outOfMachineNote': 'Their samples can still be read. No more are taken once a roll leaves the machine.',
+  'quality.outOfMachineNote':
+    'Their samples can still be read. No more are taken once a roll leaves the machine.',
   'quality.noneFinished': 'No roll has come out of the machine on this shift yet.',
   'quality.noProduct': 'No product',
   'quality.inAt': 'in at',
@@ -1240,21 +1291,27 @@ export const en = {
   'quality.failed.solid': 'not solid',
   'quality.failed.colour': 'mixed colour',
   'quality.warningTitle': 'Quality warning',
-  'quality.warningFix': 'Fix the problem. The warning clears when the next sample passes.',
+  'quality.warningFix':
+    'Fix the problem. The warning clears when the next sample passes.',
   'quality.rangesLoadFailed': 'The weight ranges could not be loaded.',
-  'quality.rangesExplain': 'What one piece of each product should weigh, in grams. A quality sample passes on weight only inside this range. Changing a range changes how the next samples are judged; samples already taken keep the range they were judged by. Empty both boxes to clear a range.',
+  'quality.rangesExplain':
+    'What one piece of each product should weigh, in grams. A quality sample passes on weight only inside this range. Changing a range changes how the next samples are judged; samples already taken keep the range they were judged by. Empty both boxes to clear a range.',
   'quality.minG': 'Minimum (g)',
   'quality.maxG': 'Maximum (g)',
   'quality.inactive': 'Inactive',
   'quality.rangeSaved': 'Saved',
   'refusal.quality.runNotFound': 'This roll is not on the thermo.',
-  'refusal.quality.rollOutOfMachine': 'Roll {0} has left the machine. Samples are taken while it forms.',
-  'refusal.quality.noProduct': 'Roll {0} names no product, so there is no weight to judge it by.',
-  'refusal.quality.noRange': '{0} has no weight range yet. The administrator sets it in Master Data, on the Weight ranges tab.',
+  'refusal.quality.rollOutOfMachine':
+    'Roll {0} has left the machine. Samples are taken while it forms.',
+  'refusal.quality.noProduct':
+    'Roll {0} names no product, so there is no weight to judge it by.',
+  'refusal.quality.noRange':
+    '{0} has no weight range yet. The administrator sets it in Master Data, on the Weight ranges tab.',
   'refusal.quality.weightMissing': 'Weigh one piece and give its weight in grams.',
   'refusal.quality.chooseGrades': 'Choose the cut, how solid it is, and its colour.',
   'refusal.quality.productNotFound': 'This product does not exist.',
-  'refusal.quality.rangeInvalid': 'Give both ends of the range in grams, the lowest first, each above nothing.',
+  'refusal.quality.rangeInvalid':
+    'Give both ends of the range in grams, the lowest first, each above nothing.',
 } as const;
 
 /** Every key the screens may ask for. */

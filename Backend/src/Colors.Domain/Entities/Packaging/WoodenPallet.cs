@@ -126,6 +126,12 @@ public class WoodenPallet
                 return PalletStatus.Shipped;
             }
 
+            // Some of its bags have left on their own; the rest stand on it (section 19.47).
+            if (Assignments.Any(a => a.ReversedAt is null && a.PalletDispatchId is not null))
+            {
+                return PalletStatus.PartlyDispatched;
+            }
+
             if (CompletedAt is not null)
             {
                 return PalletStatus.Completed;
@@ -141,4 +147,15 @@ public class WoodenPallet
                 : PalletStatus.Empty;
         }
     }
+
+    /// <summary>
+    /// The bags its count and weight are made of (section 19.47). While it is in the
+    /// factory, the ones still standing on it — a bag already sent out on its own is not
+    /// stock here any more. Once it has gone, every bag that left with it or before it:
+    /// otherwise a pallet sent out bag by bag would show as having left with nothing.
+    /// </summary>
+    public IEnumerable<BagPalletAssignment> CountedBags() =>
+        ShippedAt is null
+            ? Assignments.Where(a => a.IsOnPallet)
+            : Assignments.Where(a => a.ReversedAt is null);
 }

@@ -1301,4 +1301,134 @@ public class PalletTests(DatabaseFixture fixture)
         Assert.Equal("Empty", emptyRow.Code);
         Assert.Equal(filled.Barcode, filledRow.Barcode);
     }
+
+    // ------------------------------------------------- partial dispatch (19.47)
+
+    /// <summary>A closed pallet holding three bags, ready to be sent out.</summary>
+    private static async Task<PalletDto> ClosedPalletOfThreeAsync(ColorsDbContext db, FactoryData.Ids ids, string suffix)
+    {
+        var (pallet, _) = await PartPalletAsync(db, ids, suffix, 3, 3);
+        var closed = await NewService(db).ClosePalletAsync(pallet.Id, new ClosePalletRequest(), ids.UserId);
+        Assert.True(closed.IsSuccess, closed.Message);
+        return closed.Value!;
+    }
+
+    [Fact]
+    public async Task Some_bags_go_and_the_pallet_stays_partly_dispatched_with_the_rest()
+    {
+        await using var db = fixture.CreateContext();
+        var ids = await FactoryData.CreateAsync(db, "PDS1");
+        var pallet = await CompletedPalletAsync(db, ids, "PDS1");
+        var service = NewService(db);
+        var going = pallet.Bags.Take(4).Select(b => b.ProducedBagId).ToList();
+
+        var sent = await service.DispatchBagsAsync(pallet.Id, new DispatchBagsRequest(going), ids.UserId);
+
+        Assert.True(sent.IsSuccess, sent.Message);
+        Assert.Equal(PalletStatus.PartlyDispatched.ToString(), sent.Value!.Status);
+        Assert.Equal(11, sent.Value.BagCount);
+        Assert.Null(sent.Value.ShippedAt);
+        Assert.Equal(4, sent.Value.Bags.Count(b => b.DispatchedAt is not null));
+        Assert.All(
+            await db.ProducedBags.Where(b => going.Contains(b.Id)).ToListAsync(),
+            b => Assert.Equal(ProducedBagStatus.Dispatched, b.Status));
+
+        // Still stock that can leave, and it can still go whole.
+        Assert.Contains(await service.GetPalletsInStockAsync(), p => p.Id == pallet.Id);
+        var whole = await service.ShipPalletAsync(new ShipPalletRequest(null, pallet.Id), ids.UserId);
+        Assert.Equal(PalletStatus.Shipped.ToString(), whole.Value!.Status);
+    }
+
+    [Fact]
+    public async Task The_last_bags_dispatched_ship_the_pallet_and_taking_that_back_returns_it()
+    {
+        await using var db = fixture.CreateContext();
+        var ids = await FactoryData.CreateAsync(db, "PDS2");
+        var pallet = await ClosedPalletOfThreeAsync(db, ids, "PDS2");
+        var service = NewService(db);
+        var bags = pallet.Bags.Select(b => b.ProducedBagId).ToList();
+
+        await service.DispatchBagsAsync(pallet.Id, new DispatchBagsRequest([bags[0]]), ids.UserId);
+        var last = await service.DispatchBagsAsync(pallet.Id, new DispatchBagsRequest(bags.Skip(1).ToList()), ids.UserId);
+
+        Assert.True(last.IsSuccess, last.Message);
+        Assert.Equal(PalletStatus.Shipped.ToString(), last.Value!.Status);
+        // Gone, it counts every bag that left with it — not the none still standing on it.
+        Assert.Equal(3, last.Value.BagCount);
+
+        // The pallet went bag by bag: its own "did not go" points to the last dispatch.
+        var whole = await service.ReverseShipmentAsync(pallet.Id, new ReverseShipmentRequest("Wrong lorry"), ids.UserId);
+        Assert.Equal("pallet.shippedByPartialDispatch", whole.MessageCode);
+
+        var dispatches = (await service.GetPartialDispatchesAsync(100)).Where(d => d.PalletId == pallet.Id).ToList();
+        Assert.Equal(2, dispatches.Count);
+        var lastDispatch = dispatches.Single(d => d.EmptiedPallet);
+        Assert.Equal(2, lastDispatch.BagCount);
+
+        var back = await service.ReversePartialDispatchAsync(
+            lastDispatch.Id, new ReversePalletDispatchRequest("Customer refused them"), ids.UserId);
+        Assert.True(back.IsSuccess, back.Message);
+        Assert.Equal(PalletStatus.PartlyDispatched.ToString(), back.Value!.Status);
+        Assert.Equal(2, back.Value.BagCount);
+        Assert.Null(back.Value.ShippedAt);
+
+        var again = await service.ReversePartialDispatchAsync(
+            lastDispatch.Id, new ReversePalletDispatchRequest("Twice"), ids.UserId);
+        Assert.Equal("pallet.dispatchAlreadyReversed", again.MessageCode);
+    }
+
+    [Fact]
+    public async Task Only_bags_standing_on_a_finished_pallet_can_be_dispatched()
+    {
+        await using var db = fixture.CreateContext();
+        var ids = await FactoryData.CreateAsync(db, "PDS3");
+        var service = NewService(db);
+
+        // Still being built: nothing leaves.
+        var (building, buildingBags) = await PartPalletAsync(db, ids, "PDS3", 2, 2);
+        var early = await service.DispatchBagsAsync(
+            building.Id, new DispatchBagsRequest([buildingBags[0].Id]), ids.UserId);
+        Assert.Equal("pallet.notFinished", early.MessageCode);
+
+        var pallet = await ClosedPalletOfThreeAsync(db, ids, "PDS3b");
+
+        // A bag from another pallet is refused, and so is choosing nothing.
+        var stranger = await service.DispatchBagsAsync(
+            pallet.Id, new DispatchBagsRequest([buildingBags[0].Id]), ids.UserId);
+        Assert.Equal("pallet.bagNotOnPallet", stranger.MessageCode);
+        Assert.Equal("pallet.chooseBagsToDispatch",
+            (await service.DispatchBagsAsync(pallet.Id, new DispatchBagsRequest([]), ids.UserId)).MessageCode);
+
+        // A dispatched bag is not taken off as a scanning mistake.
+        var sent = await service.DispatchBagsAsync(
+            pallet.Id, new DispatchBagsRequest([pallet.Bags[0].ProducedBagId]), ids.UserId);
+        var offAgain = await service.ReverseAssignmentAsync(
+            sent.Value!.Bags.Single(b => b.DispatchedAt is not null).AssignmentId,
+            new ReverseAssignmentRequest("Wrong scan"),
+            ids.UserId);
+        Assert.Equal("pallet.bagDispatched", offAgain.MessageCode);
+
+        // Nor dispatched twice.
+        var twice = await service.DispatchBagsAsync(
+            pallet.Id, new DispatchBagsRequest([pallet.Bags[0].ProducedBagId]), ids.UserId);
+        Assert.Equal("pallet.bagNotOnPallet", twice.MessageCode);
+    }
+
+    [Fact]
+    public async Task The_status_filter_knows_a_partly_dispatched_pallet()
+    {
+        await using var db = fixture.CreateContext();
+        var ids = await FactoryData.CreateAsync(db, "PDS4");
+        var pallet = await ClosedPalletOfThreeAsync(db, ids, "PDS4");
+        var service = NewService(db);
+        await service.DispatchBagsAsync(pallet.Id, new DispatchBagsRequest([pallet.Bags[0].ProducedBagId]), ids.UserId);
+
+        var partly = await service.GetPalletsAsync(
+            new PalletListFilter(ShiftLineId: ids.ThermoShiftLineId, Status: PalletStatus.PartlyDispatched));
+        Assert.Equal(pallet.Id, Assert.Single(partly.Items).Id);
+
+        var closed = await service.GetPalletsAsync(
+            new PalletListFilter(ShiftLineId: ids.ThermoShiftLineId, Status: PalletStatus.ClosedNotFull));
+        Assert.Empty(closed.Items);
+    }
 }

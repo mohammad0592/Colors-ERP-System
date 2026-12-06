@@ -8,6 +8,7 @@ const tones: Record<PalletStatus, string> = {
   Opened: 'bg-brand-50 text-brand-700',
   Completed: 'bg-ok-soft text-ok',
   ClosedNotFull: 'bg-warn-soft text-warn',
+  PartlyDispatched: 'bg-brand-50 text-brand-700',
   Shipped: 'bg-canvas text-ink-soft',
   Cancelled: 'bg-bad-soft text-bad',
 };

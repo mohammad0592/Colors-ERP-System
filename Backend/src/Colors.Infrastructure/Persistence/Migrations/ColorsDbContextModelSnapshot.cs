@@ -770,6 +770,9 @@ namespace Colors.Infrastructure.Persistence.Migrations
                     b.Property<int>("AssignedByUserId")
                         .HasColumnType("integer");
 
+                    b.Property<int?>("PalletDispatchId")
+                        .HasColumnType("integer");
+
                     b.Property<int>("ProducedBagId")
                         .HasColumnType("integer");
 
@@ -789,6 +792,8 @@ namespace Colors.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("AssignedByUserId");
+
+                    b.HasIndex("PalletDispatchId");
 
                     b.HasIndex("ProducedBagId")
                         .IsUnique()
@@ -874,6 +879,65 @@ namespace Colors.Infrastructure.Persistence.Migrations
                     b.ToTable("PackagingConsumptionLines", null, t =>
                         {
                             t.HasCheckConstraint("ck_packaging_lines_positive", "\"Quantity\" >= 0 AND (\"Weight\" IS NULL OR \"Weight\" > 0)");
+                        });
+                });
+
+            modelBuilder.Entity("Colors.Domain.Entities.Packaging.PalletDispatch", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("BagCount")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("DispatchedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("DispatchedByUserId")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("EmptiedPallet")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("PieceCount")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ReversalReason")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<DateTimeOffset?>("ReversedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("ReversedByUserId")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("Weight")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)");
+
+                    b.Property<int>("WoodenPalletId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DispatchedByUserId");
+
+                    b.HasIndex("ReversedByUserId");
+
+                    b.HasIndex("WoodenPalletId");
+
+                    b.HasIndex("DispatchedAt", "Id")
+                        .HasDatabaseName("ix_pallet_dispatches_when");
+
+                    b.ToTable("PalletDispatches", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_pallet_dispatches_bags", "\"BagCount\" > 0");
+
+                            t.HasCheckConstraint("ck_pallet_dispatches_reversal_complete", "(\"ReversedAt\" IS NULL AND \"ReversedByUserId\" IS NULL AND \"ReversalReason\" IS NULL) OR (\"ReversedAt\" IS NOT NULL AND \"ReversedByUserId\" IS NOT NULL AND \"ReversalReason\" IS NOT NULL)");
                         });
                 });
 
@@ -2556,6 +2620,11 @@ namespace Colors.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("Colors.Domain.Entities.Packaging.PalletDispatch", "PalletDispatch")
+                        .WithMany("Bags")
+                        .HasForeignKey("PalletDispatchId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Colors.Domain.Entities.Production.ProducedBag", "ProducedBag")
                         .WithMany()
                         .HasForeignKey("ProducedBagId")
@@ -2572,6 +2641,8 @@ namespace Colors.Infrastructure.Persistence.Migrations
                         .HasForeignKey("WoodenPalletId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.Navigation("PalletDispatch");
 
                     b.Navigation("ProducedBag");
 
@@ -2612,6 +2683,28 @@ namespace Colors.Infrastructure.Persistence.Migrations
                     b.Navigation("Consumption");
 
                     b.Navigation("Material");
+                });
+
+            modelBuilder.Entity("Colors.Domain.Entities.Packaging.PalletDispatch", b =>
+                {
+                    b.HasOne("Colors.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("DispatchedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Colors.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("ReversedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Colors.Domain.Entities.Packaging.WoodenPallet", "WoodenPallet")
+                        .WithMany()
+                        .HasForeignKey("WoodenPalletId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("WoodenPallet");
                 });
 
             modelBuilder.Entity("Colors.Domain.Entities.Packaging.WoodenPallet", b =>
@@ -3156,6 +3249,11 @@ namespace Colors.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("Colors.Domain.Entities.Packaging.PackagingConsumption", b =>
                 {
                     b.Navigation("Lines");
+                });
+
+            modelBuilder.Entity("Colors.Domain.Entities.Packaging.PalletDispatch", b =>
+                {
+                    b.Navigation("Bags");
                 });
 
             modelBuilder.Entity("Colors.Domain.Entities.Packaging.WoodenPallet", b =>

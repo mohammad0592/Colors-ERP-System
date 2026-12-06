@@ -1816,7 +1816,7 @@ The operators do **not** get this screen. Each of them gets a small screen showi
 
 ## 19. The next round
 
-Forty-six changes, from watching the factory use the system. They are written here rather
+Forty-seven changes, from watching the factory use the system. They are written here rather
 than kept in a message so none of them is lost, and so the decisions behind them are
 recorded next to the rules they change.
 
@@ -3172,6 +3172,39 @@ Control is told to have it set first.
 of a roll that was never meant to be in the machine.
 
 **Tables added:** `QualitySamples`; on `Products`, `MinPieceWeight` and `MaxPieceWeight`.
+
+### 19.47 A pallet can go whole, or some of its bags at a time
+
+**Built.** Scanning a pallet on **Dispatch** — or pressing *Send out* on its row — no
+longer ships it at once. It asks what is going:
+
+- **The whole pallet** — as before (section 12).
+- **Some of its bags** — each bag that goes is **ticked, or its label scanned**. A label
+  that is not on this pallet, or has already gone, is refused there and then. The record
+  says *which* bags left, not how many, so a bag found later is traced to the lorry it went
+  on.
+
+**Partly dispatched.** A pallet some of whose bags have gone stays in the factory, in the
+list of what can leave, under a new status, **Partly dispatched**. Its count, pieces and
+weight are what still stands on it. On the Pallets screen each bag that went shows
+*Dispatched* and when, and cannot be taken off — it is no longer there to take.
+
+**The last bags ship it.** Choosing every bag left on it warns that the pallet will ship,
+and sending them does: the pallet becomes Shipped, exactly as if it had gone whole. Once
+gone, a pallet's count is every bag that left with it or before it — otherwise one sent
+out bag by bag would show as having left with nothing.
+
+**Taking one back.** Each partial dispatch is listed under *Bags sent out on their own*,
+with who sent it and when, and can be taken back with a reason — *They did not go*. Its
+bags go back on the pallet as if they had never left, and if it was the one that shipped
+the pallet, the pallet comes back too. The pallet's own *It did not go* is refused for a
+pallet that went bag by bag: taking back its last dispatch is the correction. A dispatch is
+refused taking back once the pallet has since gone whole — the pallet comes back first.
+
+**Who.** As for shipping a pallet: the supervisor and the administrator.
+
+**Tables added:** `PalletDispatches`; on `BagPalletAssignments`, `PalletDispatchId`. A bag
+sent out this way gets a new bag status, **Dispatched**.
 
 ---
 ---

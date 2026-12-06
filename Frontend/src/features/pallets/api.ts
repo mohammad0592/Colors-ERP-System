@@ -9,7 +9,14 @@ import type { EntryMethod } from '../../lib/barcodeScanner';
 
 /** ClosedNotFull: holding bags, not full, put away in the warehouse (section 19.21). */
 export type PalletStatus =
-  'Empty' | 'Opened' | 'Completed' | 'ClosedNotFull' | 'Shipped' | 'Cancelled';
+  | 'Empty'
+  | 'Opened'
+  | 'Completed'
+  | 'ClosedNotFull'
+  /** Some of its bags sent out on their own, the rest still on it (section 19.47). */
+  | 'PartlyDispatched'
+  | 'Shipped'
+  | 'Cancelled';
 
 export interface PalletSummaryDto {
   id: number;
@@ -53,6 +60,27 @@ export interface PalletBagDto {
   isActive: boolean;
   reversedByName: string | null;
   reversedAt: string | null;
+  reversalReason: string | null;
+  /** Sent out on its own, in a partial dispatch, and when (section 19.47). */
+  dispatchedAt: string | null;
+}
+
+/** One partial dispatch (section 19.47). */
+export interface PalletDispatchDto {
+  id: number;
+  palletId: number;
+  palletBarcode: string;
+  productName: string | null;
+  colorName: string | null;
+  bagCount: number;
+  pieceCount: number;
+  weight: number;
+  /** It took the last bags, so the pallet shipped with it. */
+  emptiedPallet: boolean;
+  dispatchedByName: string;
+  dispatchedAt: string;
+  reversedAt: string | null;
+  reversedByName: string | null;
   reversalReason: string | null;
 }
 
@@ -214,4 +242,27 @@ export const palletsApi = {
       method: 'POST',
       body: { reason },
     }),
+
+  /** Some of a finished pallet's bags out; the rest stay on it (section 19.47). */
+  dispatchBags: (palletId: number, producedBagIds: number[]): Promise<PalletDto> =>
+    apiRequest<PalletDto>(`/api/pallets/${String(palletId)}/dispatch-bags`, {
+      method: 'POST',
+      body: { producedBagIds },
+    }),
+
+  /** The latest partial dispatches, newest first. */
+  partialDispatches: (take = 10): Promise<PalletDispatchDto[]> =>
+    apiRequest<PalletDispatchDto[]>(
+      `/api/pallets/partial-dispatches?take=${String(take)}`,
+    ),
+
+  /** A partial dispatch taken back: its bags go back on the pallet. */
+  reversePartialDispatch: (dispatchId: number, reason: string): Promise<PalletDto> =>
+    apiRequest<PalletDto>(
+      `/api/pallets/partial-dispatches/${String(dispatchId)}/reverse`,
+      {
+        method: 'POST',
+        body: { reason },
+      },
+    ),
 };

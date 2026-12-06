@@ -184,6 +184,41 @@ public class PalletsController(IPalletService pallets) : ApiControllerBase
             await pallets.ReverseShipmentAsync(id, request, CurrentUserId(), cancellationToken));
     }
 
+    /// <summary>
+    /// Some of a finished pallet's bags out, the rest left on it (section 19.47). Each bag
+    /// named — scanned or ticked — so the record says which ones left.
+    /// </summary>
+    [HttpPost("{id:int}/dispatch-bags")]
+    [Authorize(Roles = CanShip)]
+    public async Task<IActionResult> DispatchBags(
+        int id,
+        [FromBody] DispatchBagsRequest request,
+        CancellationToken cancellationToken)
+    {
+        return ToResponse(await pallets.DispatchBagsAsync(id, request, CurrentUserId(), cancellationToken));
+    }
+
+    /// <summary>The latest partial dispatches, for the Dispatch screen.</summary>
+    [HttpGet("partial-dispatches")]
+    public async Task<IActionResult> GetPartialDispatches(
+        [FromQuery] int take = 10,
+        CancellationToken cancellationToken = default)
+    {
+        return Ok(await pallets.GetPartialDispatchesAsync(take, cancellationToken));
+    }
+
+    /// <summary>A partial dispatch taken back, with a reason: its bags did not go.</summary>
+    [HttpPost("partial-dispatches/{dispatchId:int}/reverse")]
+    [Authorize(Roles = CanShip)]
+    public async Task<IActionResult> ReversePartialDispatch(
+        int dispatchId,
+        [FromBody] ReversePalletDispatchRequest request,
+        CancellationToken cancellationToken)
+    {
+        return ToResponse(
+            await pallets.ReversePartialDispatchAsync(dispatchId, request, CurrentUserId(), cancellationToken));
+    }
+
     /// <summary>Who is acting. From the token, never from the body.</summary>
     private int CurrentUserId() =>
         int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : 0;

@@ -229,6 +229,13 @@ public class BagPalletAssignmentConfiguration : IEntityTypeConfiguration<BagPall
 
         builder.HasIndex(e => e.WoodenPalletId).HasDatabaseName("ix_bag_pallet_pallet");
 
+        // The partial dispatch that took the bag out, if one did (section 19.47).
+        builder.Ignore(e => e.IsOnPallet);
+        builder.HasOne(e => e.PalletDispatch)
+            .WithMany(d => d.Bags)
+            .HasForeignKey(e => e.PalletDispatchId)
+            .OnDelete(DeleteBehavior.Restrict);
+
         builder.HasOne(e => e.ProducedBag)
             .WithMany()
             .HasForeignKey(e => e.ProducedBagId)
@@ -242,6 +249,46 @@ public class BagPalletAssignmentConfiguration : IEntityTypeConfiguration<BagPall
         builder.HasOne<ApplicationUser>()
             .WithMany()
             .HasForeignKey(e => e.AssignedByUserId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne<ApplicationUser>()
+            .WithMany()
+            .HasForeignKey(e => e.ReversedByUserId)
+            .OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+public class PalletDispatchConfiguration : IEntityTypeConfiguration<PalletDispatch>
+{
+    public void Configure(EntityTypeBuilder<PalletDispatch> builder)
+    {
+        builder.ToTable("PalletDispatches", t =>
+        {
+            // Something left, or it is not a dispatch.
+            t.HasCheckConstraint("ck_pallet_dispatches_bags", "\"BagCount\" > 0");
+
+            // Taken back is who, when and why, all three or none.
+            t.HasCheckConstraint(
+                "ck_pallet_dispatches_reversal_complete",
+                "(\"ReversedAt\" IS NULL AND \"ReversedByUserId\" IS NULL AND \"ReversalReason\" IS NULL) "
+                + "OR (\"ReversedAt\" IS NOT NULL AND \"ReversedByUserId\" IS NOT NULL "
+                + "AND \"ReversalReason\" IS NOT NULL)");
+        });
+
+        builder.Property(e => e.Weight).HasPrecision(18, 3);
+        builder.Property(e => e.ReversalReason).HasMaxLength(300);
+
+        // Newest first is how they are read.
+        builder.HasIndex(e => new { e.DispatchedAt, e.Id }).HasDatabaseName("ix_pallet_dispatches_when");
+
+        builder.HasOne(e => e.WoodenPallet)
+            .WithMany()
+            .HasForeignKey(e => e.WoodenPalletId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne<ApplicationUser>()
+            .WithMany()
+            .HasForeignKey(e => e.DispatchedByUserId)
             .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasOne<ApplicationUser>()

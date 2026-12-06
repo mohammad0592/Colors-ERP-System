@@ -2,12 +2,18 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactElement } from 'react';
 import { useTranslation } from '../../hooks/useTranslation';
 import { PageHeader } from '../../components/ui/PageHeader';
+import { ReasonDialog } from '../../components/ui/ReasonDialog';
 import { ScanField } from '../../components/ui/ScanField';
-import { ApiError } from '../../lib/apiClient';
 import type { EntryMethod } from '../../lib/barcodeScanner';
-import { palletName, palletsApi, type PalletSummaryDto } from '../pallets/api';
+import {
+  palletName,
+  palletsApi,
+  type PalletDispatchDto,
+  type PalletSummaryDto,
+} from '../pallets/api';
 import { PalletStatusBadge } from '../pallets/PalletStatusBadge';
-import { formatDate } from '../shifts/shiftFormat';
+import { formatDate, formatMoment } from '../shifts/shiftFormat';
+import { DispatchDialog } from './DispatchDialog';
 import { isStale, waitingLabel } from './dispatchFormat';
 import { UnshipDialog } from './UnshipDialog';
 
@@ -25,6 +31,11 @@ import { UnshipDialog } from './UnshipDialog';
  *
  * The box itself is `ScanField`, shared with every other screen that takes a code, so
  * the camera, the typing and the list behave here exactly as they do at the pallet.
+ *
+ * A pallet scanned asks what is going (section 19.47): the whole of it, or some of its
+ * bags, each one ticked or scanned. A pallet some of whose bags have gone stays in the
+ * factory, Partly dispatched; the partial dispatches are listed under it, each one able
+ * to be taken back if the bags did not go.
  */
 export function DispatchPage(): ReactElement {
   const { t } = useTranslation();
@@ -33,8 +44,12 @@ export function DispatchPage(): ReactElement {
   const [barcode, setBarcode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [lastShipped, setLastShipped] = useState<string | null>(null);
-  const [isSaving, setIsSaving] = useState(false);
   const [unshipping, setUnshipping] = useState<{ id: number; name: string } | null>(null);
+  const [dispatching, setDispatching] = useState<{
+    pallet: PalletSummaryDto;
+    entry: EntryMethod;
+  } | null>(null);
+  const [takingBack, setTakingBack] = useState<PalletDispatchDto | null>(null);
 
   const inStock = useQuery({
     queryKey: ['pallets', 'in-stock'],
@@ -48,33 +63,39 @@ export function DispatchPage(): ReactElement {
     queryFn: () => palletsApi.list({ status: 'Shipped' }, null, 10),
   });
 
+  // The latest partial dispatches (section 19.47), each one able to be taken back.
+  const partial = useQuery({
+    queryKey: ['pallet-dispatches'],
+    queryFn: () => palletsApi.partialDispatches(10),
+  });
+
   async function refresh(): Promise<void> {
     await queryClient.invalidateQueries({ queryKey: ['pallets'] });
+    await queryClient.invalidateQueries({ queryKey: ['pallet'] });
+    await queryClient.invalidateQueries({ queryKey: ['pallet-dispatches'] });
   }
 
-  async function send(code: string, entry: EntryMethod): Promise<void> {
-    if (code === '') {
+  /**
+   * A pallet scanned, typed or picked: what goes is asked next, whole or some bags. Only a
+   * finished pallet still in the factory can leave, and that is exactly the list below.
+   */
+  function send(code: string, entry: EntryMethod): void {
+    const clean = code.trim().toUpperCase();
+    if (clean === '') {
+      return;
+    }
+
+    setLastShipped(null);
+    const pallet = waiting.find((p) => p.barcode.toUpperCase() === clean);
+    if (pallet === undefined) {
+      // Kept on screen so the man can see what he scanned.
+      setError(`${clean}: ${t('dispatch.notInFactory')}`);
       return;
     }
 
     setError(null);
-    setIsSaving(true);
-    try {
-      const pallet = await palletsApi.ship(
-        { palletBarcode: code, palletId: null },
-        entry,
-      );
-      setLastShipped(palletName(pallet));
-      setBarcode('');
-      await refresh();
-    } catch (caught) {
-      setError(
-        caught instanceof ApiError ? caught.message : t('common.somethingWentWrong'),
-      );
-      // A refused scan keeps the code on screen so the man can see what he scanned.
-    } finally {
-      setIsSaving(false);
-    }
+    setBarcode('');
+    setDispatching({ pallet, entry });
   }
 
   const now = new Date();
@@ -95,7 +116,7 @@ export function DispatchPage(): ReactElement {
           value={barcode}
           onChange={setBarcode}
           onSubmit={(code, entry) => {
-            void send(code, entry);
+            send(code, entry);
           }}
           // The list is every finished pallet still here, which is exactly what may be
           // sent out — so a torn label costs nothing.
@@ -108,15 +129,17 @@ export function DispatchPage(): ReactElement {
               `${String(pallet.bagCount)} ${(pallet.bagCount === 1 ? t('term.bag') : t('term.bags')).toLowerCase()}`,
               formatDate(pallet.productionDate),
             ],
-            // Leaving short of full is allowed (section 19.21), but worth seeing.
+            // Leaving short of full is allowed (section 19.21), but worth seeing; so is
+            // a pallet some of whose bags have already gone (section 19.47).
             flag:
               pallet.status === 'ClosedNotFull'
                 ? t('status.pallet.closedNotFull')
-                : undefined,
+                : pallet.status === 'PartlyDispatched'
+                  ? t('status.pallet.partlyDispatched')
+                  : undefined,
           }))}
           optionsHint="finished pallets still in the factory"
           submitLabel="Send out"
-          busy={isSaving}
         />
 
         {error !== null && (
@@ -130,7 +153,7 @@ export function DispatchPage(): ReactElement {
 
         {error === null && lastShipped !== null && (
           <p className="mt-3 rounded-control border border-s-4 border-ok/30 border-s-ok bg-ok-soft px-4 py-3 text-sm font-medium text-ok">
-            <strong>{lastShipped}</strong> has gone.
+            {lastShipped}
           </p>
         )}
       </div>
@@ -162,11 +185,20 @@ export function DispatchPage(): ReactElement {
                   <th className="py-2 pe-4 font-medium">{t('field.weight')}</th>
                   <th className="py-2 pe-4 font-medium">{t('state.finished')}</th>
                   <th className="py-2 pe-4 font-medium">{t('dispatch.waiting')}</th>
+                  <th className="py-2 pe-4 font-medium" />
                 </tr>
               </thead>
               <tbody>
                 {waiting.map((pallet) => (
-                  <Row key={pallet.id} pallet={pallet} now={now} />
+                  <Row
+                    key={pallet.id}
+                    pallet={pallet}
+                    now={now}
+                    onSend={() => {
+                      setLastShipped(null);
+                      setDispatching({ pallet, entry: 'Picked' });
+                    }}
+                  />
                 ))}
               </tbody>
             </table>
@@ -205,7 +237,7 @@ export function DispatchPage(): ReactElement {
                     </td>
                     <td className="py-2 pe-4">{pallet.bagCount}</td>
                     <td className="py-2 pe-4">
-                      {pallet.shippedAt === null ? '—' : formatDate(pallet.shippedAt)}
+                      {pallet.shippedAt === null ? '—' : formatMoment(pallet.shippedAt)}
                     </td>
                     <td className="py-2 pe-4">
                       <button
@@ -229,6 +261,103 @@ export function DispatchPage(): ReactElement {
         )}
       </section>
 
+      {/* Bags sent out on their own, from pallets that stayed (section 19.47). */}
+      <section className="mt-8">
+        <h2 className="mb-1 text-lg font-semibold text-ink">
+          {t('dispatch.partialTitle')}
+        </h2>
+        <p className="mb-3 text-sm text-ink-muted">{t('dispatch.partialNote')}</p>
+
+        {(partial.data ?? []).length === 0 ? (
+          <p className="rounded-control border border-line bg-canvas px-4 py-3 text-sm text-ink-soft">
+            {t('dispatch.noPartial')}
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-line text-start text-ink-muted">
+                  <th className="py-2 pe-4 font-medium">{t('term.pallet')}</th>
+                  <th className="py-2 pe-4 font-medium">{t('dispatch.whatWasOnIt')}</th>
+                  <th className="py-2 pe-4 font-medium">{t('term.bags')}</th>
+                  <th className="py-2 pe-4 font-medium">{t('field.pieces')}</th>
+                  <th className="py-2 pe-4 font-medium">{t('dispatch.went')}</th>
+                  <th className="py-2 pe-4 font-medium" />
+                </tr>
+              </thead>
+              <tbody>
+                {(partial.data ?? []).map((d) => (
+                  <tr key={d.id} className="border-b border-line/60">
+                    <td className="py-2 pe-4 font-mono">{d.palletBarcode || '—'}</td>
+                    <td className="py-2 pe-4">
+                      {d.colorName ?? '—'} {d.productName ?? ''}
+                      {d.emptiedPallet && (
+                        <span className="ms-2 text-xs text-ink-muted">
+                          {t('dispatch.lastBags')}
+                        </span>
+                      )}
+                    </td>
+                    <td className="py-2 pe-4">{d.bagCount}</td>
+                    <td className="py-2 pe-4">{d.pieceCount.toLocaleString('en-GB')}</td>
+                    <td className="py-2 pe-4 whitespace-nowrap">
+                      {formatMoment(d.dispatchedAt)} · {d.dispatchedByName}
+                    </td>
+                    <td className="py-2 pe-4">
+                      {d.reversedAt === null ? (
+                        <button
+                          type="button"
+                          className="text-sm font-medium text-brand-700 underline"
+                          onClick={() => {
+                            setTakingBack(d);
+                          }}
+                        >
+                          {t('dispatch.theyDidNotGo')}
+                        </button>
+                      ) : (
+                        <span className="text-xs text-ink-muted">
+                          {t('dispatch.takenBack')} — {d.reversalReason}
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {dispatching !== null && (
+        <DispatchDialog
+          pallet={dispatching.pallet}
+          entry={dispatching.entry}
+          onClose={() => {
+            setDispatching(null);
+          }}
+          onDone={(message) => {
+            setLastShipped(message);
+            void refresh();
+          }}
+        />
+      )}
+
+      {takingBack !== null && (
+        <ReasonDialog
+          title={`${t('dispatch.theyDidNotGo')} — ${takingBack.palletBarcode}`}
+          explanation={t('dispatch.takeBackExplain')}
+          question={t('dispatch.whyBack')}
+          confirmLabel={t('dispatch.takeBack')}
+          tone="primary"
+          onConfirm={async (reason) => {
+            await palletsApi.reversePartialDispatch(takingBack.id, reason);
+            await refresh();
+          }}
+          onClose={() => {
+            setTakingBack(null);
+          }}
+        />
+      )}
+
       {unshipping !== null && (
         <UnshipDialog
           palletId={unshipping.id}
@@ -245,7 +374,16 @@ export function DispatchPage(): ReactElement {
   );
 }
 
-function Row({ pallet, now }: { pallet: PalletSummaryDto; now: Date }): ReactElement {
+function Row({
+  pallet,
+  now,
+  onSend,
+}: {
+  pallet: PalletSummaryDto;
+  now: Date;
+  onSend: () => void;
+}): ReactElement {
+  const { t } = useTranslation();
   const stale = pallet.completedAt !== null && isStale(pallet.completedAt, now);
 
   return (
@@ -259,10 +397,19 @@ function Row({ pallet, now }: { pallet: PalletSummaryDto; now: Date }): ReactEle
       <td className="py-2 pe-4">{pallet.bagCount}</td>
       <td className="py-2 pe-4">{pallet.weight.toFixed(1)} kg</td>
       <td className="py-2 pe-4">
-        {pallet.completedAt === null ? '—' : formatDate(pallet.completedAt)}
+        {pallet.completedAt === null ? '—' : formatMoment(pallet.completedAt)}
       </td>
       <td className={`py-2 pe-4 ${stale ? 'font-semibold text-bad' : 'text-ink-muted'}`}>
         {pallet.completedAt === null ? '—' : waitingLabel(pallet.completedAt, now)}
+      </td>
+      <td className="py-2 pe-4 text-end">
+        <button
+          type="button"
+          className="min-h-9 rounded-control border border-line px-3 text-sm font-medium whitespace-nowrap text-ink-soft transition-colors hover:border-brand-200 hover:bg-brand-50 hover:text-brand-700"
+          onClick={onSend}
+        >
+          {t('dispatch.sendOut')}
+        </button>
       </td>
     </tr>
   );

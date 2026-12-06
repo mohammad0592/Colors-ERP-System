@@ -11,6 +11,7 @@ export const palletStatusLabels: Record<PalletStatus, TranslationKey> = {
   Opened: 'status.pallet.building',
   Completed: 'status.pallet.full',
   ClosedNotFull: 'status.pallet.closedNotFull',
+  PartlyDispatched: 'status.pallet.partlyDispatched',
   Shipped: 'status.pallet.shipped',
   Cancelled: 'status.pallet.cancelled',
 };

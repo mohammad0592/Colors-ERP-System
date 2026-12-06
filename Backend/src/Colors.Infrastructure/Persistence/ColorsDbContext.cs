@@ -61,6 +61,7 @@ public class ColorsDbContext(DbContextOptions<ColorsDbContext> options)
     public DbSet<ThermoProduction> ThermoProductions => Set<ThermoProduction>();
     public DbSet<ThermoTestReport> ThermoTestReports => Set<ThermoTestReport>();
     public DbSet<QualitySample> QualitySamples => Set<QualitySample>();
+    public DbSet<PalletDispatch> PalletDispatches => Set<PalletDispatch>();
     public DbSet<ThermoBagAddition> ThermoBagAdditions => Set<ThermoBagAddition>();
     public DbSet<ProducedBag> ProducedBags => Set<ProducedBag>();
     public DbSet<BagNumberCounter> BagNumberCounters => Set<BagNumberCounter>();

@@ -65,7 +65,10 @@ public sealed record PalletBagDto(
     bool IsActive,
     string? ReversedByName,
     DateTimeOffset? ReversedAt,
-    string? ReversalReason);
+    string? ReversalReason,
+    // Sent out on its own, in a partial dispatch, and when (section 19.47). Null while it
+    // is still on the pallet.
+    DateTimeOffset? DispatchedAt = null);
 
 public sealed record PalletDto(
     int Id,
@@ -172,6 +175,33 @@ public sealed record ShipPalletRequest(string? PalletBarcode, int? PalletId);
 public sealed record ReverseShipmentRequest(string Reason);
 
 /// <summary>
+/// Some of a finished pallet's bags sent out, the rest left on it (section 19.47): the
+/// bags that leave, by id — each one scanned or ticked on the screen.
+/// </summary>
+public sealed record DispatchBagsRequest(IReadOnlyList<int> ProducedBagIds);
+
+/// <summary>A partial dispatch taken back: the goods did not go, and why.</summary>
+public sealed record ReversePalletDispatchRequest(string Reason);
+
+/// <summary>One partial dispatch, for the list of recent ones on the Dispatch screen.</summary>
+public sealed record PalletDispatchDto(
+    int Id,
+    int PalletId,
+    string PalletBarcode,
+    string? ProductName,
+    string? ColorName,
+    int BagCount,
+    int PieceCount,
+    decimal Weight,
+    // It took the last bags, so the pallet shipped with it.
+    bool EmptiedPallet,
+    string DispatchedByName,
+    DateTimeOffset DispatchedAt,
+    DateTimeOffset? ReversedAt,
+    string? ReversedByName,
+    string? ReversalReason);
+
+/// <summary>
 /// Pallets (specification section 10).
 ///
 /// Declared here, implemented in Infrastructure.
@@ -265,6 +295,31 @@ public interface IPalletService
     Task<Result<PalletDto>> ReverseShipmentAsync(
         int palletId,
         ReverseShipmentRequest request,
+        int userId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Sends some of a finished pallet's bags out and leaves the rest on it, Partly
+    /// dispatched (section 19.47). Sending the last of them ships the pallet.
+    /// </summary>
+    Task<Result<PalletDto>> DispatchBagsAsync(
+        int palletId,
+        DispatchBagsRequest request,
+        int userId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>The latest partial dispatches, newest first.</summary>
+    Task<IReadOnlyList<PalletDispatchDto>> GetPartialDispatchesAsync(
+        int take = 10,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Takes a partial dispatch back: its bags go back on their pallet, and a pallet it
+    /// shipped is back in the factory.
+    /// </summary>
+    Task<Result<PalletDto>> ReversePartialDispatchAsync(
+        int dispatchId,
+        ReversePalletDispatchRequest request,
         int userId,
         CancellationToken cancellationToken = default);
 }

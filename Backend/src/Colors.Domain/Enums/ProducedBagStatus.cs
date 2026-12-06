@@ -16,6 +16,13 @@ public enum ProducedBagStatus
     Assigned = 2,
 
     /// <summary>
+    /// Sent out on its own, from a pallet that stayed behind with the rest of its bags
+    /// (specification section 19.47). Back to <see cref="Assigned"/> if that dispatch is
+    /// taken back.
+    /// </summary>
+    Dispatched = 5,
+
+    /// <summary>
     /// Torn, dirty or badly formed — it goes to the recycler, not onto a pallet
     /// (specification section 19.27). Its packaging was used, so it still counts there.
     /// </summary>

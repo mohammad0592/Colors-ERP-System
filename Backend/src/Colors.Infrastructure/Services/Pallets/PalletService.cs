@@ -521,6 +521,15 @@ public class PalletService(
             return Invalid("This bag has already been taken off.", "pallet.bagAlreadyTakenOff");
         }
 
+        // Gone already, in a partial dispatch: taking it back is the dispatch's own
+        // correction, not the pallet's (section 19.47).
+        if (assignment.PalletDispatchId is not null)
+        {
+            return Invalid(
+                "This bag has been dispatched. Take back its dispatch if it did not go.",
+                "pallet.bagDispatched");
+        }
+
         if (assignment.WoodenPallet.ShippedAt is not null)
         {
             return Invalid(
@@ -659,11 +668,218 @@ public class PalletService(
                 await NameAsync(pallet.Id, cancellationToken));
         }
 
+        // Its last bags left in a partial dispatch, which is what shipped it (section
+        // 19.47). That dispatch is taken back instead, so its bags come back with it.
+        var emptiedBy = await db.PalletDispatches.AnyAsync(
+            d => d.WoodenPalletId == pallet.Id && d.EmptiedPallet && d.ReversedAt == null,
+            cancellationToken);
+        if (emptiedBy)
+        {
+            return Invalid(
+                $"Pallet {await NameAsync(pallet.Id, cancellationToken)} went bag by bag. Take back the dispatch of its last bags instead.",
+                "pallet.shippedByPartialDispatch",
+                await NameAsync(pallet.Id, cancellationToken));
+        }
+
         pallet.ShippedAt = null;
         pallet.ShippedByUserId = null;
         pallet.ShippingReversedAt = timeProvider.GetUtcNow();
         pallet.ShippingReversedByUserId = userId;
         pallet.ShippingReversalReason = reason;
+
+        await db.SaveChangesAsync(cancellationToken);
+
+        return await LoadAsync(pallet.Id, cancellationToken);
+    }
+
+    // ---------- partial dispatch (section 19.47) ----------
+
+    public async Task<Result<PalletDto>> DispatchBagsAsync(
+        int palletId,
+        DispatchBagsRequest request,
+        int userId,
+        CancellationToken cancellationToken = default)
+    {
+        var wanted = (request.ProducedBagIds ?? []).Distinct().ToList();
+        if (wanted.Count == 0)
+        {
+            return Invalid("Scan or tick the bags that are going.", "pallet.chooseBagsToDispatch");
+        }
+
+        var pallet = await PalletQuery().FirstOrDefaultAsync(p => p.Id == palletId, cancellationToken);
+        if (pallet is null)
+        {
+            return PalletNotFound();
+        }
+
+        var name = await NameAsync(pallet.Id, cancellationToken);
+
+        // The same rules as sending the whole pallet: not cancelled, not gone, finished.
+        if (pallet.CancelledAt is not null)
+        {
+            return Invalid($"Pallet {name} was cancelled. It never held anything.", "pallet.cancelledNeverHeld", name);
+        }
+
+        if (pallet.ShippedAt is not null)
+        {
+            return Invalid($"Pallet {name} has already gone.", "pallet.alreadyGone", name);
+        }
+
+        if (pallet.CompletedAt is null && pallet.ClosedAt is null)
+        {
+            return Invalid(
+                $"Pallet {name} is still being built. Only a full or a closed pallet leaves.",
+                "pallet.notFinished",
+                name);
+        }
+
+        var onPallet = pallet.Assignments.Where(a => a.IsOnPallet).ToList();
+        var going = onPallet.Where(a => wanted.Contains(a.ProducedBagId)).ToList();
+
+        // Every bag named must be one standing on this pallet now. A bag from another
+        // pallet, or one already gone, is refused rather than quietly skipped: the man
+        // counted it into the lorry.
+        if (going.Count != wanted.Count)
+        {
+            return Invalid(
+                $"A bag chosen is not on pallet {name}, or has already gone. Check the bags and try again.",
+                "pallet.bagNotOnPallet",
+                name);
+        }
+
+        var now = timeProvider.GetUtcNow();
+        var emptied = going.Count == onPallet.Count;
+
+        var dispatch = new PalletDispatch
+        {
+            WoodenPalletId = pallet.Id,
+            DispatchedByUserId = userId,
+            DispatchedAt = now,
+            BagCount = going.Count,
+            PieceCount = going.Sum(a => a.ProducedBag.PieceCount),
+            Weight = going.Sum(a => a.ProducedBag.Weight),
+            EmptiedPallet = emptied,
+        };
+        db.PalletDispatches.Add(dispatch);
+
+        foreach (var assignment in going)
+        {
+            assignment.PalletDispatch = dispatch;
+            assignment.ProducedBag.Status = ProducedBagStatus.Dispatched;
+        }
+
+        // The last bags gone: the pallet has nothing left on it, and leaves the stock as
+        // shipped — the same as if it had gone whole.
+        if (emptied)
+        {
+            pallet.ShippedAt = now;
+            pallet.ShippedByUserId = userId;
+            pallet.ShippingReversedAt = null;
+            pallet.ShippingReversedByUserId = null;
+            pallet.ShippingReversalReason = null;
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+
+        return await LoadAsync(pallet.Id, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<PalletDispatchDto>> GetPartialDispatchesAsync(
+        int take = 10,
+        CancellationToken cancellationToken = default)
+    {
+        var dispatches = await db.PalletDispatches
+            .AsNoTracking()
+            .Include(d => d.WoodenPallet).ThenInclude(p => p.Product)
+            .Include(d => d.WoodenPallet).ThenInclude(p => p.Color)
+            .OrderByDescending(d => d.DispatchedAt)
+            .ThenByDescending(d => d.Id)
+            .Take(Math.Clamp(take, 1, 100))
+            .ToListAsync(cancellationToken);
+
+        var names = await UserNamesAsync(
+            dispatches.Select(d => d.DispatchedByUserId)
+                .Concat(dispatches.Where(d => d.ReversedByUserId is not null).Select(d => d.ReversedByUserId!.Value)),
+            cancellationToken);
+        var codes = await BarcodesForAsync(
+            BarcodeObjectType.Pallet, dispatches.Select(d => d.WoodenPalletId), cancellationToken);
+
+        return dispatches
+            .Select(d => new PalletDispatchDto(
+                d.Id,
+                d.WoodenPalletId,
+                codes.GetValueOrDefault(d.WoodenPalletId, string.Empty),
+                d.WoodenPallet.Product?.Name,
+                d.WoodenPallet.Color?.Name,
+                d.BagCount,
+                d.PieceCount,
+                d.Weight,
+                d.EmptiedPallet,
+                names.GetValueOrDefault(d.DispatchedByUserId, "—"),
+                d.DispatchedAt,
+                d.ReversedAt,
+                d.ReversedByUserId is null ? null : names.GetValueOrDefault(d.ReversedByUserId.Value, "—"),
+                d.ReversalReason))
+            .ToList();
+    }
+
+    public async Task<Result<PalletDto>> ReversePartialDispatchAsync(
+        int dispatchId,
+        ReversePalletDispatchRequest request,
+        int userId,
+        CancellationToken cancellationToken = default)
+    {
+        var reason = Trimmed(request.Reason);
+        if (reason is null)
+        {
+            return Invalid("Say why the bags are coming back.", "pallet.sayWhyBagsComingBack");
+        }
+
+        var dispatch = await db.PalletDispatches
+            .Include(d => d.Bags).ThenInclude(a => a.ProducedBag)
+            .Include(d => d.WoodenPallet)
+            .FirstOrDefaultAsync(d => d.Id == dispatchId, cancellationToken);
+        if (dispatch is null)
+        {
+            return Result<PalletDto>.Failure(
+                ErrorCode.NotFound, "This dispatch does not exist.", "pallet.dispatchNotFound");
+        }
+
+        if (dispatch.ReversedAt is not null)
+        {
+            return Invalid("This dispatch has already been taken back.", "pallet.dispatchAlreadyReversed");
+        }
+
+        var pallet = dispatch.WoodenPallet;
+
+        // Gone whole since, with the rest of its bags: those bags are on the lorry with
+        // the pallet, and coming back is the whole pallet's correction first.
+        if (pallet.ShippedAt is not null && !dispatch.EmptiedPallet)
+        {
+            var name = await NameAsync(pallet.Id, cancellationToken);
+            return Invalid(
+                $"Pallet {name} has gone whole since. Bring the pallet back first.",
+                "pallet.shippedSinceDispatch",
+                name);
+        }
+
+        // The bags go back on the pallet, as they were before the dispatch.
+        foreach (var assignment in dispatch.Bags)
+        {
+            assignment.PalletDispatchId = null;
+            assignment.ProducedBag.Status = ProducedBagStatus.Assigned;
+        }
+
+        // It took the last bags, and that shipped the pallet: the pallet is back too.
+        if (dispatch.EmptiedPallet)
+        {
+            pallet.ShippedAt = null;
+            pallet.ShippedByUserId = null;
+        }
+
+        dispatch.ReversedAt = timeProvider.GetUtcNow();
+        dispatch.ReversedByUserId = userId;
+        dispatch.ReversalReason = reason;
 
         await db.SaveChangesAsync(cancellationToken);
 
@@ -803,6 +1019,7 @@ public class PalletService(
     private static string BagRefusal(ProducedBag bag) => bag.Status switch
     {
         ProducedBagStatus.Assigned => "This bag is already on a pallet.",
+        ProducedBagStatus.Dispatched => "This bag has already been dispatched.",
         ProducedBagStatus.Defective => "This bag was marked defective.",
         _ => "This bag cannot go on a pallet.",
     };
@@ -899,6 +1116,7 @@ public class PalletService(
             .Include(p => p.ShiftLine).ThenInclude(l => l.ShiftReport).ThenInclude(r => r.Shift)
             .Include(p => p.Assignments).ThenInclude(a => a.ProducedBag)
                 .ThenInclude(b => b.ThermoProduction).ThenInclude(t => t.Roll)
+            .Include(p => p.Assignments).ThenInclude(a => a.PalletDispatch)
             .AsSplitQuery();
 
     private PalletSummaryDto ToSummary(
@@ -906,7 +1124,8 @@ public class PalletService(
         Dictionary<int, string> names,
         Dictionary<int, string> codes)
     {
-        var live = pallet.Assignments.Where(a => a.ReversedAt is null).ToList();
+        // On it while here; everything that went once gone (section 19.47).
+        var live = pallet.CountedBags().ToList();
 
         return new PalletSummaryDto(
             pallet.Id,
@@ -1031,7 +1250,8 @@ public class PalletService(
                         ? null
                         : names.GetValueOrDefault(a.ReversedByUserId.Value, "—"),
                     a.ReversedAt,
-                    a.ReversalReason))
+                    a.ReversalReason,
+                    a.PalletDispatch?.DispatchedAt))
                 .ToList());
     }
 

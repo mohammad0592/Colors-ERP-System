@@ -338,9 +338,10 @@ public class ProducedStockService(ColorsDbContext db) : IProducedStockService
         var bagIds = page.Select(b => b.Id).ToList();
         var onPallets = await db.BagPalletAssignments
             .Where(a => bagIds.Contains(a.ProducedBagId) && a.ReversedAt == null)
-            .Select(a => new { a.ProducedBagId, a.WoodenPalletId })
-            .ToDictionaryAsync(a => a.ProducedBagId, a => a.WoodenPalletId, cancellationToken);
-        var palletCodes = await CodesAsync(BarcodeObjectType.Pallet, onPallets.Values, cancellationToken);
+            .Select(a => new { a.ProducedBagId, a.WoodenPalletId, Dispatched = a.PalletDispatchId != null })
+            .ToDictionaryAsync(a => a.ProducedBagId, a => (a.WoodenPalletId, a.Dispatched), cancellationToken);
+        var palletCodes = await CodesAsync(
+            BarcodeObjectType.Pallet, onPallets.Values.Select(v => v.WoodenPalletId), cancellationToken);
 
         var items = page
             .Select(b => new ProducedStockItemDto(
@@ -356,8 +357,9 @@ public class ProducedStockService(ColorsDbContext db) : IProducedStockService
                 // bag barcodes exist for, and it would be lost the moment the bag went
                 // onto a pallet.
                 // The pallet by its code, the name it has everywhere (section 19.42).
-                onPallets.TryGetValue(b.Id, out var palletId)
-                    ? $"On {palletCodes.GetValueOrDefault(palletId, "a pallet")} · from roll {b.ThermoProduction.Roll.RollCode}"
+                // Sent out on its own still names the pallet it left from (section 19.47).
+                onPallets.TryGetValue(b.Id, out var onPallet)
+                    ? $"{(onPallet.Dispatched ? "Dispatched from" : "On")} {palletCodes.GetValueOrDefault(onPallet.WoodenPalletId, "a pallet")} · from roll {b.ThermoProduction.Roll.RollCode}"
                     : $"From roll {b.ThermoProduction.Roll.RollCode}",
                 b.Weight,
                 null,
@@ -437,7 +439,8 @@ public class ProducedStockService(ColorsDbContext db) : IProducedStockService
         var items = page
             .Select(p =>
             {
-                var live = p.Assignments.Where(a => a.ReversedAt is null).ToList();
+                // What stands on it now: not the bags sent out on their own (19.47).
+                var live = p.Assignments.Where(a => a.IsOnPallet).ToList();
 
                 return new ProducedStockItemDto(
                     "Pallet",
@@ -602,7 +605,8 @@ public class ProducedStockService(ColorsDbContext db) : IProducedStockService
             return Gone(barcode);
         }
 
-        var live = pallet.Assignments.Where(a => a.ReversedAt is null).ToList();
+        // What stands on it now: not the bags sent out on their own (19.47).
+        var live = pallet.Assignments.Where(a => a.IsOnPallet).ToList();
 
         // P in front of the code of the bags on it — PAB500B, PBB (section 19.26). The
         // pallet took its product and colour off its first bag, so they are the bags'.

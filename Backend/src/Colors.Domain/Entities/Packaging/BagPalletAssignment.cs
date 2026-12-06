@@ -40,6 +40,18 @@ public class BagPalletAssignment
 
     public string? ReversalReason { get; set; }
 
+    /// <summary>
+    /// The partial dispatch that took this bag off the pallet and out of the factory
+    /// (section 19.47). Null while the bag is still on the pallet — or went with the
+    /// whole pallet. Cleared again if that dispatch is taken back.
+    /// </summary>
+    public int? PalletDispatchId { get; set; }
+
+    public PalletDispatch? PalletDispatch { get; set; }
+
     /// <summary>True while this row still puts the bag on the pallet.</summary>
     public bool IsActive => ReversedAt is null;
+
+    /// <summary>Still standing on the pallet: put on, not taken off, not dispatched.</summary>
+    public bool IsOnPallet => ReversedAt is null && PalletDispatchId is null;
 }

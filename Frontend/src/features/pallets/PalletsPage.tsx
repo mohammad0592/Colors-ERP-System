@@ -12,7 +12,7 @@ import { RoleNames } from '../../lib/roles';
 import { LabelPrintScreen } from '../labels/LabelPrintScreen';
 import { colorsApi, productsApi } from '../master-data/api';
 import { shiftReportsApi } from '../shifts/api';
-import { formatDate } from '../shifts/shiftFormat';
+import { formatDate, formatMoment } from '../shifts/shiftFormat';
 import {
   justFinished,
   palletName,
@@ -38,6 +38,7 @@ const statuses: PalletStatus[] = [
   'Opened',
   'Completed',
   'ClosedNotFull',
+  'PartlyDispatched',
   'Shipped',
   'Cancelled',
 ];
@@ -442,6 +443,12 @@ export function PalletsPage(): ReactElement {
                           taken off by {bag.reversedByName} — {bag.reversalReason}
                         </span>
                       )}
+                      {/* Sent out on its own, from this pallet (section 19.47). */}
+                      {bag.isActive && bag.dispatchedAt !== null && (
+                        <span className="ms-2 rounded-full bg-brand-50 px-2 py-0.5 font-sans text-xs font-semibold text-brand-700">
+                          {t('dispatch.bagDispatched')} {formatMoment(bag.dispatchedAt)}
+                        </span>
+                      )}
                     </td>
                     <td className="px-4 py-3 font-mono text-xs">{bag.rollCode}</td>
                     <td className="px-4 py-3 text-end tabular-nums">{bag.pieceCount}</td>
@@ -449,20 +456,23 @@ export function PalletsPage(): ReactElement {
                     <td className="px-4 py-3">{bag.assignedByName}</td>
                     <td className="px-4 py-3">
                       <div className="flex justify-end">
-                        {bag.isActive && canReverse && open.status !== 'Shipped' && (
-                          <button
-                            type="button"
-                            className="min-h-9 rounded-control border border-line px-3 text-sm font-medium whitespace-nowrap text-ink-soft transition-colors hover:border-bad/40 hover:bg-bad-soft hover:text-bad"
-                            onClick={() => {
-                              setReversing({
-                                id: bag.assignmentId,
-                                barcode: bag.barcode,
-                              });
-                            }}
-                          >
-                            {t('pallets.takeItOff')}
-                          </button>
-                        )}
+                        {bag.isActive &&
+                          bag.dispatchedAt === null &&
+                          canReverse &&
+                          open.status !== 'Shipped' && (
+                            <button
+                              type="button"
+                              className="min-h-9 rounded-control border border-line px-3 text-sm font-medium whitespace-nowrap text-ink-soft transition-colors hover:border-bad/40 hover:bg-bad-soft hover:text-bad"
+                              onClick={() => {
+                                setReversing({
+                                  id: bag.assignmentId,
+                                  barcode: bag.barcode,
+                                });
+                              }}
+                            >
+                              {t('pallets.takeItOff')}
+                            </button>
+                          )}
                       </div>
                     </td>
                   </tr>

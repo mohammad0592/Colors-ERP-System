@@ -32,4 +32,10 @@ public enum PalletStatus
     /// dispatched like a full one.
     /// </summary>
     ClosedNotFull = 6,
+
+    /// <summary>
+    /// Finished, and some of its bags sent out on their own; the rest still on it, in
+    /// stock (specification section 19.47). When the last of them go, it is Shipped.
+    /// </summary>
+    PartlyDispatched = 7,
 }
