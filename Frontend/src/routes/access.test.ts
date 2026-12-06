@@ -263,10 +263,11 @@ describe('the shift configuration, one screen per line', () => {
 describe('the menu', () => {
   const production = navigation.find((group) => group.heading === 'nav.production');
 
-  it("splits Production into the three lines, in the factory's order", () => {
+  it("splits Production into the three lines, in the factory's order, with Quality after the thermo", () => {
     expect(production?.sections.map((section) => section.heading)).toEqual([
       'nav.extruder',
       'nav.thermoforming',
+      'nav.quality',
       'nav.recycle',
     ]);
     expect(
@@ -284,6 +285,7 @@ describe('the menu', () => {
         '/production/packaging',
         '/production/shift-config/thermo',
       ],
+      ['/quality'],
       ['/production/recycler', '/production/shift-config/recycler'],
     ]);
   });
@@ -295,5 +297,28 @@ describe('the menu', () => {
     expect(production?.items.map((item) => item.path)).not.toContain(
       '/production/dispatch',
     );
+  });
+});
+
+describe('Quality Control (section 19.46)', () => {
+  it('opens to the quality controller, the supervisor and the administrator, and no line operator', () => {
+    for (const role of [
+      RoleNames.QualityController,
+      RoleNames.Supervisor,
+      RoleNames.Administrator,
+    ] as const) {
+      expect(guardAllows('/quality', role)).toBe(true);
+    }
+
+    for (const role of [
+      RoleNames.ThermoOperator,
+      RoleNames.ExtruderOperator,
+      RoleNames.RecyclerOperator,
+    ] as const) {
+      expect(guardAllows('/quality', role)).toBe(false);
+    }
+
+    // And Master Data's weight ranges stay the administrator's.
+    expect(guardAllows('/master-data', RoleNames.QualityController)).toBe(false);
   });
 });

@@ -43,6 +43,12 @@ public static class RoleNames
     public const string RecyclerOperator = "RecyclerOperator";
 
     /// <summary>
+    /// Quality Control: takes samples from the rolls in the thermo and judges each on its
+    /// weight, cut, solidity and colour (section 19.46).
+    /// </summary>
+    public const string QualityController = "QualityController";
+
+    /// <summary>
     /// The computer the label printer hangs off — it prints the labels the tablets send
     /// (specification section 19.13). Sees the print queue and nothing else.
     /// </summary>
@@ -58,6 +64,7 @@ public static class RoleNames
         ExtruderOperator,
         ThermoOperator,
         RecyclerOperator,
+        QualityController,
         LabelPrinter,
     ];
 }

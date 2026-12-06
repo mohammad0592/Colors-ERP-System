@@ -17,6 +17,7 @@ import { PackagingPage } from './features/packaging/PackagingPage';
 import { PalletsPage } from './features/pallets/PalletsPage';
 import { RecipesPage } from './features/recipes/RecipesPage';
 import { PrintQueuePage } from './features/printing/PrintQueuePage';
+import { QualityPage } from './features/quality/QualityPage';
 import { RecyclerPage } from './features/recycler/RecyclerPage';
 import { ReportsPage } from './features/reports/ReportsPage';
 import {
@@ -69,6 +70,7 @@ const screens: { path: ScreenPath; element: ReactElement }[] = [
   { path: '/production/pallets', element: <PalletsPage /> },
   { path: '/production/packaging', element: <PackagingPage /> },
   { path: '/production/dispatch', element: <DispatchPage /> },
+  { path: '/quality', element: <QualityPage /> },
   { path: '/production/recycler', element: <RecyclerPage /> },
   {
     path: '/production/shift-config/extruder',

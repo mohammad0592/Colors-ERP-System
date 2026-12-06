@@ -10,7 +10,8 @@ import { ApiError } from '../../lib/apiClient';
 import { RoleNames } from '../../lib/roles';
 import { shiftReportsApi } from '../shifts/api';
 import { formatDate } from '../shifts/shiftFormat';
-import { thermoApi, type ThermoRunDto } from './api';
+import { failureKeys } from '../quality/api';
+import { thermoApi, type ThermoRunDto, type ThermoRunSummaryDto } from './api';
 import { LeaveUnfinishedDialog } from './LeaveUnfinishedDialog';
 import { StartRunDialog } from './StartRunDialog';
 
@@ -50,6 +51,9 @@ export function ThermoProductionPage(): ReactElement {
     queryKey: ['thermo-runs', openOnly, 'current-shift'],
     // Still-to-count is a queue and crosses shifts; the full list is this shift (19.6).
     queryFn: () => thermoApi.runs(openOnly, !openOnly),
+    // Asked again every half minute, so a failed quality sample reaches the operator at the
+    // machine without anybody reloading the page (section 19.46).
+    refetchInterval: 30_000,
   });
 
   const availableRolls = useQuery({
@@ -159,6 +163,13 @@ export function ThermoProductionPage(): ReactElement {
           {actionError}
         </p>
       )}
+
+      {/* A failed quality sample, on a roll still in the machine (section 19.46). */}
+      {runs.data
+        .filter((run) => !run.isFinished && run.qualityWarning !== null)
+        .map((run) => (
+          <QualityWarningBanner key={run.id} rollCode={run.rollCode} run={run} />
+        ))}
 
       {justStarted !== null && (
         <p className="mb-4 rounded-control border border-s-4 border-ok/30 border-s-ok bg-ok-soft px-4 py-3 text-sm font-medium text-ok">
@@ -415,5 +426,35 @@ function Chip({
     >
       {label}
     </button>
+  );
+}
+
+/**
+ * Quality Control found a problem with a roll in the machine (section 19.46). It says what
+ * failed, and stays until a later sample of the roll passes — the proof the fix worked.
+ */
+function QualityWarningBanner({
+  rollCode,
+  run,
+}: {
+  rollCode: string;
+  run: ThermoRunSummaryDto;
+}): ReactElement | null {
+  const { t } = useTranslation();
+  const warning = run.qualityWarning;
+  if (warning === null) {
+    return null;
+  }
+
+  return (
+    <p
+      role="alert"
+      className="mb-4 rounded-control border border-s-4 border-bad/30 border-s-bad bg-bad-soft px-4 py-3 text-sm text-bad"
+    >
+      <strong>{t('quality.warningTitle')}</strong> — {t('term.roll')}{' '}
+      <span className="font-mono font-semibold">{rollCode}</span>, {t('quality.sample')}{' '}
+      {warning.sampleNumber}: {warning.failures.map((f) => t(failureKeys[f])).join(', ')}.{' '}
+      {t('quality.warningFix')}
+    </p>
   );
 }

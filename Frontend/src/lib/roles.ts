@@ -17,6 +17,8 @@ export const RoleNames = {
   ExtruderOperator: 'ExtruderOperator',
   ThermoOperator: 'ThermoOperator',
   RecyclerOperator: 'RecyclerOperator',
+  /** Samples the rolls in the thermo (section 19.46). */
+  QualityController: 'QualityController',
   /** The computer with the label printer (section 19.13). */
   LabelPrinter: 'LabelPrinter',
 } as const;
@@ -32,6 +34,7 @@ export const roleLabels: Record<RoleName, string> = {
   ExtruderOperator: 'Extruder Operator',
   ThermoOperator: 'Thermo Operator',
   RecyclerOperator: 'Recycler Operator',
+  QualityController: 'Quality Controller',
   LabelPrinter: 'Label Printer',
 };
 

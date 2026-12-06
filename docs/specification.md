@@ -361,9 +361,10 @@ counting and testing what came out, and building the pallets.
 | Extruder Operator | Creates batches and rolls, prints roll barcodes, weighs the rolls and records the **roll test reports** — plate weight, four thickness readings, absorbency. Sees the materials and the rolls in Inventory — **not** the bags or pallets (19.32) | 1 |
 | Thermo Operator | Consumes rolls, records forming, **counts the bags** and records the **thermo test reports**, builds the pallets and records the packaging, fills in his line's shift configuration. Sees the packing material, rolls, bags and pallets in Inventory — **not** the raw material (19.32) | 2 |
 | Recycler Operator | Records scrap and recycled output | 3 |
+| Quality Controller | Takes samples of the rolls in the thermo and judges each on weight, cut, solid and colour; a failed sample warns the thermo operator (19.46) | 2 |
 | **Label Printer** | The computer the label printer hangs off — prints the labels the tablets send. Sees the Print Queue and nothing else (19.13) | — |
 
-*(The tests were once called "Quality Control" in the old documents. That name is wrong — nobody approves or rejects anything. The tests record measurements, and production continues either way.)*
+*(The tests were once called "Quality Control" in the old documents. That name is wrong — nobody approves or rejects anything. The tests record measurements, and production continues either way. Quality Control itself came later as its own job (19.46): it samples the rolls in the thermo and warns, and it still stops nothing.)*
 
 ### A role is a job someone holds
 
@@ -1815,7 +1816,7 @@ The operators do **not** get this screen. Each of them gets a small screen showi
 
 ## 19. The next round
 
-Forty-five changes, from watching the factory use the system. They are written here rather
+Forty-six changes, from watching the factory use the system. They are written here rather
 than kept in a message so none of them is lost, and so the decisions behind them are
 recorded next to the rules they change.
 
@@ -3132,6 +3133,45 @@ that waits through its whole time is marked as never opened, saying the shift be
 still being finished.
 
 **Columns added:** `ShiftLines.DoneAt` and `DoneByUserId`, both or neither.
+
+### 19.46 Quality Control samples the rolls in the thermo
+
+**Built.** A new section, **Quality Control**, for a new job, the **Quality Controller**. The
+supervisor and the administrator may use it too.
+
+**Which rolls.** A roll appears the moment it goes into the thermo, and stays while it is
+formed. Once it leaves the machine it moves to a list below — the rolls out of the machine
+on the open shift — where its samples are read but no more are taken.
+
+**A sample.** *Take a sample* asks for four things:
+
+| | How it is given | Passes when |
+|---|---|---|
+| Weight | one piece, in grams | inside the product's range, ends included |
+| Cut | Bad, Acceptable or Good | Acceptable or Good |
+| Solid | Bad, Acceptable or Good | Acceptable or Good |
+| Colour | Pure colour or Mixed colour | Pure colour |
+
+A sample **passes only when all four do**. A roll may be sampled as many times as Quality
+Control likes; the samples are numbered 1, 2, 3 within the run. The dialog shows the verdict
+as it is filled in; the server judges the sample that is saved. Each sample keeps who took
+it, when, a note, and **the range it was judged by** — a range changed later does not turn a
+sample that passed into one that failed.
+
+**The warning.** When a roll's latest sample fails, the thermoforming screen shows a warning
+on that roll — which sample, and what failed it — telling the operator to fix the problem.
+It stays until **a later sample of the same roll passes**, the proof the fix worked. A
+warning stops nothing: the machine keeps running while the operator puts it right.
+
+**Weight ranges.** Each product's acceptable weight for one piece — a minimum and a maximum
+in grams — is set in **Master Data**, on a new **Weight ranges** tab, by the administrator.
+Both ends or neither. A sample of a product with no range cannot be judged, and Quality
+Control is told to have it set first.
+
+**Taking back a wrong start** (19.27) removes the run's samples with it: they were samples
+of a roll that was never meant to be in the machine.
+
+**Tables added:** `QualitySamples`; on `Products`, `MinPieceWeight` and `MaxPieceWeight`.
 
 ---
 ---

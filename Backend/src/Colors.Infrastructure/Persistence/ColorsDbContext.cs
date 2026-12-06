@@ -60,6 +60,7 @@ public class ColorsDbContext(DbContextOptions<ColorsDbContext> options)
     // Line 2, thermoforming — specification section 9.
     public DbSet<ThermoProduction> ThermoProductions => Set<ThermoProduction>();
     public DbSet<ThermoTestReport> ThermoTestReports => Set<ThermoTestReport>();
+    public DbSet<QualitySample> QualitySamples => Set<QualitySample>();
     public DbSet<ThermoBagAddition> ThermoBagAdditions => Set<ThermoBagAddition>();
     public DbSet<ProducedBag> ProducedBags => Set<ProducedBag>();
     public DbSet<BagNumberCounter> BagNumberCounters => Set<BagNumberCounter>();

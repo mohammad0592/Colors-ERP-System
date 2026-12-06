@@ -543,7 +543,15 @@ namespace Colors.Infrastructure.Persistence.Migrations
                     b.Property<int>("LargeBagsPerBag")
                         .HasColumnType("integer");
 
+                    b.Property<decimal?>("MaxPieceWeight")
+                        .HasPrecision(9, 3)
+                        .HasColumnType("numeric(9,3)");
+
                     b.Property<decimal?>("MaxThickness")
+                        .HasPrecision(9, 3)
+                        .HasColumnType("numeric(9,3)");
+
+                    b.Property<decimal?>("MinPieceWeight")
                         .HasPrecision(9, 3)
                         .HasColumnType("numeric(9,3)");
 
@@ -580,6 +588,8 @@ namespace Colors.Infrastructure.Persistence.Migrations
 
                     b.ToTable("Products", null, t =>
                         {
+                            t.HasCheckConstraint("ck_products_piece_weight_range", "(\"MinPieceWeight\" IS NULL AND \"MaxPieceWeight\" IS NULL) OR (\"MinPieceWeight\" > 0 AND \"MaxPieceWeight\" >= \"MinPieceWeight\")");
+
                             t.HasCheckConstraint("ck_products_thickness_range", "(\"MinThickness\" IS NULL OR \"MinThickness\" > 0) AND (\"MaxThickness\" IS NULL OR \"MaxThickness\" > 0) AND (\"MinThickness\" IS NULL OR \"MaxThickness\" IS NULL OR \"MinThickness\" <= \"MaxThickness\")");
                         });
                 });
@@ -1112,6 +1122,76 @@ namespace Colors.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_produced_bags_positive", "\"Weight\" > 0 AND \"PieceCount\" > 0");
 
                             t.HasCheckConstraint("ck_produced_bags_removed_together", "(\"RemovedAt\" IS NULL) = (\"RemovedByUserId\" IS NULL) AND (\"RemovedAt\" IS NULL) = (\"RemovalReason\" IS NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("Colors.Domain.Entities.Production.QualitySample", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Colour")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("Cut")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<decimal>("MaxPieceWeight")
+                        .HasPrecision(9, 3)
+                        .HasColumnType("numeric(9,3)");
+
+                    b.Property<decimal>("MinPieceWeight")
+                        .HasPrecision(9, 3)
+                        .HasColumnType("numeric(9,3)");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<bool>("Passed")
+                        .HasColumnType("boolean");
+
+                    b.Property<decimal>("PieceWeight")
+                        .HasPrecision(9, 3)
+                        .HasColumnType("numeric(9,3)");
+
+                    b.Property<int>("SampleNumber")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Solid")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<DateTimeOffset>("TakenAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("TakenByUserId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("ThermoProductionId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TakenByUserId");
+
+                    b.HasIndex("ThermoProductionId", "SampleNumber")
+                        .IsUnique()
+                        .HasDatabaseName("ux_quality_samples_run_number");
+
+                    b.ToTable("QualitySamples", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_quality_samples_range", "\"MinPieceWeight\" > 0 AND \"MaxPieceWeight\" >= \"MinPieceWeight\"");
+
+                            t.HasCheckConstraint("ck_quality_samples_weight_positive", "\"PieceWeight\" > 0");
                         });
                 });
 
@@ -2629,6 +2709,23 @@ namespace Colors.Infrastructure.Persistence.Migrations
                     b.Navigation("ThermoProduction");
                 });
 
+            modelBuilder.Entity("Colors.Domain.Entities.Production.QualitySample", b =>
+                {
+                    b.HasOne("Colors.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("TakenByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Colors.Domain.Entities.Production.ThermoProduction", "ThermoProduction")
+                        .WithMany("QualitySamples")
+                        .HasForeignKey("ThermoProductionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("ThermoProduction");
+                });
+
             modelBuilder.Entity("Colors.Domain.Entities.Production.RecyclerProduction", b =>
                 {
                     b.HasOne("Colors.Infrastructure.Identity.ApplicationUser", null)
@@ -3079,6 +3176,8 @@ namespace Colors.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("Colors.Domain.Entities.Production.ThermoProduction", b =>
                 {
                     b.Navigation("Bags");
+
+                    b.Navigation("QualitySamples");
 
                     b.Navigation("TestReport");
                 });

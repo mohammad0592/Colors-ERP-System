@@ -44,7 +44,21 @@ export interface ThermoRunSummaryDto {
   /** Taken out before it was finished, and why (section 19.23). */
   leftUnfinished: boolean;
   unfinishedReason: string | null;
+  /**
+   * Quality Control's latest sample of this roll failed (section 19.46): what failed it,
+   * until a later sample passes. Null when there is nothing to fix.
+   */
+  qualityWarning: QualityWarningDto | null;
 }
+
+/** What failed a roll's latest quality sample: weight, cut, solid, colour. */
+export interface QualityWarningDto {
+  sampleNumber: number;
+  failures: QualityFailure[];
+  takenAt: string;
+}
+
+export type QualityFailure = 'weight' | 'cut' | 'solid' | 'colour';
 
 export interface ThermoTestReportDto {
   id: number;

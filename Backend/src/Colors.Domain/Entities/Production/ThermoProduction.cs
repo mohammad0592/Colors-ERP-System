@@ -55,6 +55,9 @@ public class ThermoProduction
 
     public List<ProducedBag> Bags { get; set; } = [];
 
+    /// <summary>The samples Quality Control took while it formed (section 19.46).</summary>
+    public List<QualitySample> QualitySamples { get; set; } = [];
+
     /// <summary>
     /// الزمن الكلي on the paper form — the total time in the machine. Calculated from
     /// the two timestamps on this row, both of which come from a scan and neither of

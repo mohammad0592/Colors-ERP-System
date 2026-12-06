@@ -14,6 +14,7 @@ import { LookupTab } from './LookupTab';
 import { MaterialsTab } from './MaterialsTab';
 import { ProductCodesTab } from './ProductCodesTab';
 import { ProductsTab } from './ProductsTab';
+import { QualityRangesTab } from './QualityRangesTab';
 
 type TabId =
   | 'rawMaterials'
@@ -24,6 +25,7 @@ type TabId =
   | 'products'
   | 'productCodes'
   | 'productTypes'
+  | 'weightRanges'
   | 'lines'
   | 'shifts';
 
@@ -39,6 +41,8 @@ const tabs: { id: TabId; label: TranslationKey }[] = [
   // The code on every bag of a product in a colour (section 19.25).
   { id: 'productCodes', label: 'md.productCodes' },
   { id: 'productTypes', label: 'md.productTypes' },
+  // What one piece of each product should weigh, for Quality Control (section 19.46).
+  { id: 'weightRanges', label: 'md.weightRanges' },
   { id: 'lines', label: 'md.lines' },
   { id: 'shifts', label: 'md.shiftsTab' },
 ];
@@ -80,6 +84,7 @@ export function MasterDataPage(): ReactElement {
       </div>
 
       {tab === 'rawMaterials' && <MaterialsTab key="raw" raw />}
+      {tab === 'weightRanges' && <QualityRangesTab />}
       {tab === 'packagingMaterials' && <MaterialsTab key="packaging" raw={false} />}
 
       {tab === 'units' && (

@@ -15,6 +15,7 @@ const paths: Record<string, string> = {
   issue: 'M12 21V9m0 0l-4 4m4-4l4 4M4 7V5a2 2 0 012-2h12a2 2 0 012 2v2',
   roll: 'M4 7c0-2 3.6-3 8-3s8 1 8 3-3.6 3-8 3-8-1-8-3zM4 7v10c0 2 3.6 3 8 3s8-1 8-3V7',
   test: 'M9 3h6M10 3v6l-5 9a2 2 0 002 3h10a2 2 0 002-3l-5-9V3',
+  quality: 'M12 3l7 3v5c0 4.5-3 8.5-7 10-4-1.5-7-5.5-7-10V6zM8.5 12l2.5 2.5 4.5-5',
   thermo: 'M6 4h12v6a6 6 0 01-6 6 6 6 0 01-6-6zM4 20h16M8 16v4M16 16v4',
   pallet: 'M3 15h18M3 19h18M6 15V9h5v6M13 15V9h5v6M8 9V5h8v4',
   packaging: 'M3 8l9-5 9 5v8l-9 5-9-5zM3 8l9 5 9-5M12 13v9M7.5 5.5l9 5',

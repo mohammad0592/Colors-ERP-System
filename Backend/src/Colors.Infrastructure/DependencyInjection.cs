@@ -8,6 +8,7 @@ using Colors.Application.Features.MaterialIssue;
 using Colors.Application.Features.Production;
 using Colors.Application.Features.MasterData;
 using Colors.Application.Features.Packaging;
+using Colors.Application.Features.Quality;
 using Colors.Application.Features.Recycler;
 using Colors.Application.Features.Reports;
 using Colors.Application.Features.Pallets;
@@ -31,6 +32,7 @@ using Colors.Infrastructure.Services.MaterialIssue;
 using Colors.Infrastructure.Services.Production;
 using Colors.Infrastructure.Services.ShiftSchedule;
 using Colors.Infrastructure.Services.Packaging;
+using Colors.Infrastructure.Services.Quality;
 using Colors.Infrastructure.Services.Recycler;
 using Colors.Infrastructure.Services.Reports;
 using Colors.Infrastructure.Services.Pallets;
@@ -179,6 +181,7 @@ public static class DependencyInjection
 
         // Line 3, the recycler (specification section 11).
         services.AddScoped<IRecyclerService, RecyclerService>();
+        services.AddScoped<IQualityService, QualityService>();
 
         // Rolls, bags and pallets as stock, and the labels that go on them
         // (specification sections 8 to 12).

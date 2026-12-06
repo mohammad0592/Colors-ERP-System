@@ -35,7 +35,10 @@ public sealed record ThermoRunSummaryDto(
     // Taken out before it was finished, and why (section 19.23). The roll went back to
     // stock as Not completed; its scrap is said on the run that finishes it.
     bool LeftUnfinished,
-    string? UnfinishedReason);
+    string? UnfinishedReason,
+    // Quality Control's latest sample of this roll failed (section 19.46): the operator is
+    // told what to fix, until a later sample passes. Null when there is nothing to fix.
+    Quality.QualityWarningDto? QualityWarning = null);
 
 public sealed record ThermoTestReportDto(
     int Id,

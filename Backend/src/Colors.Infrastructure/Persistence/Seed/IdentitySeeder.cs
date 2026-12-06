@@ -26,6 +26,7 @@ public static class IdentitySeeder
         [RoleNames.ExtruderOperator] = "Line 1 — batches and rolls, weighing them and testing them.",
         [RoleNames.ThermoOperator] = "Line 2 — forming rolls, counting and testing what came out, pallets and packaging.",
         [RoleNames.RecyclerOperator] = "Line 3 — records scrap weight and recycled output.",
+        [RoleNames.QualityController] = "Quality Control — samples the rolls in the thermo: weight, cut, solid, colour.",
         [RoleNames.LabelPrinter] = "The computer with the label printer — prints the labels the tablets send.",
     };
 

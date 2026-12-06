@@ -7,6 +7,7 @@ using Colors.Domain.Common;
 using Colors.Domain.Enums;
 using Colors.Infrastructure.Identity;
 using Colors.Infrastructure.Persistence;
+using Colors.Infrastructure.Services.Quality;
 using Microsoft.EntityFrameworkCore;
 
 namespace Colors.Infrastructure.Services.Thermo;
@@ -49,6 +50,7 @@ public class ThermoService(
         var codes = await BarcodesForAsync(
             BarcodeObjectType.Roll, runs.Select(p => p.RollId), cancellationToken);
         var earlier = await UnfinishedRuns.ForRollsAsync(db, runs.Select(p => p.RollId), cancellationToken);
+        var warnings = await QualityWarnings.ForRunsAsync(db, runs.Select(p => p.Id).ToList(), cancellationToken);
 
         return runs
             .Select(p => new ThermoRunSummaryDto(
@@ -76,7 +78,8 @@ public class ThermoService(
                 p.Roll.Weight,
                 ThermoScrap.For(p, earlier[p.RollId].PlatesKg),
                 p.LeftUnfinished,
-                p.UnfinishedReason))
+                p.UnfinishedReason,
+                warnings.GetValueOrDefault(p.Id)))
             .ToList();
     }
 
@@ -623,8 +626,11 @@ public class ThermoService(
             .AnyAsync(p => p.RollId == run.RollId && p.Id != run.Id, cancellationToken);
         run.Roll.Status = workedBefore ? RollStatus.NotCompleted : RollStatus.Available;
 
-        // The run made nothing and nothing hangs off it, so it goes. The audit log keeps
-        // that it happened, who took it back and why.
+        // The run made nothing and nothing hangs off it, so it goes — with any quality
+        // samples taken of a roll that was never meant to be in the machine (section
+        // 19.46). The audit log keeps that it happened, who took it back and why.
+        db.QualitySamples.RemoveRange(
+            await db.QualitySamples.Where(s => s.ThermoProductionId == run.Id).ToListAsync(cancellationToken));
         db.ThermoProductions.Remove(run);
         db.AuditEntries.Add(new AuditEntry
         {

@@ -71,6 +71,7 @@ public class ProductConfiguration : IEntityTypeConfiguration<Product>
     public void Configure(EntityTypeBuilder<Product> builder)
     {
         builder.ToTable("Products", t =>
+        {
             // A thickness is more than nothing, and a range cannot end before it starts.
             // Either end may be missing on its own: "more than 3 mm" has no top.
             t.HasCheckConstraint(
@@ -78,13 +79,23 @@ public class ProductConfiguration : IEntityTypeConfiguration<Product>
                 "(\"MinThickness\" IS NULL OR \"MinThickness\" > 0) "
                 + "AND (\"MaxThickness\" IS NULL OR \"MaxThickness\" > 0) "
                 + "AND (\"MinThickness\" IS NULL OR \"MaxThickness\" IS NULL "
-                + "OR \"MinThickness\" <= \"MaxThickness\")"));
+                + "OR \"MinThickness\" <= \"MaxThickness\")");
+
+            // A piece's weight range for quality samples (section 19.46): both ends or
+            // neither, each more than nothing, and the bottom not above the top.
+            t.HasCheckConstraint(
+                "ck_products_piece_weight_range",
+                "(\"MinPieceWeight\" IS NULL AND \"MaxPieceWeight\" IS NULL) "
+                + "OR (\"MinPieceWeight\" > 0 AND \"MaxPieceWeight\" >= \"MinPieceWeight\")");
+        });
         builder.Property(e => e.Name).IsRequired().HasMaxLength(100);
         builder.Property(e => e.ArabicName).HasMaxLength(100);
 
         // The same precision as the readings it is compared with.
         builder.Property(e => e.MinThickness).HasPrecision(9, 3);
         builder.Property(e => e.MaxThickness).HasPrecision(9, 3);
+        builder.Property(e => e.MinPieceWeight).HasPrecision(9, 3);
+        builder.Property(e => e.MaxPieceWeight).HasPrecision(9, 3);
         builder.HasIndex(e => e.Name).IsUnique().HasDatabaseName("ux_products_name");
 
 

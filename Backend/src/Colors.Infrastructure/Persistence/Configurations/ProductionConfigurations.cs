@@ -387,3 +387,44 @@ public class RecyclerProductionConfiguration : IEntityTypeConfiguration<Recycler
             .OnDelete(DeleteBehavior.Restrict);
     }
 }
+
+public class QualitySampleConfiguration : IEntityTypeConfiguration<QualitySample>
+{
+    public void Configure(EntityTypeBuilder<QualitySample> builder)
+    {
+        builder.ToTable("QualitySamples", t =>
+        {
+            // A piece weighs something, and the range it was judged by is a real range
+            // (section 19.46).
+            t.HasCheckConstraint("ck_quality_samples_weight_positive", "\"PieceWeight\" > 0");
+            t.HasCheckConstraint(
+                "ck_quality_samples_range",
+                "\"MinPieceWeight\" > 0 AND \"MaxPieceWeight\" >= \"MinPieceWeight\"");
+        });
+
+        builder.Property(e => e.PieceWeight).HasPrecision(9, 3);
+        builder.Property(e => e.MinPieceWeight).HasPrecision(9, 3);
+        builder.Property(e => e.MaxPieceWeight).HasPrecision(9, 3);
+        builder.Property(e => e.Notes).HasMaxLength(500);
+
+        // Stored as words, so the table reads the way the screen does.
+        builder.Property(e => e.Cut).HasConversion<string>().HasMaxLength(20);
+        builder.Property(e => e.Solid).HasConversion<string>().HasMaxLength(20);
+        builder.Property(e => e.Colour).HasConversion<string>().HasMaxLength(20);
+
+        // Numbered within the run: no two samples of a roll share a number.
+        builder.HasIndex(e => new { e.ThermoProductionId, e.SampleNumber })
+            .IsUnique()
+            .HasDatabaseName("ux_quality_samples_run_number");
+
+        builder.HasOne(e => e.ThermoProduction)
+            .WithMany(p => p.QualitySamples)
+            .HasForeignKey(e => e.ThermoProductionId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne<ApplicationUser>()
+            .WithMany()
+            .HasForeignKey(e => e.TakenByUserId)
+            .OnDelete(DeleteBehavior.Restrict);
+    }
+}

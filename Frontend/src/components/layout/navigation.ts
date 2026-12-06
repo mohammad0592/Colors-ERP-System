@@ -100,6 +100,11 @@ const layout: {
         ],
       },
       {
+        // Samples of the rolls in the thermo (section 19.46).
+        heading: 'nav.quality',
+        items: [{ label: 'nav.qualityControl', path: '/quality', icon: 'quality' }],
+      },
+      {
         heading: 'nav.recycle',
         items: [
           { label: 'nav.recycler', path: '/production/recycler', icon: 'recycler' },

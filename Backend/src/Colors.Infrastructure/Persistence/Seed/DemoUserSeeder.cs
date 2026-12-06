@@ -38,6 +38,7 @@ public static class DemoUserSeeder
 
         new("TST001", "صدام نجوم", [RoleNames.ThermoOperator]),
         new("REC001", "محمد حمدان", [RoleNames.RecyclerOperator]),
+        new("QC001", "Quality Controller", [RoleNames.QualityController]),
     ];
 
     public static async Task SeedAsync(IServiceProvider services)

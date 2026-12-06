@@ -97,6 +97,15 @@ public class Product : MasterEntity
     public decimal? MaxThickness { get; set; }
 
     /// <summary>
+    /// What one piece of this product should weigh, in grams, for a quality sample to pass
+    /// (specification section 19.46). Both or neither: a product without a range cannot
+    /// have its samples judged, and Quality Control is told to have it set first.
+    /// </summary>
+    public decimal? MinPieceWeight { get; set; }
+
+    public decimal? MaxPieceWeight { get; set; }
+
+    /// <summary>
     /// Whether a roll measured at this average thickness is what this product asks for.
     /// Null when there is no range to judge it against — which is not the same as
     /// failing, and must not be shown as if it were.
