@@ -953,9 +953,39 @@ public class ThermoTests(DatabaseFixture fixture)
         Assert.True(await db.AuditEntries.AnyAsync(
             a => a.ObjectType == "Roll" && a.ObjectId == roll.Id && a.Details!.Contains("Scanned the wrong roll")));
 
+        // The product named as it went in was part of the mistake: it goes too, so the roll
+        // is asked for its product again rather than stuck with the wrong one.
+        Assert.Null((await db.Rolls.AsNoTracking().SingleAsync(r => r.Id == roll.Id)).ProductId);
+
+        var unnamed = await service.StartRunAsync(
+            new StartThermoRunRequest(roll.Barcode, null, ids.ThermoShiftLineId, null, null), ids.UserId);
+        Assert.Equal("thermo.chooseProduct", unnamed.MessageCode);
+
         // And it may go in again, the right way.
         Assert.True((await service.StartRunAsync(
-            new StartThermoRunRequest(roll.Barcode, null, ids.ThermoShiftLineId, null, null), ids.UserId)).IsSuccess);
+            new StartThermoRunRequest(roll.Barcode, null, ids.ThermoShiftLineId, null, null, ids.NormalProductId),
+            ids.UserId)).IsSuccess);
+    }
+
+    [Fact]
+    public async Task A_wrong_start_of_a_roll_already_formed_keeps_its_product()
+    {
+        await using var db = fixture.CreateContext();
+        var ids = await FactoryData.CreateAsync(db, "WRS1");
+        var roll = await AvailableRollAsync(db, ids, "WRS1");
+        var service = NewService(db);
+
+        // Formed once and taken out unfinished: bags of its product exist.
+        var first = await StartAsync(service, ids, roll);
+        await service.LeaveUnfinishedAsync(first.Id, new LeaveRunUnfinishedRequest("Mould jammed"));
+
+        var second = await StartAsync(service, ids, roll);
+        var undone = await service.UndoStartAsync(second.Id, new UndoThermoStartRequest("Wrong roll"), ids.UserId);
+
+        Assert.True(undone.IsSuccess, undone.Message);
+        var after = await db.Rolls.AsNoTracking().SingleAsync(r => r.Id == roll.Id);
+        Assert.Equal(RollStatus.NotCompleted, after.Status);
+        Assert.Equal(ids.NormalProductId, after.ProductId);
     }
 
     [Fact]

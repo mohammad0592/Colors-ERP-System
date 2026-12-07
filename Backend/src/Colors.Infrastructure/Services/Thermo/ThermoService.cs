@@ -626,6 +626,17 @@ public class ThermoService(
             .AnyAsync(p => p.RollId == run.RollId && p.Id != run.Id, cancellationToken);
         run.Roll.Status = workedBefore ? RollStatus.NotCompleted : RollStatus.Available;
 
+        // The product was named when the roll went in (section 19.17), and the start was a
+        // mistake — so was the product. A roll never formed has made nothing of it, and
+        // left with it, the roll could only ever go in again as that product: the start
+        // screen asks for one only when the roll has none. A roll formed on an earlier run
+        // keeps it — bags of that product exist.
+        if (!workedBefore)
+        {
+            run.Roll.ProductId = null;
+            run.Roll.Product = null;
+        }
+
         // The run made nothing and nothing hangs off it, so it goes — with any quality
         // samples taken of a roll that was never meant to be in the machine (section
         // 19.46). The audit log keeps that it happened, who took it back and why.

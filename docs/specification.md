@@ -2611,6 +2611,12 @@ and the run comes off the list. It made nothing, so it is removed rather than ma
 audit log keeps that it happened, who did it and why. A roll already taken out was formed,
 and is left unfinished instead (19.23).
 
+The product named as the roll went in (19.17) goes with the start: the product was part of
+the mistake, and kept, the roll could only go in again as that product, because the start
+screen asks for one only when a roll has none. A roll formed on an earlier run keeps its
+product — bags of it exist. Rolls taken back before this was put right had kept theirs, and
+were cleared once, where no run remained on them.
+
 **Bags marked defective** (thermo and packing operators, supervisor, administrator), from the
 stock list. Only a bag waiting for a pallet; one on a pallet is taken off it first. It goes
 to the recycler and never onto a pallet. Its packaging was used, so it still counts there.
