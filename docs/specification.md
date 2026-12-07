@@ -1820,7 +1820,7 @@ The operators do **not** get this screen. Each of them gets a small screen showi
 
 ## 19. The next round
 
-Forty-eight changes, from watching the factory use the system. They are written here rather
+Forty-nine changes, from watching the factory use the system. They are written here rather
 than kept in a message so none of them is lost, and so the decisions behind them are
 recorded next to the rules they change.
 
@@ -3269,6 +3269,33 @@ those two and the supervisor. Issuing: the storekeepers, as for any raw material
 
 **Tables added:** `RecycledContainers` (taking the place of `RecyclerProductions`),
 `RecycledContainerDraws`, `ContainerNumberCounters`.
+
+### 19.49 The product is set once for the shift, not chosen for every roll
+
+**Built.** The thermo screen has, at its top, **the product on the machine** for the thermo
+line of the open shift. It is chosen once, and **every roll put in takes it**: the put-in
+screen shows it and no longer asks. The mould on the machine is the product, and it is
+changed rarely — choosing it again for every roll was the same answer typed over and over.
+
+**It resets with the shift.** It is kept on the thermo line of the shift, on the server, so
+every tablet shows the same product; the next shift is a new line with nothing set, and its
+first roll cannot go in until somebody says what the machine is making. This is what 19.17's
+"chosen for every roll" was guarding against — rolls going in under yesterday's mould with
+nobody having chosen it — kept, at the shift rather than the roll.
+
+**A roll that does not make it is refused.** A roll whose recipe does not make the product on
+the machine — an absorbent roll while a normal plate is set — is refused, with the roll, its
+recipe and the product named. It is not given another product: the mould is what is being
+made. The operator puts in a roll that makes it, or changes the product first. A roll that
+already has its product — formed before and back unfinished (19.23) — keeps its own.
+
+**Changing it.** The thermo operator, the supervisor or the administrator. The first choice of
+a shift goes straight in; a change asks first, since every roll after is the new product and
+its bags carry its code. **Each setting is kept** — the product, who set it and when — and
+the screen shows the latest under the box, with the shift's changes a press away. Setting the
+same product again changes nothing.
+
+**Tables added:** `ThermoProductChanges`.
 
 ---
 ---

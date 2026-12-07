@@ -446,6 +446,33 @@ public class RecycledContainerDrawConfiguration : IEntityTypeConfiguration<Recyc
     }
 }
 
+public class ThermoProductChangeConfiguration : IEntityTypeConfiguration<ThermoProductChange>
+{
+    public void Configure(EntityTypeBuilder<ThermoProductChange> builder)
+    {
+        builder.ToTable("ThermoProductChanges");
+
+        // The product now is the line's latest row, read by walking this index backwards.
+        builder.HasIndex(e => new { e.ShiftLineId, e.SetAt, e.Id })
+            .HasDatabaseName("ix_thermo_product_changes_line");
+
+        builder.HasOne(e => e.ShiftLine)
+            .WithMany()
+            .HasForeignKey(e => e.ShiftLineId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne(e => e.Product)
+            .WithMany()
+            .HasForeignKey(e => e.ProductId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne<ApplicationUser>()
+            .WithMany()
+            .HasForeignKey(e => e.SetByUserId)
+            .OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
 public class ContainerNumberCounterConfiguration : IEntityTypeConfiguration<ContainerNumberCounter>
 {
     public void Configure(EntityTypeBuilder<ContainerNumberCounter> builder)

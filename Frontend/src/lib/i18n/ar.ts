@@ -511,6 +511,20 @@ export const ar: Record<TranslationKey, string> = {
     'المنتج الذي يُشكَّل — القالب على الماكينة. يُختار لكل رول.',
   'thermo.chooseProductFirst': 'اختر المنتج قبل إدخال الرول.',
   'thermo.productKept': 'سُمّي عند دخول هذا الرول أول مرة، ويبقى معه.',
+  'thermo.productOnMachine': 'المنتج على الماكينة',
+  'thermo.chooseProductForShift': 'اختر المنتج الذي يُصنع…',
+  'thermo.noProductSet': 'لم يُحدَّد بعد',
+  'thermo.setBy': 'حدّده',
+  'thermo.changesThisShift': 'التغييرات في هذه الوردية',
+  'thermo.setProductFirst':
+    'اختر المنتج الذي تصنعه ماكينة التشكيل، أعلى الشاشة، قبل إدخال رول.',
+  'thermo.productOfShift':
+    'المنتج الذي تصنعه ماكينة التشكيل في هذه الوردية. غيّره أعلى الشاشة.',
+  'thermo.rollDoesNotFit': 'وصفة هذا الرول لا تصنع',
+  'thermo.changeProductTitle': 'تغيير المنتج على الماكينة؟',
+  'thermo.changeProductExplain':
+    'كل رول يدخل من الآن يأخذ المنتج الجديد، وتحمل أكياسه رمزه. يُحفظ التغيير مع من قام به ومتى.',
+  'thermo.changeProduct': 'غيّر المنتج',
   'extruderRpt.formedInto': 'شُكّل إلى',
   'extruderRpt.byRecipe': 'حسب الوصفة',
   'extruderRpt.testOpen': 'الفحص غير مكتمل',
@@ -1145,6 +1159,11 @@ export const ar: Record<TranslationKey, string> = {
   'md.thicknessNote': 'ما يجب أن يقيسه رول هذا المنتج. اتركه فارغاً حتى يُعرف.',
   'refusal.roll.chooseActiveProduct': 'اختر منتجاً مفعّلاً.',
   'refusal.thermo.chooseProduct': 'اختر المنتج الذي يُشكَّل منه الرول {0}.',
+  'refusal.thermo.noProductForShift':
+    'اختر المنتج الذي تصنعه ماكينة التشكيل، أعلى الشاشة، قبل إدخال رول.',
+  'refusal.thermo.rollDoesNotMakeProduct':
+    'الرول {0} من {1}، وهي لا تصنع {2}. أدخل رولاً يصنعه، أو غيّر المنتج الذي تصنعه الماكينة أولاً.',
+  'refusal.thermo.lineFormsNoBags': '{0} لا يشكّل أكياساً. اختر خط التشكيل.',
   'refusal.roll.productAbsorbentRecipeNot': '{0} ماص، لكن الوصفة {1} ليست ماصة.',
   'refusal.roll.productNotAbsorbentRecipeIs': '{0} غير ماص، لكن الوصفة {1} ماصة.',
   'refusal.roll.productWrongRecipe': '{0} لا يُصنع من {1}. اختر منتجًا تصنعه هذه الوصفة.',

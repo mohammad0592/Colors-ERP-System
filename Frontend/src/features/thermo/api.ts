@@ -1,4 +1,4 @@
-﻿import { apiRequest } from '../../lib/apiClient';
+import { apiRequest } from '../../lib/apiClient';
 import type { EntryMethod } from '../../lib/barcodeScanner';
 
 /**
@@ -169,7 +169,38 @@ export interface AvailableRollDto {
   notCompleted: boolean;
 }
 
+/** The product the thermo is making on one line of the shift (section 19.49). */
+export interface ThermoLineProductDto {
+  shiftLineId: number;
+  /** Null until somebody sets it: every shift starts with nothing set. */
+  productId: number | null;
+  productName: string | null;
+  /** Newest first, so a mould change in the middle of the shift is on record. */
+  changes: ThermoProductChangeDto[];
+}
+
+export interface ThermoProductChangeDto {
+  productId: number;
+  productName: string;
+  setByName: string;
+  setAt: string;
+}
+
 export const thermoApi = {
+  /** The product the thermo is making on this line of the shift, and its history. */
+  lineProduct: (shiftLineId: number): Promise<ThermoLineProductDto> =>
+    apiRequest<ThermoLineProductDto>(`/api/thermo/lines/${String(shiftLineId)}/product`),
+
+  /** Sets it: every roll put in after takes it. */
+  setLineProduct: (
+    shiftLineId: number,
+    productId: number,
+  ): Promise<ThermoLineProductDto> =>
+    apiRequest<ThermoLineProductDto>(`/api/thermo/lines/${String(shiftLineId)}/product`, {
+      method: 'PUT',
+      body: { productId },
+    }),
+
   /** `currentShiftOnly` is the line screen's view (specification section 19.6). */
   runs: (openOnly = false, currentShiftOnly = false): Promise<ThermoRunSummaryDto[]> =>
     apiRequest<ThermoRunSummaryDto[]>(
@@ -191,8 +222,6 @@ export const thermoApi = {
       shiftLineId: number;
       startedAt: string | null;
       notes: string | null;
-      /** Only for a roll made before rolls named their product. */
-      productId?: number | null;
     },
     entry?: EntryMethod,
   ): Promise<ThermoRunDto> =>

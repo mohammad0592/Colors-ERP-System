@@ -1,4 +1,4 @@
-﻿import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactElement } from 'react';
 import { ConfirmDialog, type ConfirmRequest } from '../../components/ui/ConfirmDialog';
 import { ReasonDialog } from '../../components/ui/ReasonDialog';
@@ -14,13 +14,14 @@ import { failureKeys } from '../quality/api';
 import { thermoApi, type ThermoRunDto, type ThermoRunSummaryDto } from './api';
 import { LeaveUnfinishedDialog } from './LeaveUnfinishedDialog';
 import { StartRunDialog } from './StartRunDialog';
+import { ThermoProductPicker } from './ThermoProductPicker';
 
 /**
  * Line 2 — thermoforming (specification section 9).
  *
  * One roll goes in whole and is never split, so the screen is a list of runs: one roll,
- * one row. What is being made is not chosen here — the roll named its product at the
- * extruder, and the bags are that product.
+ * one row. What is being made is set once for the shift at the top (section 19.49): the
+ * mould is the product, and every roll put in takes it.
  */
 export function ThermoProductionPage(): ReactElement {
   const { t } = useTranslation();
@@ -131,6 +132,11 @@ export function ThermoProductionPage(): ReactElement {
           ) : undefined
         }
       />
+
+      {/* The product on the machine this shift, every roll put in takes it (19.49). */}
+      {lines.map((line) => (
+        <ThermoProductPicker key={line.shiftLineId} line={line} canSet={canUndoStart} />
+      ))}
 
       {canForm && lines.length === 0 && (
         <p className="mb-4 rounded-control border border-line bg-canvas px-4 py-3 text-sm text-ink-soft">

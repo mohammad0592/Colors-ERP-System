@@ -77,6 +77,8 @@ public class ColorsDbContext(DbContextOptions<ColorsDbContext> options)
     // The recycler — specification section 11.
     public DbSet<RecycledContainer> RecycledContainers => Set<RecycledContainer>();
 
+    public DbSet<ThermoProductChange> ThermoProductChanges => Set<ThermoProductChange>();
+
     public DbSet<RecycledContainerDraw> RecycledContainerDraws => Set<RecycledContainerDraw>();
 
     public DbSet<ContainerNumberCounter> ContainerNumberCounters => Set<ContainerNumberCounter>();

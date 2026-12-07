@@ -158,10 +158,28 @@ public sealed record StartThermoRunRequest(
     int? RollId,
     int ShiftLineId,
     DateTimeOffset? StartedAt,
-    string? Notes,
-    // Only for a roll made before rolls said what they were for. Every other roll
-    // already names its product, and this is ignored.
-    int? ProductId = null);
+    string? Notes);
+
+/// <summary>
+/// The product the thermo is making on one shift, and every time it was set (section 19.49).
+/// Every roll put in on that shift takes it.
+/// </summary>
+public sealed record ThermoLineProductDto(
+    int ShiftLineId,
+    // Null until somebody sets it — every shift starts with nothing set.
+    int? ProductId,
+    string? ProductName,
+    // Newest first: a mould change in the middle of the shift is on record.
+    IReadOnlyList<ThermoProductChangeDto> Changes);
+
+public sealed record ThermoProductChangeDto(
+    int ProductId,
+    string ProductName,
+    string SetByName,
+    DateTimeOffset SetAt);
+
+/// <summary>Sets the product the thermo is making on its line of the shift.</summary>
+public sealed record SetThermoProductRequest(int ProductId);
 
 /// <summary>Takes the roll out. The run is over; the counting comes next.</summary>
 public sealed record FinishThermoRunRequest(DateTimeOffset? FinishedAt);
@@ -255,6 +273,21 @@ public interface IThermoService
 
     Task<Result<ThermoRunDto>> StartRunAsync(
         StartThermoRunRequest request,
+        int userId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>The product the thermo is making on this line of the shift, and its history.</summary>
+    Task<Result<ThermoLineProductDto>> GetLineProductAsync(
+        int shiftLineId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Sets the product the thermo is making on this line of the shift (section 19.49).
+    /// Every roll put in after takes it.
+    /// </summary>
+    Task<Result<ThermoLineProductDto>> SetLineProductAsync(
+        int shiftLineId,
+        SetThermoProductRequest request,
         int userId,
         CancellationToken cancellationToken = default);
 

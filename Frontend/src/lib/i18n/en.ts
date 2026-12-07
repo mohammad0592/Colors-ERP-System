@@ -511,6 +511,20 @@ export const en = {
     'The product being formed — the mould on the machine. Chosen for every roll.',
   'thermo.chooseProductFirst': 'Choose the product before the roll goes in.',
   'thermo.productKept': 'Named when this roll first went in. It keeps it.',
+  'thermo.productOnMachine': 'Product on the machine',
+  'thermo.chooseProductForShift': 'Choose the product being made…',
+  'thermo.noProductSet': 'Not set yet',
+  'thermo.setBy': 'Set by',
+  'thermo.changesThisShift': 'Changes this shift',
+  'thermo.setProductFirst':
+    'Choose the product the thermo is making, at the top of the screen, before putting a roll in.',
+  'thermo.productOfShift':
+    'The product the thermo is making this shift. Change it at the top of the screen.',
+  'thermo.rollDoesNotFit': 'this roll’s recipe does not make',
+  'thermo.changeProductTitle': 'Change the product on the machine?',
+  'thermo.changeProductExplain':
+    'Every roll put in from now takes the new product, and its bags carry its code. The change is kept, with who made it and when.',
+  'thermo.changeProduct': 'Change the product',
   'extruderRpt.formedInto': 'Formed into',
   'extruderRpt.byRecipe': 'By recipe',
   'extruderRpt.testOpen': 'test not finished',
@@ -1179,6 +1193,11 @@ export const en = {
     'What a roll for this product should measure. Leave it empty until it is known.',
   'refusal.roll.chooseActiveProduct': 'Choose an active product.',
   'refusal.thermo.chooseProduct': 'Choose the product roll {0} is being formed into.',
+  'refusal.thermo.noProductForShift':
+    'Choose the product the thermo is making, at the top of the screen, before putting a roll in.',
+  'refusal.thermo.rollDoesNotMakeProduct':
+    'Roll {0} is {1}, which does not make {2}. Put in a roll that makes it, or change the product the thermo is making first.',
+  'refusal.thermo.lineFormsNoBags': '{0} does not form bags. Choose the thermo line.',
   'refusal.roll.productAbsorbentRecipeNot': '{0} is absorbent, but recipe {1} is not.',
   'refusal.roll.productNotAbsorbentRecipeIs': '{0} is not absorbent, but recipe {1} is.',
   'refusal.roll.productWrongRecipe':

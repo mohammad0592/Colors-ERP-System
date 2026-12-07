@@ -1,4 +1,4 @@
-﻿import { useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useState, type ReactElement } from 'react';
 import { useTranslation } from '../../hooks/useTranslation';
 import { Modal } from '../../components/ui/Modal';
@@ -28,14 +28,12 @@ interface StartRunDialogProps {
  * there for the office, and for a label too torn to read — both in the one box, which is
  * `ScanField` and behaves the same wherever a code is asked for.
  *
- * The recipe and the colour come from the roll. The product is chosen here — the mould on
- * the machine is the product, and the extruder names only the recipe (section 19.17).
- *
- * It must be chosen for every roll, and starts empty. It used to be remembered from the
- * last roll, so a scan went straight through — and after a mould change the first rolls
- * went in under the old product, with nobody having chosen it. The bags take their code
- * from it, so a wrong one is a pallet of wrong labels. A roll that already has its product
- * — it went in before and came back unfinished — shows it, locked: it keeps it.
+ * The recipe and the colour come from the roll. The product is the one the thermo is
+ * making on this shift, set once at the top of the thermo screen (section 19.49): the mould
+ * is changed rarely, and choosing it again for every roll was the same answer each time.
+ * It is shown here, not chosen — a roll whose recipe does not make it is refused, and the
+ * product is changed up there, where the change is recorded. A roll that already has its
+ * product — it went in before and came back unfinished — keeps it.
  */
 export function StartRunDialog({
   line,
@@ -51,20 +49,25 @@ export function StartRunDialog({
   // The list offers barcodes, so scanning and picking end at the same value and there is
   // no second piece of state that can disagree with the box.
   const chosen = rolls.find((r) => r.barcode === cleanCode(barcode)) ?? null;
-  // Every roll asks, unless it was logged when the extruder still named its product.
-  const needsProduct = (chosen?.productId ?? null) === null;
-  const [picked, setPicked] = useState(0);
-  // Set when a start is refused for want of a product, so the box itself turns red.
-  const [productMissing, setProductMissing] = useState(false);
+  // A roll takes the shift's product, unless it already has one of its own.
+  const takesShiftProduct = (chosen?.productId ?? null) === null;
 
+  const shiftProduct = useQuery({
+    queryKey: ['thermo-line-product', line.shiftLineId],
+    queryFn: () => thermoApi.lineProduct(line.shiftLineId),
+  });
   const products = useQuery({
     queryKey: ['products', 'active'],
     queryFn: () => productsApi.list(false),
   });
-  // Narrowed to the chosen roll's recipe once there is one; the server checks it anyway.
-  const fitting =
-    chosen === null ? (products.data ?? []) : productsFor(products.data ?? [], chosen);
-  const productId = fitting.some((p) => p.id === picked) ? picked : 0;
+  const productId = shiftProduct.data?.productId ?? null;
+  // Said before the scan goes through; the server refuses it anyway.
+  const doesNotFit =
+    chosen !== null &&
+    takesShiftProduct &&
+    productId !== null &&
+    products.data !== undefined &&
+    !productsFor(products.data, chosen).some((p) => p.id === productId);
 
   async function start(code: string, entry: EntryMethod): Promise<void> {
     if (code === '') {
@@ -75,9 +78,8 @@ export function StartRunDialog({
     // against the roll the code belongs to.
     const scanned = rolls.find((r) => r.barcode === cleanCode(code)) ?? null;
     const asks = (scanned?.productId ?? null) === null;
-    if (asks && productId === 0) {
-      setProductMissing(true);
-      setError(t('thermo.chooseProductFirst'));
+    if (asks && productId === null) {
+      setError(t('thermo.setProductFirst'));
       return;
     }
 
@@ -91,7 +93,6 @@ export function StartRunDialog({
           shiftLineId: line.shiftLineId,
           startedAt: null,
           notes: null,
-          productId: asks ? productId : null,
         },
         entry,
       );
@@ -116,42 +117,25 @@ export function StartRunDialog({
         </div>
 
         <div className="mb-4">
-          <label className="field-label" htmlFor="thermo-product">
-            {t('term.product')}
-            {needsProduct && (
-              <span className="ms-1 text-bad" aria-hidden="true">
-                *
-              </span>
-            )}
-          </label>
-          {needsProduct ? (
-            <select
-              id="thermo-product"
-              className={`field-input ${productMissing && productId === 0 ? 'border-bad' : ''}`}
-              value={productId}
-              disabled={isSaving}
-              required
-              aria-invalid={productMissing && productId === 0}
-              onChange={(event) => {
-                setPicked(Number(event.target.value));
-                setProductMissing(false);
-                setError(null);
-              }}
+          <p className="field-label">{t('term.product')}</p>
+          {!takesShiftProduct ? (
+            <p className="rounded-control border border-line bg-canvas px-3 py-2 font-semibold text-ink">
+              {chosen?.productName}
+            </p>
+          ) : productId === null ? (
+            <p
+              role="alert"
+              className="rounded-control border border-s-4 border-warn/30 border-s-warn bg-warn-soft px-3 py-2 text-sm font-medium text-warn"
             >
-              <option value={0}>{t('action.choose')}</option>
-              {fitting.map((product) => (
-                <option key={product.id} value={product.id}>
-                  {product.name}
-                </option>
-              ))}
-            </select>
+              {t('thermo.setProductFirst')}
+            </p>
           ) : (
-            <select id="thermo-product" className="field-input" disabled>
-              <option>{chosen?.productName}</option>
-            </select>
+            <p className="rounded-control border border-line bg-canvas px-3 py-2 font-semibold text-ink">
+              {shiftProduct.data?.productName}
+            </p>
           )}
           <p className="mt-1 text-xs text-ink-muted">
-            {needsProduct ? t('thermo.productBeingFormed') : t('thermo.productKept')}
+            {takesShiftProduct ? t('thermo.productOfShift') : t('thermo.productKept')}
           </p>
         </div>
 
@@ -212,6 +196,16 @@ export function StartRunDialog({
                 {t('term.absorbent')}
               </span>
             )}
+          </p>
+        )}
+
+        {doesNotFit && (
+          <p
+            role="alert"
+            className="mb-4 rounded-control border border-s-4 border-bad/30 border-s-bad bg-bad-soft px-4 py-3 text-sm font-medium text-bad"
+          >
+            {chosen.rollCode}: {t('thermo.rollDoesNotFit')}{' '}
+            {shiftProduct.data?.productName}.
           </p>
         )}
 

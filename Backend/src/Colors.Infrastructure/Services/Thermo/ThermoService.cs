@@ -2,6 +2,7 @@
 using Colors.Application.Features.Barcodes;
 using Colors.Application.Features.Thermo;
 using Colors.Domain.Entities.Production;
+using Colors.Domain.Entities.Recipes;
 using Colors.Domain.Entities.System;
 using Colors.Domain.Common;
 using Colors.Domain.Enums;
@@ -176,12 +177,15 @@ public class ThermoService(
         // the mould is the product, and the roll already named it at the extruder.
         //
         // The product is named here, when the roll goes in: the extruder names only the
-        // recipe (section 19.17). Written onto the roll, so the bags and every report after
-        // read it from there. A roll that already has one — logged when the extruder still
-        // asked — keeps it.
+        // recipe (section 19.17). It is the product the thermo is making on this shift, set
+        // once at the top of the screen (section 19.49) — the mould is changed rarely, and
+        // choosing it roll after roll was the same answer typed again and again. Written
+        // onto the roll, so the bags and every report after read it from there. A roll that
+        // already has one — formed before and back unfinished, or logged when the extruder
+        // still asked — keeps it: bags of that product may already exist.
         if (found.ProductId is null)
         {
-            var refusal = await DeclareProductAsync(found, request.ProductId, cancellationToken);
+            var refusal = await DeclareProductAsync(found, shiftLine.Id, cancellationToken);
             if (refusal is not null)
             {
                 return refusal;
@@ -586,6 +590,76 @@ public class ThermoService(
         return await LoadRunAsync(runId, cancellationToken);
     }
 
+    public async Task<Result<ThermoLineProductDto>> GetLineProductAsync(
+        int shiftLineId,
+        CancellationToken cancellationToken = default)
+    {
+        if (!await db.ShiftLines.AnyAsync(l => l.Id == shiftLineId, cancellationToken))
+        {
+            return Result<ThermoLineProductDto>.Failure(
+                ErrorCode.NotFound, "This line of the shift does not exist.", "shift.lineNotFound");
+        }
+
+        return Result<ThermoLineProductDto>.Success(await LineProductAsync(shiftLineId, cancellationToken));
+    }
+
+    public async Task<Result<ThermoLineProductDto>> SetLineProductAsync(
+        int shiftLineId,
+        SetThermoProductRequest request,
+        int userId,
+        CancellationToken cancellationToken = default)
+    {
+        var shiftLine = await db.ShiftLines
+            .Include(l => l.ProductionLine)
+            .Include(l => l.ShiftReport).ThenInclude(r => r.Shift)
+            .FirstOrDefaultAsync(l => l.Id == shiftLineId, cancellationToken);
+
+        if (shiftLine is null)
+        {
+            return InvalidProduct("Choose a line of an open shift.", "shift.chooseOpenLine");
+        }
+
+        if (!shiftLine.ProductionLine.FormsBags)
+        {
+            return InvalidProduct(
+                $"{shiftLine.ProductionLine.Name} does not form bags. Choose the thermo line.",
+                "thermo.lineFormsNoBags",
+                shiftLine.ProductionLine.Name);
+        }
+
+        // Set for the shift that is running: a finished shift's product is its history.
+        if (!ShiftWork.AcceptsWork(shiftLine.ShiftReport.Status))
+        {
+            return Result<ThermoLineProductDto>.Failure(
+                ErrorCode.ValidationFailed, ShiftWork.RefusalFor(shiftLine.ShiftReport));
+        }
+
+        var product = await db.Products
+            .FirstOrDefaultAsync(p => p.Id == request.ProductId && p.IsActive, cancellationToken);
+        if (product is null)
+        {
+            return InvalidProduct("Choose an active product.", "roll.chooseActiveProduct");
+        }
+
+        // The same product again is no change, and would only clutter the history.
+        var current = await CurrentProductQuery(shiftLineId)
+            .Select(c => (int?)c.ProductId)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (current != product.Id)
+        {
+            db.ThermoProductChanges.Add(new ThermoProductChange
+            {
+                ShiftLineId = shiftLineId,
+                ProductId = product.Id,
+                SetByUserId = userId,
+                SetAt = timeProvider.GetUtcNow(),
+            });
+            await db.SaveChangesAsync(cancellationToken);
+        }
+
+        return Result<ThermoLineProductDto>.Success(await LineProductAsync(shiftLineId, cancellationToken));
+    }
+
     public async Task<Result<bool>> UndoStartAsync(
         int runId,
         UndoThermoStartRequest request,
@@ -811,37 +885,32 @@ public class ThermoService(
     /// </summary>
     private async Task<Result<ThermoRunDto>?> DeclareProductAsync(
         Roll roll,
-        int? productId,
+        int shiftLineId,
         CancellationToken cancellationToken)
     {
-        if (productId is null)
-        {
-            return InvalidRun(
-                $"Choose the product roll {roll.RollCode} is being formed into.",
-                "thermo.chooseProduct",
-                roll.RollCode);
-        }
-
-        var product = await db.Products
-            .FirstOrDefaultAsync(p => p.Id == productId && p.IsActive, cancellationToken);
+        var product = await CurrentProductQuery(shiftLineId)
+            .Select(c => c.Product)
+            .FirstOrDefaultAsync(cancellationToken);
 
         if (product is null)
         {
-            return InvalidRun("Choose an active product.", "roll.chooseActiveProduct");
+            return InvalidRun(
+                "Choose the product the thermo is making, at the top of the screen, before putting a roll in.",
+                "thermo.noProductForShift");
         }
 
+        // A roll of the wrong recipe for the mould is refused, not given another product:
+        // the mould on the machine is what is being made (section 19.49).
         var family = roll.RecipeVersion.Family;
-        var fits = product.RecipeFamilyId is null
-            ? product.IsAbsorbent == family.IsAbsorbent
-            : product.RecipeFamilyId == family.Id;
-
-        if (!fits)
+        if (!Fits(product, family))
         {
             return InvalidRun(
-                $"{product.Name} is not made from {family.Name}. Choose a product this recipe makes.",
-                "roll.productWrongRecipe",
-                product.Name,
-                family.Name);
+                $"Roll {roll.RollCode} is {family.Name}, which does not make {product.Name}. "
+                + "Put in a roll that makes it, or change the product the thermo is making first.",
+                "thermo.rollDoesNotMakeProduct",
+                roll.RollCode,
+                family.Name,
+                product.Name);
         }
 
         roll.ProductId = product.Id;
@@ -933,6 +1002,46 @@ public class ThermoService(
             .Include(p => p.Bags).ThenInclude(b => b.Color)
             .Include(p => p.TestReport).ThenInclude(t => t!.Additions)
             .AsSplitQuery();
+
+    /// <summary>The line's settings, newest first: the first is the product now (section 19.49).</summary>
+    private IQueryable<ThermoProductChange> CurrentProductQuery(int shiftLineId) =>
+        db.ThermoProductChanges
+            .Where(c => c.ShiftLineId == shiftLineId)
+            .OrderByDescending(c => c.SetAt)
+            .ThenByDescending(c => c.Id);
+
+    private async Task<ThermoLineProductDto> LineProductAsync(
+        int shiftLineId,
+        CancellationToken cancellationToken)
+    {
+        var changes = await CurrentProductQuery(shiftLineId)
+            .Select(c => new { c.ProductId, c.Product.Name, c.SetByUserId, c.SetAt })
+            .ToListAsync(cancellationToken);
+
+        var names = await UserNamesAsync(changes.Select(c => c.SetByUserId), cancellationToken);
+        var now = changes.FirstOrDefault();
+
+        return new ThermoLineProductDto(
+            shiftLineId,
+            now?.ProductId,
+            now?.Name,
+            changes
+                .Select(c => new ThermoProductChangeDto(
+                    c.ProductId, c.Name, names.GetValueOrDefault(c.SetByUserId, "—"), c.SetAt))
+                .ToList());
+    }
+
+    /// <summary>
+    /// Whether a recipe makes the product: the product's own recipe when it names one,
+    /// otherwise absorbent with absorbent and normal with normal.
+    /// </summary>
+    private static bool Fits(Domain.Entities.MasterData.Product product, RecipeFamily family) =>
+        product.RecipeFamilyId is null
+            ? product.IsAbsorbent == family.IsAbsorbent
+            : product.RecipeFamilyId == family.Id;
+
+    private static Result<ThermoLineProductDto> InvalidProduct(string message, string code, params string[] args) =>
+        Result<ThermoLineProductDto>.Failure(ErrorCode.ValidationFailed, message, code, args);
 
     private async Task<Dictionary<int, string>> UserNamesAsync(
         IEnumerable<int> ids,

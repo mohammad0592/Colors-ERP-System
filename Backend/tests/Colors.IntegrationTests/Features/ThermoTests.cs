@@ -623,35 +623,103 @@ public class ThermoTests(DatabaseFixture fixture)
         Assert.All(counted.Value!.Bags, bag => Assert.Equal(lunchBox.Name, bag.ProductName));
     }
 
-    [Fact]
-    public async Task A_roll_made_before_rolls_named_a_product_is_given_one_at_the_thermo()
+    /// <summary>A roll naming no product, as every roll does since section 19.17.</summary>
+    private static async Task<RollDto> UnnamedRollAsync(
+        ColorsDbContext db,
+        FactoryData.Ids ids,
+        string suffix,
+        bool absorbent = false)
     {
-        await using var db = fixture.CreateContext();
-        var ids = await FactoryData.CreateAsync(db, "THRM2");
-        var roll = await AvailableRollAsync(db, ids, "THRM2");
-
-        // As every roll was before section 19.1: no product said.
+        var roll = await AvailableRollAsync(db, ids, suffix, absorbent);
         var stored = await db.Rolls.SingleAsync(r => r.Id == roll.Id);
         stored.ProductId = null;
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
+        return roll;
+    }
 
+    [Fact]
+    public async Task A_roll_takes_the_product_the_thermo_is_making_on_the_shift()
+    {
+        await using var db = fixture.CreateContext();
+        var ids = await FactoryData.CreateAsync(db, "THRM2");
+        var roll = await UnnamedRollAsync(db, ids, "THRM2");
         var service = NewService(db);
+
+        // Nothing set yet: every shift starts with no product.
         var asked = await service.StartRunAsync(
             new StartThermoRunRequest(roll.Barcode, null, ids.ThermoShiftLineId, null, null),
             ids.UserId);
+        Assert.Equal("thermo.noProductForShift", asked.MessageCode);
 
-        Assert.False(asked.IsSuccess);
-        Assert.Equal("thermo.chooseProduct", asked.MessageCode);
+        var set = await service.SetLineProductAsync(
+            ids.ThermoShiftLineId, new SetThermoProductRequest(ids.NormalProductId), ids.UserId);
+        Assert.True(set.IsSuccess, set.Message);
 
-        // Once given, it is written onto the roll and the run goes ahead.
+        // Set once, every roll put in takes it — written onto the roll.
         var started = await service.StartRunAsync(
-            new StartThermoRunRequest(roll.Barcode, null, ids.ThermoShiftLineId, null, null, ids.NormalProductId),
+            new StartThermoRunRequest(roll.Barcode, null, ids.ThermoShiftLineId, null, null),
             ids.UserId);
 
         Assert.True(started.IsSuccess, started.Message);
         db.ChangeTracker.Clear();
         Assert.Equal(ids.NormalProductId, (await db.Rolls.SingleAsync(r => r.Id == roll.Id)).ProductId);
+    }
+
+    [Fact]
+    public async Task A_roll_whose_recipe_does_not_make_the_product_is_refused()
+    {
+        await using var db = fixture.CreateContext();
+        var ids = await FactoryData.CreateAsync(db, "THRM3");
+        var absorbentRoll = await UnnamedRollAsync(db, ids, "THRM3", absorbent: true);
+        var service = NewService(db);
+
+        await service.SetLineProductAsync(
+            ids.ThermoShiftLineId, new SetThermoProductRequest(ids.NormalProductId), ids.UserId);
+
+        var refused = await service.StartRunAsync(
+            new StartThermoRunRequest(absorbentRoll.Barcode, null, ids.ThermoShiftLineId, null, null),
+            ids.UserId);
+
+        Assert.Equal("thermo.rollDoesNotMakeProduct", refused.MessageCode);
+        db.ChangeTracker.Clear();
+        var stored = await db.Rolls.SingleAsync(r => r.Id == absorbentRoll.Id);
+        Assert.Null(stored.ProductId);
+        Assert.Equal(RollStatus.Available, stored.Status);
+    }
+
+    [Fact]
+    public async Task Each_change_of_product_is_kept_and_a_new_shift_starts_with_none()
+    {
+        await using var db = fixture.CreateContext();
+        var ids = await FactoryData.CreateAsync(db, "THRM4");
+        var service = NewService(db);
+
+        await service.SetLineProductAsync(
+            ids.ThermoShiftLineId, new SetThermoProductRequest(ids.NormalProductId), ids.UserId);
+        // The same again is no change.
+        await service.SetLineProductAsync(
+            ids.ThermoShiftLineId, new SetThermoProductRequest(ids.NormalProductId), ids.UserId);
+        var changed = await service.SetLineProductAsync(
+            ids.ThermoShiftLineId, new SetThermoProductRequest(ids.AbsorbentProductId), ids.UserId);
+
+        Assert.True(changed.IsSuccess, changed.Message);
+        Assert.Equal(ids.AbsorbentProductId, changed.Value!.ProductId);
+        Assert.Equal(
+            [ids.AbsorbentProductId, ids.NormalProductId],
+            changed.Value.Changes.Select(c => c.ProductId).ToList());
+        Assert.All(changed.Value.Changes, c => Assert.NotEqual("—", c.SetByName));
+
+        // Not on a line that does not form bags.
+        var extruder = await service.SetLineProductAsync(
+            ids.ShiftLineId, new SetThermoProductRequest(ids.NormalProductId), ids.UserId);
+        Assert.Equal("thermo.lineFormsNoBags", extruder.MessageCode);
+
+        // The next shift is a new thermo line, with nothing set on it.
+        var next = await FactoryData.CreateAsync(db, "THRM4B");
+        var fresh = await service.GetLineProductAsync(next.ThermoShiftLineId);
+        Assert.Null(fresh.Value!.ProductId);
+        Assert.Empty(fresh.Value.Changes);
     }
 
     // ---------- a roll taken out unfinished (section 19.23) ----------
@@ -959,11 +1027,13 @@ public class ThermoTests(DatabaseFixture fixture)
 
         var unnamed = await service.StartRunAsync(
             new StartThermoRunRequest(roll.Barcode, null, ids.ThermoShiftLineId, null, null), ids.UserId);
-        Assert.Equal("thermo.chooseProduct", unnamed.MessageCode);
+        Assert.Equal("thermo.noProductForShift", unnamed.MessageCode);
 
-        // And it may go in again, the right way.
+        // And it may go in again, the right way, as the product the thermo is making.
+        await service.SetLineProductAsync(
+            ids.ThermoShiftLineId, new SetThermoProductRequest(ids.NormalProductId), ids.UserId);
         Assert.True((await service.StartRunAsync(
-            new StartThermoRunRequest(roll.Barcode, null, ids.ThermoShiftLineId, null, null, ids.NormalProductId),
+            new StartThermoRunRequest(roll.Barcode, null, ids.ThermoShiftLineId, null, null),
             ids.UserId)).IsSuccess);
     }
 

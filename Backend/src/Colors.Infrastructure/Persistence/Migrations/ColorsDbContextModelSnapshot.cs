@@ -1608,6 +1608,38 @@ namespace Colors.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Colors.Domain.Entities.Production.ThermoProductChange", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("ProductId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("SetAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("SetByUserId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("ShiftLineId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProductId");
+
+                    b.HasIndex("SetByUserId");
+
+                    b.HasIndex("ShiftLineId", "SetAt", "Id")
+                        .HasDatabaseName("ix_thermo_product_changes_line");
+
+                    b.ToTable("ThermoProductChanges", (string)null);
+                });
+
             modelBuilder.Entity("Colors.Domain.Entities.Production.ThermoProduction", b =>
                 {
                     b.Property<int>("Id")
@@ -3036,6 +3068,31 @@ namespace Colors.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("ThermoTestReport");
+                });
+
+            modelBuilder.Entity("Colors.Domain.Entities.Production.ThermoProductChange", b =>
+                {
+                    b.HasOne("Colors.Domain.Entities.MasterData.Product", "Product")
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Colors.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("SetByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Colors.Domain.Entities.Shifts.ShiftLine", "ShiftLine")
+                        .WithMany()
+                        .HasForeignKey("ShiftLineId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Product");
+
+                    b.Navigation("ShiftLine");
                 });
 
             modelBuilder.Entity("Colors.Domain.Entities.Production.ThermoProduction", b =>

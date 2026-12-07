@@ -73,6 +73,28 @@ public class ThermoController(IThermoService thermo) : ApiControllerBase
         return ToResponse(await thermo.StartRunAsync(request, CurrentUserId(), cancellationToken));
     }
 
+    /// <summary>The product the thermo is making on this line of the shift, and its history.</summary>
+    [HttpGet("lines/{shiftLineId:int}/product")]
+    public async Task<IActionResult> GetLineProduct(int shiftLineId, CancellationToken cancellationToken)
+    {
+        return ToResponse(await thermo.GetLineProductAsync(shiftLineId, cancellationToken));
+    }
+
+    /// <summary>
+    /// Sets the product the thermo is making on this line of the shift (section 19.49). A
+    /// mould change is the operator's own work on the floor, or the supervisor's.
+    /// </summary>
+    [HttpPut("lines/{shiftLineId:int}/product")]
+    [Authorize(Roles = CanCorrect)]
+    public async Task<IActionResult> SetLineProduct(
+        int shiftLineId,
+        [FromBody] SetThermoProductRequest request,
+        CancellationToken cancellationToken)
+    {
+        return ToResponse(
+            await thermo.SetLineProductAsync(shiftLineId, request, CurrentUserId(), cancellationToken));
+    }
+
     [HttpPost("runs/{id:int}/finish")]
     [Authorize(Roles = CanForm)]
     public async Task<IActionResult> FinishRun(
