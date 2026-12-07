@@ -105,6 +105,82 @@ function Chain({ trace }: { trace: TraceDto }): ReactElement {
         </p>
       </div>
 
+      {trace.container !== null && (
+        <Step
+          title={
+            trace.container.isLeftover
+              ? `${t('trace.leftoverOfTicket')} ${String(trace.container.ticketNumber)}`
+              : t('trace.filledOnRecycler')
+          }
+          subtitle={`${trace.container.productionLineName} · shift ${trace.container.shiftName} · ${formatDate(trace.container.productionDate)}`}
+        >
+          <Facts
+            rows={[
+              ['Colour', trace.container.colorName],
+              ['Put in', `${String(trace.container.weight)} kg`],
+              [
+                'Left in it',
+                trace.container.isEmpty
+                  ? 'Empty'
+                  : `${String(trace.container.remainingWeight)} kg`,
+              ],
+              [
+                'Recorded',
+                doneBy(trace.container.recordedAt, trace.container.recordedByName),
+              ],
+              [
+                'Corrected',
+                doneBy(trace.container.editedAt, trace.container.editedByName),
+              ],
+              ['Note', trace.container.notes],
+            ]}
+          />
+        </Step>
+      )}
+
+      {(trace.containerDraws ?? []).length > 0 && (
+        <Step
+          title={t('trace.takenFromIt')}
+          subtitle={`${String((trace.containerDraws ?? []).length)} ticket${(trace.containerDraws ?? []).length === 1 ? '' : 's'}`}
+        >
+          <table className="w-full text-start text-sm">
+            <thead>
+              <tr className="border-b border-line text-xs tracking-wider text-ink-muted uppercase">
+                <th className="py-2 pe-3 font-semibold">Ticket</th>
+                <th className="py-2 pe-3 font-semibold">{t('term.line')}</th>
+                <th className="py-2 pe-3 font-semibold">{t('term.shift')}</th>
+                <th className="py-2 pe-3 text-end font-semibold">{t('field.weight')}</th>
+                <th className="py-2 font-semibold" />
+              </tr>
+            </thead>
+            <tbody>
+              {(trace.containerDraws ?? []).map((draw) => (
+                <tr
+                  key={draw.ticketNumber}
+                  className="border-b border-line last:border-0"
+                >
+                  <td className="py-2 pe-3 font-semibold text-ink">
+                    {draw.ticketNumber}
+                  </td>
+                  <td className="py-2 pe-3 text-ink-soft">{draw.productionLineName}</td>
+                  <td className="py-2 pe-3 text-ink-soft">
+                    {draw.shiftName} · {formatDate(draw.productionDate)}
+                  </td>
+                  <td className="py-2 pe-3 text-end tabular-nums text-ink">
+                    {draw.weight} kg
+                  </td>
+                  <td className="py-2 text-xs text-ink-muted">
+                    {draw.ticketStatus === 'Cancelled'
+                      ? t('trace.ticketCancelledPutBack')
+                      : ''}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Step>
+      )}
+
       {trace.pallet !== null && (
         <Step title={t('trace.onThePallet')} subtitle={trace.pallet.barcode}>
           <Facts

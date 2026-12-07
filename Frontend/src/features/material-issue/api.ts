@@ -28,6 +28,20 @@ export interface IssueTicketLineDto {
   returnedWeight: number | null;
   /** Packing that goes by its weight — the bags. Otherwise packing goes by its count. */
   weighedWhenIssued: boolean;
+  /** Recycled material, taken from labelled containers (section 19.48). */
+  isRecycled: boolean;
+  /** The containers it was taken from. Null on every other material. */
+  takenFrom: TicketContainerDto[] | null;
+  /** The containers its leftover was weighed back into, each with its own label. */
+  leftoverInto: TicketContainerDto[] | null;
+}
+
+/** A recycled container on a ticket, and the kilograms that went with it (19.48). */
+export interface TicketContainerDto {
+  containerId: number;
+  barcode: string;
+  colorName: string | null;
+  weight: number;
 }
 
 /**
@@ -40,6 +54,10 @@ export interface MeasuredLine {
   quantity: number;
   count?: number | null;
   weight?: number | null;
+  /** Recycled material going out: each container scanned, and how much from it (19.48). */
+  containers?: { containerId: number; weight: number }[];
+  /** Recycled material coming back: the colour of the new container it goes into. */
+  colorId?: number | null;
 }
 
 export interface IssueTicketSummaryDto {
@@ -110,7 +128,8 @@ export const materialIssueApi = {
   recordReturns: (id: number, lines: MeasuredLine[]): Promise<IssueTicketDto> =>
     apiRequest<IssueTicketDto>(`/api/material-issue/${String(id)}/returns`, {
       method: 'POST',
-      body: { lines },
+      // A recycled leftover's new container is named by the factory's clock (19.48).
+      body: { lines, utcOffsetMinutes: -new Date().getTimezoneOffset() },
     }),
 
   /** Cancels an open ticket issued by mistake; what is still out goes back (19.27). */

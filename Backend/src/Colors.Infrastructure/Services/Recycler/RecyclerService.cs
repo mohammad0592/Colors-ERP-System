@@ -2,7 +2,9 @@
 using Colors.Application.Features.Recycler;
 using Colors.Domain.Common;
 using Colors.Domain.Constants;
+using Colors.Domain.Entities.MasterData;
 using Colors.Domain.Entities.Production;
+using Colors.Domain.Enums;
 using Colors.Infrastructure.Identity;
 using Colors.Infrastructure.Persistence;
 using Colors.Infrastructure.Services.Inventory;
@@ -11,14 +13,16 @@ using Microsoft.EntityFrameworkCore;
 namespace Colors.Infrastructure.Services.Recycler;
 
 /// <summary>
-/// The recycler (specification section 11).
+/// The recycler and its containers (specification sections 11 and 19.48).
 ///
-/// The smallest record in the system: how much recycled material the shift produced, and
-/// that weight added back to the store. Written once, at the end of the shift.
+/// The recycler fills containers as it runs, and each is recorded as it is filled — its
+/// colour and weight — given a code and a label, and added to the store. The store holds
+/// recycled material as one figure in the ledger; the containers say what colour it is
+/// and where it stands, and their remaining weights together are always that figure.
 ///
-/// <b>One number, because one number is all the factory can measure.</b> Scrap sits in
-/// two silos and is drawn out to be ground, so there is no moment when a shift's scrap is
-/// on a scale. Nothing here weighs what went in, and nothing works out a loss from it.
+/// <b>The scrap going in is still not weighed.</b> It sits in two silos and is drawn out to
+/// be ground, so there is no moment when a shift's scrap is on a scale. Nothing here
+/// weighs what went in, and nothing works out a loss from it.
 /// </summary>
 public class RecyclerService(
     ColorsDbContext db,
@@ -30,34 +34,93 @@ public class RecyclerService(
         PageRequest? page = null,
         CancellationToken cancellationToken = default)
     {
-        page ??= new PageRequest();
+        // The recycler's own: a leftover weighed back in from a ticket was not made here.
+        var matching = db.RecycledContainers
+            .Where(c => c.ShiftLineId != null)
+            .Where(c => shiftReportId == null || c.ShiftLine!.ShiftReportId == shiftReportId);
 
-        var matching = Query()
-            .Where(r => shiftReportId == null || r.ShiftLine.ShiftReportId == shiftReportId);
+        return await PageAsync(matching, page, cancellationToken);
+    }
 
-        var total = await matching.CountAsync(cancellationToken);
-        var totalWeight = await matching.SumAsync(r => r.RecycledMaterialWeight, cancellationToken);
+    public async Task<RecyclerPageDto> GetContainersAsync(
+        RecycledContainerFilter filter,
+        PageRequest? page = null,
+        CancellationToken cancellationToken = default)
+    {
+        var matching = db.RecycledContainers
+            // Records from before containers have no code and nothing in them: nothing
+            // on the store's shelves.
+            .Where(c => c.ColorId != null);
 
-        // Newest first, the id breaking a tie between two records made in the same moment.
-        var after = Cursor.Decode(page.After, 2);
-        var afterAt = after is null ? (DateTimeOffset?)null : Cursor.Moment(after[0]);
-        var afterId = after?[1] ?? 0;
+        if (filter.InStoreOnly)
+        {
+            matching = matching.Where(c => c.RemainingWeight > 0);
+        }
 
-        var (records, next) = await PageReader.ReadAsync(
-            matching
-                .Where(r => afterAt == null
-                            || r.RecordedAt < afterAt
-                            || (r.RecordedAt == afterAt && r.Id < afterId))
-                .OrderByDescending(r => r.RecordedAt)
-                .ThenByDescending(r => r.Id),
-            page,
-            r => Cursor.Encode(Cursor.Of(r.RecordedAt), r.Id),
-            cancellationToken);
+        if (filter.ColorId is not null)
+        {
+            matching = matching.Where(c => c.ColorId == filter.ColorId);
+        }
 
-        var names = await UserNamesAsync(records.Select(r => r.RecordedByUserId), cancellationToken);
+        var pattern = SearchPattern.Contains(filter.Search);
+        if (pattern is not null)
+        {
+            matching = matching.Where(c =>
+                (c.Color != null && EF.Functions.ILike(c.Color.Name, pattern))
+                || db.Barcodes.Any(b => b.ObjectType == BarcodeObjectType.Container
+                                        && b.ObjectId == c.Id
+                                        && b.IsActive
+                                        && EF.Functions.ILike(b.Value, pattern)));
+        }
 
-        return new RecyclerPageDto(
-            records.Select(r => ToDto(r, names)).ToList(), next, total, totalWeight);
+        return await PageAsync(matching, page, cancellationToken);
+    }
+
+    public async Task<RecycledStockDto> GetStockAsync(CancellationToken cancellationToken = default)
+    {
+        var material = await RecycledMaterialAsync(cancellationToken);
+
+        var byColour = await db.RecycledContainers
+            .Where(c => c.RemainingWeight > 0 && c.ColorId != null)
+            .GroupBy(c => new { c.ColorId, c.Color!.Name })
+            .Select(g => new
+            {
+                g.Key.ColorId,
+                g.Key.Name,
+                Weight = g.Sum(c => c.RemainingWeight),
+                Containers = g.Count(),
+            })
+            .ToListAsync(cancellationToken);
+
+        var rows = byColour
+            .OrderByDescending(r => r.Weight)
+            .Select(r => new RecycledColourStockDto(r.ColorId!.Value, r.Name, r.Weight, r.Containers))
+            .ToList();
+
+        return new RecycledStockDto(material?.Name, rows.Sum(r => r.Weight), rows);
+    }
+
+    public async Task<Result<RecycledContainerDto>> GetByCodeAsync(
+        string code,
+        CancellationToken cancellationToken = default)
+    {
+        var value = string.IsNullOrWhiteSpace(code) ? null : RollCode.AsBarcode(code);
+        if (string.IsNullOrEmpty(value))
+        {
+            return Invalid("Scan a container's label, or type its code.", "recycler.scanContainer");
+        }
+
+        var found = await db.Barcodes.FirstOrDefaultAsync(b => b.Value == value, cancellationToken);
+        if (found is null || found.ObjectType != BarcodeObjectType.Container)
+        {
+            return Result<RecycledContainerDto>.Failure(
+                ErrorCode.NotFound,
+                $"{value} is not a container of recycled material.",
+                "recycler.notAContainer",
+                value);
+        }
+
+        return await LoadAsync(found.ObjectId, cancellationToken);
     }
 
     public async Task<Result<RecyclerDraftDto>> GetDraftAsync(
@@ -75,12 +138,11 @@ public class RecyclerService(
                 ErrorCode.NotFound, "This line of the shift does not exist.", "shift.lineNotFound");
         }
 
-        var existing = await Query().FirstOrDefaultAsync(
-            r => r.ShiftLineId == shiftLineId, cancellationToken);
-
-        var names = existing is null
-            ? []
-            : await UserNamesAsync([existing.RecordedByUserId], cancellationToken);
+        var containers = await Query()
+            .Where(c => c.ShiftLineId == shiftLineId)
+            .OrderByDescending(c => c.RecordedAt)
+            .ThenByDescending(c => c.Id)
+            .ToListAsync(cancellationToken);
 
         var material = await RecycledMaterialAsync(cancellationToken);
 
@@ -90,12 +152,12 @@ public class RecyclerService(
             shiftLine.ShiftReport.Shift.Name,
             shiftLine.ShiftReport.ProductionDate,
             material?.Name,
-            existing is not null,
-            existing is null ? null : ToDto(existing, names)));
+            ShiftWork.AcceptsWork(shiftLine.ShiftReport.Status),
+            await ToDtosAsync(containers, cancellationToken)));
     }
 
-    public async Task<Result<RecyclerProductionDto>> SaveAsync(
-        SaveRecyclerProductionRequest request,
+    public async Task<Result<RecycledContainerDto>> AddAsync(
+        AddRecycledContainerRequest request,
         int userId,
         CancellationToken cancellationToken = default)
     {
@@ -113,8 +175,9 @@ public class RecyclerService(
         if (!shiftLine.ProductionLine.Recycles)
         {
             return Invalid(
-                $"{shiftLine.ProductionLine.Name} does not recycle. Choose the recycler "
-                + "line.", "recycler.lineDoesNotRecycle", shiftLine.ProductionLine.Name);
+                $"{shiftLine.ProductionLine.Name} does not recycle. Choose the recycler line.",
+                "recycler.lineDoesNotRecycle",
+                shiftLine.ProductionLine.Name);
         }
 
         if (!ShiftWork.AcceptsWork(shiftLine.ShiftReport.Status))
@@ -122,48 +185,55 @@ public class RecyclerService(
             return Invalid(ShiftWork.RefusalFor(shiftLine.ShiftReport));
         }
 
-        // A record saying the recycler produced nothing is not a record of anything. If
-        // it did not run, nothing is written (specification section 11).
-        if (request.RecycledMaterialWeight <= 0)
+        // A container of nothing is not a record of anything (specification section 11).
+        if (request.Weight <= 0)
         {
-            return Invalid("Weigh what the recycler produced.", "recycler.weighOutput");
+            return Invalid("Weigh the container.", "recycler.weighContainer");
         }
 
-        if (await db.RecyclerProductions
-                .AnyAsync(r => r.ShiftLineId == request.ShiftLineId, cancellationToken))
+        var colour = await ActiveColourAsync(request.ColorId, cancellationToken);
+        if (colour is null)
         {
-            return Invalid(
-                "The recycler has already been recorded for this line. It is written "
-                + "once, at the end of the shift.", "recycler.alreadyRecorded");
+            return Invalid("Choose the colour of what is in the container.", "recycler.chooseColour");
+        }
+
+        if (!ContainerLabels.ValidOffset(request.UtcOffsetMinutes))
+        {
+            return Invalid(ContainerLabels.BadOffset);
         }
 
         var material = await RecycledMaterialAsync(cancellationToken);
 
-        // The record and the stock it creates are one act. A record saved without its
-        // movement would claim material the store never received.
+        // The container, its code and the stock it adds are one act. A container saved
+        // without its movement would claim material the store never received.
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
-        var record = new RecyclerProduction
+        var container = new RecycledContainer
         {
             ShiftLineId = shiftLine.Id,
-            RecycledMaterialWeight = request.RecycledMaterialWeight,
+            ColorId = colour.Id,
+            Weight = request.Weight,
+            RemainingWeight = request.Weight,
             RecordedByUserId = userId,
             RecordedAt = timeProvider.GetUtcNow(),
             Notes = Trimmed(request.Notes),
         };
 
-        db.RecyclerProductions.Add(record);
+        db.RecycledContainers.Add(container);
         await db.SaveChangesAsync(cancellationToken);
+
+        var code = await ContainerLabels.GiveCodeAsync(
+            db, container, request.UtcOffsetMinutes, cancellationToken);
 
         if (material is not null)
         {
             var posted = await ledger.PostAsync(
                 material.Id,
                 MovementTypeNames.ProductionOutput,
-                request.RecycledMaterialWeight,
+                request.Weight,
                 userId,
-                $"Recycled on {shiftLine.ProductionLine.Name}, shift "
-                + $"{shiftLine.ShiftReport.Shift.Name} "
+                $"Container {code}, {colour.Name} — recycled on {shiftLine.ProductionLine.Name}, "
+                + $"shift {shiftLine.ShiftReport.Shift.Name} "
                 + $"{shiftLine.ShiftReport.ProductionDate:dd/MM/yyyy}",
                 null,
                 shiftLine.ShiftReportId,
@@ -179,37 +249,194 @@ public class RecyclerService(
 
         await transaction.CommitAsync(cancellationToken);
 
-        return await LoadAsync(record.Id, cancellationToken);
+        return await LoadAsync(container.Id, cancellationToken);
+    }
+
+    public async Task<Result<RecycledContainerDto>> UpdateAsync(
+        int id,
+        UpdateRecycledContainerRequest request,
+        int userId,
+        CancellationToken cancellationToken = default)
+    {
+        var container = await Query().FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
+        if (container is null)
+        {
+            return Result<RecycledContainerDto>.Failure(
+                ErrorCode.NotFound, "This container does not exist.", "recycler.containerNotFound");
+        }
+
+        // Recorded before containers: one figure for a whole shift, with no label to put
+        // right and nothing left of it in the store.
+        if (container.ColorId is null)
+        {
+            return Invalid(
+                "This was recorded before containers, as one figure for the shift. It cannot be corrected here.",
+                "recycler.beforeContainers");
+        }
+
+        if (request.Weight <= 0)
+        {
+            return Invalid("Weigh the container.", "recycler.weighContainer");
+        }
+
+        // What has been issued out of it has gone to the extruder; the store cannot give
+        // back material it no longer holds.
+        if (request.Weight < container.Taken)
+        {
+            return Invalid(
+                $"{container.Taken:0.###} kg has already been issued out of this container. Its weight cannot be less.",
+                "recycler.belowTaken",
+                container.Taken.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        var colour = await ActiveColourAsync(request.ColorId, cancellationToken);
+        if (colour is null)
+        {
+            return Invalid("Choose the colour of what is in the container.", "recycler.chooseColour");
+        }
+
+        var difference = request.Weight - container.Weight;
+        var notes = Trimmed(request.Notes);
+
+        if (difference == 0 && colour.Id == container.ColorId && notes == container.Notes)
+        {
+            return Invalid("Nothing has changed.", "recycler.nothingChanged");
+        }
+
+        var material = await RecycledMaterialAsync(cancellationToken);
+        var codes = await ContainerLabels.CodesAsync(db, [container.Id], cancellationToken);
+        var code = codes.GetValueOrDefault(container.Id, "—");
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
+        // The store moves by the difference, as an adjustment with the reason written on
+        // it, so the ledger says why recycled material appeared or went.
+        if (difference != 0 && material is not null)
+        {
+            var posted = await ledger.PostAsync(
+                material.Id,
+                difference > 0 ? MovementTypeNames.AdjustmentIn : MovementTypeNames.AdjustmentOut,
+                Math.Abs(difference),
+                userId,
+                $"Container {code} corrected from {container.Weight:0.###} kg to {request.Weight:0.###} kg",
+                null,
+                container.ShiftLine?.ShiftReportId ?? container.ReturnedFromTicket?.ShiftLine.ShiftReportId,
+                cancellationToken);
+
+            if (!posted.IsSuccess)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                db.ChangeTracker.Clear();
+                return Invalid($"{material.Name}: {posted.Message}");
+            }
+        }
+
+        container.Weight = request.Weight;
+        container.RemainingWeight += difference;
+        container.ColorId = colour.Id;
+        container.Notes = notes;
+        container.EditedByUserId = userId;
+        container.EditedAt = timeProvider.GetUtcNow();
+
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        return await LoadAsync(container.Id, cancellationToken);
     }
 
     // ---------- helpers ----------
+
+    private async Task<RecyclerPageDto> PageAsync(
+        IQueryable<RecycledContainer> matching,
+        PageRequest? page,
+        CancellationToken cancellationToken)
+    {
+        page ??= new PageRequest();
+
+        var total = await matching.CountAsync(cancellationToken);
+        var totalWeight = await matching.SumAsync(c => (decimal?)c.Weight, cancellationToken) ?? 0m;
+
+        // Newest first, the id breaking a tie between two made in the same moment.
+        var after = Cursor.Decode(page.After, 2);
+        var afterAt = after is null ? (DateTimeOffset?)null : Cursor.Moment(after[0]);
+        var afterId = after?[1] ?? 0;
+
+        var ids = matching.Select(c => c.Id);
+        var (rows, next) = await PageReader.ReadAsync(
+            Query()
+                .Where(c => ids.Contains(c.Id))
+                .Where(c => afterAt == null
+                            || c.RecordedAt < afterAt
+                            || (c.RecordedAt == afterAt && c.Id < afterId))
+                .OrderByDescending(c => c.RecordedAt)
+                .ThenByDescending(c => c.Id),
+            page,
+            c => Cursor.Encode(Cursor.Of(c.RecordedAt), c.Id),
+            cancellationToken);
+
+        return new RecyclerPageDto(
+            await ToDtosAsync(rows, cancellationToken), next, total, totalWeight);
+    }
 
     /// <summary>
     /// The one material the recycler makes, or null where the factory has not said which
     /// it is. Only one row can carry the flag — a unique index sees to that.
     /// </summary>
-    private Task<Domain.Entities.MasterData.Material?> RecycledMaterialAsync(
-        CancellationToken cancellationToken) =>
+    private Task<Material?> RecycledMaterialAsync(CancellationToken cancellationToken) =>
         db.Materials.FirstOrDefaultAsync(m => m.IsRecycledOutput && m.IsActive, cancellationToken);
 
-    private IQueryable<RecyclerProduction> Query() =>
-        db.RecyclerProductions
-            .Include(r => r.ShiftLine).ThenInclude(l => l.ProductionLine)
-            .Include(r => r.ShiftLine).ThenInclude(l => l.ShiftReport).ThenInclude(s => s.Shift);
+    private Task<Color?> ActiveColourAsync(int colorId, CancellationToken cancellationToken) =>
+        db.Colors.FirstOrDefaultAsync(c => c.Id == colorId && c.IsActive, cancellationToken);
 
-    private static RecyclerProductionDto ToDto(
-        RecyclerProduction r,
-        Dictionary<int, string> names) =>
-        new(
-            r.Id,
-            r.ShiftLineId,
-            r.ShiftLine.ProductionLine.Name,
-            r.ShiftLine.ShiftReport.Shift.Name,
-            r.ShiftLine.ShiftReport.ProductionDate,
-            r.RecycledMaterialWeight,
-            names.GetValueOrDefault(r.RecordedByUserId, "—"),
-            r.RecordedAt,
-            r.Notes);
+    private IQueryable<RecycledContainer> Query() =>
+        db.RecycledContainers
+            .Include(c => c.Color)
+            .Include(c => c.ShiftLine).ThenInclude(l => l!.ProductionLine)
+            .Include(c => c.ShiftLine).ThenInclude(l => l!.ShiftReport).ThenInclude(r => r.Shift)
+            .Include(c => c.ReturnedFromTicket).ThenInclude(t => t!.ShiftLine).ThenInclude(l => l.ProductionLine)
+            .Include(c => c.ReturnedFromTicket).ThenInclude(t => t!.ShiftLine).ThenInclude(l => l.ShiftReport).ThenInclude(r => r.Shift)
+            .AsSplitQuery();
+
+    private async Task<List<RecycledContainerDto>> ToDtosAsync(
+        IReadOnlyCollection<RecycledContainer> containers,
+        CancellationToken cancellationToken)
+    {
+        var userIds = containers.Select(c => c.RecordedByUserId)
+            .Concat(containers.Where(c => c.EditedByUserId != null).Select(c => c.EditedByUserId!.Value));
+        var names = await UserNamesAsync(userIds, cancellationToken);
+        var codes = await ContainerLabels.CodesAsync(db, containers.Select(c => c.Id), cancellationToken);
+
+        return containers.Select(c => ToDto(c, names, codes)).ToList();
+    }
+
+    internal static RecycledContainerDto ToDto(
+        RecycledContainer c,
+        Dictionary<int, string> names,
+        Dictionary<int, string> codes)
+    {
+        // Where it was made: the recycler's line, or the line its ticket went to.
+        var line = c.ShiftLine ?? c.ReturnedFromTicket!.ShiftLine;
+
+        return new RecycledContainerDto(
+            c.Id,
+            codes.GetValueOrDefault(c.Id),
+            c.ColorId,
+            c.Color?.Name,
+            c.Weight,
+            c.RemainingWeight,
+            c.RemainingWeight <= 0,
+            c.ReturnedFromTicketId is not null,
+            c.ShiftLineId,
+            line.ProductionLine.Name,
+            line.ShiftReport.Shift.Name,
+            line.ShiftReport.ProductionDate,
+            c.ReturnedFromTicket?.TicketNumber,
+            names.GetValueOrDefault(c.RecordedByUserId, "—"),
+            c.RecordedAt,
+            c.Notes,
+            c.EditedByUserId is null ? null : names.GetValueOrDefault(c.EditedByUserId.Value, "—"),
+            c.EditedAt);
+    }
 
     private async Task<Dictionary<int, string>> UserNamesAsync(
         IEnumerable<int> ids,
@@ -226,24 +453,29 @@ public class RecyclerService(
             .ToDictionaryAsync(u => u.Id, u => u.FullName, cancellationToken);
     }
 
-    private async Task<Result<RecyclerProductionDto>> LoadAsync(
+    private async Task<Result<RecycledContainerDto>> LoadAsync(
         int id,
         CancellationToken cancellationToken)
     {
         db.ChangeTracker.Clear();
-        var record = await Query().FirstAsync(r => r.Id == id, cancellationToken);
-        var names = await UserNamesAsync([record.RecordedByUserId], cancellationToken);
+        var container = await Query().FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
+        if (container is null)
+        {
+            return Result<RecycledContainerDto>.Failure(
+                ErrorCode.NotFound, "This container does not exist.", "recycler.containerNotFound");
+        }
 
-        return Result<RecyclerProductionDto>.Success(ToDto(record, names));
+        var dtos = await ToDtosAsync([container], cancellationToken);
+        return Result<RecycledContainerDto>.Success(dtos[0]);
     }
 
     private static string? Trimmed(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
-    private static Result<RecyclerProductionDto> Invalid(string message) =>
-        Result<RecyclerProductionDto>.Failure(ErrorCode.ValidationFailed, message);
+    private static Result<RecycledContainerDto> Invalid(string message) =>
+        Result<RecycledContainerDto>.Failure(ErrorCode.ValidationFailed, message);
 
     /// <summary>The same refusal, named so the screens can say it in Arabic.</summary>
-    private static Result<RecyclerProductionDto> Invalid(string message, string code, params string[] args) =>
-        Result<RecyclerProductionDto>.Failure(ErrorCode.ValidationFailed, message, code, args);
+    private static Result<RecycledContainerDto> Invalid(string message, string code, params string[] args) =>
+        Result<RecycledContainerDto>.Failure(ErrorCode.ValidationFailed, message, code, args);
 }

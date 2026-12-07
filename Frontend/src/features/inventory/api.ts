@@ -26,6 +26,11 @@ export interface MaterialStockDto {
   lastUpdated: string | null;
   /** Packing issued by its weight, the bags; other packing by its count (19.39). */
   weighedWhenIssued: boolean;
+  /**
+   * The recycled material, held in labelled containers (section 19.48): issued by
+   * scanning them, never received or counted by hand.
+   */
+  isRecycled: boolean;
 }
 
 export interface InventoryMovementDto {

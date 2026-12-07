@@ -1,4 +1,5 @@
 import { apiRequest } from '../../lib/apiClient';
+import type { RecycledContainerDto } from '../recycler/api';
 
 /**
  * Where one thing came from, and what it became — mirroring
@@ -170,7 +171,7 @@ export interface TracePalletDto {
 
 export interface TraceDto {
   barcode: string;
-  kind: 'Roll' | 'Bag' | 'Pallet';
+  kind: 'Roll' | 'Bag' | 'Pallet' | 'Container';
   headline: string;
   mix: TraceMixDto | null;
   roll: TraceRollDto | null;
@@ -183,6 +184,20 @@ export interface TraceDto {
   runs: TraceThermoDto[];
   /** A bag's pallets, the ones it came off included. */
   palletHistory: TracePalletMoveDto[];
+  /** A container of recycled material (section 19.48), and the tickets that took from it. */
+  container: RecycledContainerDto | null;
+  containerDraws: TraceContainerDrawDto[] | null;
+}
+
+/** Recycled material taken out of a container for one ticket (section 19.48). */
+export interface TraceContainerDrawDto {
+  ticketNumber: number;
+  productionLineName: string;
+  shiftName: string;
+  productionDate: string;
+  weight: number;
+  /** Open, Closed or Cancelled — a cancelled ticket put its material back. */
+  ticketStatus: string;
 }
 
 export const traceApi = {

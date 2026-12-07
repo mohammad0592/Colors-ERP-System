@@ -60,6 +60,8 @@ const refusals: Record<string, string> = {
   'Thermo.SaveTestReport': 'Counting a run',
   'Packaging.Save': 'Recording packaging',
   'Recycler.Save': 'Recording what the recycler made',
+  'Recycler.AddContainer': 'Recording a container of recycled material',
+  'Recycler.UpdateContainer': 'Correcting a container of recycled material',
   'MaterialIssue.Create': 'Issuing material',
   'MaterialIssue.RecordReturns': 'Weighing material back in',
   'MaterialIssue.Close': 'Closing an issue ticket',
@@ -124,7 +126,13 @@ export const filterableThings: { value: string; label: string }[] = [
   { value: 'RollDto', label: 'Rolls' },
   { value: 'ThermoRunDto', label: 'Thermoforming runs' },
   { value: 'PackagingConsumptionDto', label: 'Packaging' },
-  { value: 'RecyclerProductionDto', label: 'The recycler' },
+  // The recycler's containers (19.48); the old one-figure records are kept by their
+  // old name, so an entry from before can still be found.
+  {
+    value:
+      'RecycledContainer,RecycledContainerDto,RecyclerProduction,RecyclerProductionDto',
+    label: 'The recycler and its containers',
+  },
   { value: 'ShiftReport,ShiftReportDto', label: 'Shifts' },
   { value: 'MaterialIssueTicket,IssueTicketDto', label: 'Issue tickets' },
   { value: 'MaterialStockDto', label: 'Stock figures' },

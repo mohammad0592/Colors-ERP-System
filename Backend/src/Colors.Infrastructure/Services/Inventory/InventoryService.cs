@@ -56,7 +56,8 @@ public class InventoryService(
                 r.Material.MinQuantity,
                 (r.Inventory?.CurrentQuantity ?? 0m) < r.Material.MinQuantity,
                 r.Inventory?.LastUpdated,
-                r.Material.WeighedWhenIssued))
+                r.Material.WeighedWhenIssued,
+                r.Material.IsRecycledOutput))
             .Where(dto => !belowMinimumOnly || dto.IsBelowMinimum)
             .OrderBy(dto => dto.Code)
             .ToList();
@@ -245,6 +246,17 @@ public class InventoryService(
             return Invalid("Choose an active material.", "inventory.chooseActiveMaterial");
         }
 
+        // Recycled material comes into the store only in containers, each with its label
+        // (section 19.48). Received here as a loose weight it would be stock no container
+        // holds, and nothing could ever be issued from it.
+        if (material.IsRecycledOutput)
+        {
+            return Invalid(
+                $"{material.Name} comes from the recycler, in labelled containers. Record it on the Recycler screen.",
+                "inventory.recycledFromRecycler",
+                material.Name);
+        }
+
         // The raw material and the packing have a storekeeper each (section 19.37). Raw is
         // whatever goes on an issue ticket — read off the category's flag, never its name.
         var isRaw = material.Category.IssuedOnTickets;
@@ -330,6 +342,17 @@ public class InventoryService(
         if (material is null)
         {
             return Invalid("Choose an active material.", "inventory.chooseActiveMaterial");
+        }
+
+        // Recycled material is counted container by container (section 19.48): a count of
+        // the whole pile would change the store without changing any container, and the two
+        // would no longer agree. A container's own weight is corrected on the Recycler.
+        if (material.IsRecycledOutput)
+        {
+            return Invalid(
+                $"{material.Name} is counted by its containers. Correct a container's weight on the Recycler screen.",
+                "inventory.recycledByContainer",
+                material.Name);
         }
 
         var current = await db.MaterialInventory

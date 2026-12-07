@@ -149,6 +149,7 @@ public class ProducedStockService(ColorsDbContext db) : IProducedStockService
             BarcodeObjectType.Roll => await RollLabelAsync(found.Value, found.ObjectId, cancellationToken),
             BarcodeObjectType.Bag => await BagLabelAsync(found.Value, found.ObjectId, cancellationToken),
             BarcodeObjectType.Pallet => await PalletLabelAsync(found.Value, found.ObjectId, cancellationToken),
+            BarcodeObjectType.Container => await ContainerLabelAsync(found.Value, found.ObjectId, cancellationToken),
             _ => Result<BarcodeLabelDto>.Failure(
                 ErrorCode.NotFound, "Nothing is known about that label.", "stock.unknownLabel"),
         };
@@ -640,6 +641,49 @@ public class ProducedStockService(ColorsDbContext db) : IProducedStockService
             pallet.ShiftLine.ShiftReport.ProductionDate,
             // The time in its code: when it was finished, full or closed.
             pallet.CompletedAt ?? pallet.ClosedAt ?? pallet.CreatedAt,
+            null,
+            null));
+    }
+
+    /// <summary>
+    /// A container of recycled material (section 19.48): its code, the colour in the
+    /// largest letters — what a man choosing a container looks for — what is in it, and
+    /// the shift and day it was filled. Drawn when printed, so a container partly issued
+    /// and given a new label shows what is left in it.
+    /// </summary>
+    private async Task<Result<BarcodeLabelDto>> ContainerLabelAsync(
+        string barcode,
+        int containerId,
+        CancellationToken cancellationToken)
+    {
+        var container = await db.RecycledContainers
+            .Include(c => c.Color)
+            .Include(c => c.ShiftLine).ThenInclude(l => l!.ShiftReport).ThenInclude(r => r.Shift)
+            .Include(c => c.ReturnedFromTicket).ThenInclude(t => t!.ShiftLine).ThenInclude(l => l.ShiftReport).ThenInclude(r => r.Shift)
+            .AsSplitQuery()
+            .FirstOrDefaultAsync(c => c.Id == containerId, cancellationToken);
+
+        if (container is null)
+        {
+            return Gone(barcode);
+        }
+
+        var report = (container.ShiftLine ?? container.ReturnedFromTicket!.ShiftLine).ShiftReport;
+
+        return Result<BarcodeLabelDto>.Success(new BarcodeLabelDto(
+            barcode,
+            "Container",
+            barcode,
+            null,
+            null,
+            null,
+            container.Color?.Name,
+            null,
+            container.RemainingWeight > 0 ? container.RemainingWeight : container.Weight,
+            null,
+            report.Shift.Name,
+            report.ProductionDate,
+            container.RecordedAt,
             null,
             null));
     }

@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query';
 import { useState, type ReactElement } from 'react';
 import { useTranslation } from '../../hooks/useTranslation';
 import { ConfirmDialog, type ConfirmRequest } from '../../components/ui/ConfirmDialog';
@@ -10,6 +11,8 @@ import {
   type IssueTicketLineDto,
   type MeasuredLine,
 } from './api';
+import { LabelPrintScreen } from '../labels/LabelPrintScreen';
+import { colorsApi } from '../master-data/api';
 import { formatDate } from '../shifts/shiftFormat';
 import { describeMeasure, figure, usedOf } from './measure';
 
@@ -47,6 +50,25 @@ export function IssueTicketDialog({
   const [isSaving, setIsSaving] = useState(false);
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
   const [cancelling, setCancelling] = useState(false);
+  // Recycled material comes back into a new container, so its colour is asked (19.48).
+  const [leftoverColour, setLeftoverColour] = useState<Record<number, number>>({});
+  const [printing, setPrinting] = useState<string[] | null>(null);
+  const hasRecycled = ticket.lines.some((line) => line.isRecycled);
+  const colours = useQuery({
+    queryKey: ['colors', 'active'],
+    queryFn: () => colorsApi.list(false),
+    enabled: hasRecycled,
+  });
+
+  /** The colour a leftover goes back as: chosen, or the colour it went out as. */
+  function colourOf(line: IssueTicketLineDto): number {
+    const chosen = leftoverColour[line.materialId];
+    if (chosen !== undefined) {
+      return chosen;
+    }
+    const wentOutAs = line.takenFrom?.[0]?.colorName;
+    return (colours.data ?? []).find((c) => c.name === wentOutAs)?.id ?? 0;
+  }
 
   const typed: MeasuredLine[] = ticket.isPacking
     ? ticket.lines
@@ -62,6 +84,7 @@ export function IssueTicketDialog({
         .map((line) => ({
           materialId: line.materialId,
           quantity: figure(returns[line.materialId]) ?? 0,
+          ...(line.isRecycled ? { colorId: colourOf(line) } : {}),
         }))
         .filter((line) => line.quantity > 0);
 
@@ -74,7 +97,19 @@ export function IssueTicketDialog({
     setError(null);
     setIsSaving(true);
     try {
-      onChanged(await action());
+      const before = new Set(
+        ticket.lines.flatMap((l) => (l.leftoverInto ?? []).map((c) => c.containerId)),
+      );
+      const changed = await action();
+      onChanged(changed);
+      // A leftover that went into a new container needs its label, now (19.48).
+      const fresh = changed.lines
+        .flatMap((l) => l.leftoverInto ?? [])
+        .filter((c) => !before.has(c.containerId))
+        .map((c) => c.barcode);
+      if (fresh.length > 0) {
+        setPrinting(fresh);
+      }
       setReturns({});
       setReturnCounts({});
       setReturnWeights({});
@@ -241,6 +276,34 @@ export function IssueTicketDialog({
                     <span className="ms-2 font-mono text-xs text-ink-muted">
                       {line.materialCode}
                     </span>
+                    {line.isRecycled && (
+                      <span className="block text-xs font-normal text-ink-muted">
+                        {(line.takenFrom ?? [])
+                          .map(
+                            (c) =>
+                              `${c.barcode} (${c.colorName ?? '—'}, ${String(c.weight)} kg)`,
+                          )
+                          .join(' · ')}
+                        {(line.leftoverInto ?? []).length > 0 && (
+                          <>
+                            {' '}
+                            → {t('issue.leftoverInto')}{' '}
+                            {(line.leftoverInto ?? []).map((c) => (
+                              <button
+                                key={c.containerId}
+                                type="button"
+                                className="me-1 font-mono text-brand-700 underline"
+                                onClick={() => {
+                                  setPrinting([c.barcode]);
+                                }}
+                              >
+                                {c.barcode}
+                              </button>
+                            ))}
+                          </>
+                        )}
+                      </span>
+                    )}
                   </td>
                   <td className="px-3 py-2 text-end whitespace-nowrap tabular-nums text-ink-soft">
                     {line.issuedQuantity}
@@ -254,6 +317,27 @@ export function IssueTicketDialog({
                   </td>
                   {ticket.isOpen && canIssue && (
                     <td className="py-2 ps-3">
+                      {line.isRecycled && (
+                        <select
+                          aria-label={`${t('issue.leftoverColour')} ${line.materialName}`}
+                          className="field-input mb-1 h-9 w-28 py-0 text-sm"
+                          value={colourOf(line)}
+                          disabled={isSaving || outstanding <= 0}
+                          onChange={(event) => {
+                            setLeftoverColour((current) => ({
+                              ...current,
+                              [line.materialId]: Number(event.target.value),
+                            }));
+                          }}
+                        >
+                          <option value={0}>{t('term.colour')}…</option>
+                          {(colours.data ?? []).map((colour) => (
+                            <option key={colour.id} value={colour.id}>
+                              {colour.name}
+                            </option>
+                          ))}
+                        </select>
+                      )}
                       <input
                         type="number"
                         step="0.001"
@@ -372,6 +456,16 @@ export function IssueTicketDialog({
           }}
           onClose={() => {
             setCancelling(false);
+          }}
+        />
+      )}
+
+      {printing !== null && (
+        <LabelPrintScreen
+          barcodes={printing}
+          headline={printing.join(', ')}
+          onClose={() => {
+            setPrinting(null);
           }}
         />
       )}

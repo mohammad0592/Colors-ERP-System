@@ -347,8 +347,11 @@ public class ReportsTests(DatabaseFixture fixture)
         report.Lines.Add(shiftLine);
         await db.SaveChangesAsync();
 
-        await new RecyclerService(db, new StockLedger(db, TimeProvider.System), TimeProvider.System)
-            .SaveAsync(new SaveRecyclerProductionRequest(shiftLine.Id, 175m, null), ids.UserId);
+        // Two containers this shift, 175 kg between them (section 19.48).
+        var recycler = new RecyclerService(db, new StockLedger(db, TimeProvider.System), TimeProvider.System);
+        var colour = await TestSequences.ColourAsync(db);
+        await recycler.AddAsync(new AddRecycledContainerRequest(shiftLine.Id, colour.Id, 100m, null), ids.UserId);
+        await recycler.AddAsync(new AddRecycledContainerRequest(shiftLine.Id, colour.Id, 75m, null), ids.UserId);
 
         var summary = await NewService(db).GetShiftSummaryAsync(ids.ShiftReportId);
 
@@ -592,12 +595,26 @@ public class ReportsTests(DatabaseFixture fixture)
         shiftReport.Lines.Add(shiftLine);
         await db.SaveChangesAsync();
 
-        // 200 kg made this shift.
-        await new RecyclerService(db, new StockLedger(db, TimeProvider.System), TimeProvider.System)
-            .SaveAsync(new SaveRecyclerProductionRequest(shiftLine.Id, 200m, null), ids.UserId);
+        // 200 kg made this shift, in one container.
+        var colour = await TestSequences.ColourAsync(db);
+        var container = await new RecyclerService(db, new StockLedger(db, TimeProvider.System), TimeProvider.System)
+            .AddAsync(new AddRecycledContainerRequest(shiftLine.Id, colour.Id, 200m, null), ids.UserId);
 
-        // And 80 kg of it taken back out by the mixer.
-        await IssueAsync(db, ids, [(material.Id, 100m, 20m)]);
+        // And 80 kg of it taken back out by the mixer: 100 out of the container, 20 back
+        // into a container of its own. The leftover is not counted as made.
+        var issues = new MaterialIssueService(db, new StockLedger(db, TimeProvider.System), TimeProvider.System);
+        var ticket = await issues.CreateAsync(
+            new CreateIssueTicketRequest(
+                ids.ShiftLineId,
+                null,
+                [new IssueLineRequest(material.Id, 0m, Containers: [new ContainerDrawRequest(container.Value!.Id, 100m)])]),
+            ids.UserId);
+        Assert.True(ticket.IsSuccess, ticket.Message);
+        await issues.RecordReturnsAsync(
+            ticket.Value!.Id,
+            new RecordReturnsRequest([new ReturnLineRequest(material.Id, 20m, ColorId: colour.Id)]),
+            ids.UserId);
+        await issues.CloseAsync(ticket.Value.Id, ids.UserId);
 
         var day = await DayOfAsync(db, ids);
         var report = await NewService(db).GetRecycledMaterialAsync(day, day);

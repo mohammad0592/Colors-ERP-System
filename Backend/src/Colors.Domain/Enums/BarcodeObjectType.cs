@@ -12,4 +12,7 @@ public enum BarcodeObjectType
     Roll = 1,
     Bag = 2,
     Pallet = 3,
+
+    /// <summary>A container of recycled material (section 19.48).</summary>
+    Container = 4,
 }

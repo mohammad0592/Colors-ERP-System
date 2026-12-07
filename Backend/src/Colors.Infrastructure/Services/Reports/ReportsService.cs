@@ -405,21 +405,45 @@ public class ReportsService(ColorsDbContext db) : IReportsService
             .Select(m => new { m.Id, m.Name })
             .FirstOrDefaultAsync(cancellationToken);
 
-        var made = await db.RecyclerProductions
-            .Where(r => r.ShiftLine.ShiftReport.ProductionDate >= from
+        // What the recycler filled, one row a line of a shift however many containers it
+        // took (section 19.48). A leftover weighed back in from a ticket was not made, so
+        // it is not counted here.
+        var containers = await db.RecycledContainers
+            .Where(r => r.ShiftLine != null
+                        && r.ShiftLine.ShiftReport.ProductionDate >= from
                         && r.ShiftLine.ShiftReport.ProductionDate <= to)
-            .OrderByDescending(r => r.ShiftLine.ShiftReport.ProductionDate)
             .Select(r => new
             {
-                r.ShiftLine.ShiftReportId,
+                r.ShiftLineId,
+                r.ShiftLine!.ShiftReportId,
                 r.ShiftLine.ShiftReport.ProductionDate,
                 ShiftName = r.ShiftLine.ShiftReport.Shift.Name,
                 LineName = r.ShiftLine.ProductionLine.Name,
-                r.RecycledMaterialWeight,
+                r.Weight,
                 r.RecordedByUserId,
+                r.RecordedAt,
                 r.Notes,
             })
             .ToListAsync(cancellationToken);
+
+        var made = containers
+            .GroupBy(c => c.ShiftLineId)
+            .Select(g =>
+            {
+                var first = g.OrderBy(c => c.RecordedAt).First();
+                return new
+                {
+                    first.ShiftReportId,
+                    first.ProductionDate,
+                    first.ShiftName,
+                    first.LineName,
+                    RecycledMaterialWeight = g.Sum(c => c.Weight),
+                    first.RecordedByUserId,
+                    Notes = g.Count() == 1 ? first.Notes : $"{g.Count()} containers",
+                };
+            })
+            .OrderByDescending(m => m.ProductionDate)
+            .ToList();
 
         var names = await UserNamesAsync(made.Select(m => m.RecordedByUserId), cancellationToken);
 
@@ -556,9 +580,9 @@ public class ReportsService(ColorsDbContext db) : IReportsService
             .Select(p => p.CompletedAt)
             .ToListAsync(cancellationToken);
 
-        var recycled = await db.RecyclerProductions
-            .Where(r => lineIds.Contains(r.ShiftLineId))
-            .SumAsync(r => (decimal?)r.RecycledMaterialWeight, cancellationToken) ?? 0m;
+        var recycled = await db.RecycledContainers
+            .Where(r => r.ShiftLineId != null && lineIds.Contains(r.ShiftLineId.Value))
+            .SumAsync(r => (decimal?)r.Weight, cancellationToken) ?? 0m;
 
         return Result<ShiftSummaryReportDto>.Success(new ShiftSummaryReportDto(
             report.Id,

@@ -318,6 +318,39 @@ namespace Colors.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Colors.Domain.Entities.Inventory.RecycledContainerDraw", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("ContainerId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("TicketLineId")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("Weight")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ContainerId")
+                        .HasDatabaseName("ix_recycled_container_draws_container");
+
+                    b.HasIndex("TicketLineId", "ContainerId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_recycled_container_draws_line_container");
+
+                    b.ToTable("RecycledContainerDraws", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_recycled_container_draws_weight_positive", "\"Weight\" > 0");
+                        });
+                });
+
             modelBuilder.Entity("Colors.Domain.Entities.MasterData.Color", b =>
                 {
                     b.Property<int>("Id")
@@ -1121,6 +1154,22 @@ namespace Colors.Infrastructure.Persistence.Migrations
                     b.ToTable("Batches", (string)null);
                 });
 
+            modelBuilder.Entity("Colors.Domain.Entities.Production.ContainerNumberCounter", b =>
+                {
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("date");
+
+                    b.Property<int>("NextNumber")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Day");
+
+                    b.ToTable("ContainerNumberCounters", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_container_number_positive", "\"NextNumber\" > 0");
+                        });
+                });
+
             modelBuilder.Entity("Colors.Domain.Entities.Production.ProducedBag", b =>
                 {
                     b.Property<int>("Id")
@@ -1259,13 +1308,22 @@ namespace Colors.Infrastructure.Persistence.Migrations
                         });
                 });
 
-            modelBuilder.Entity("Colors.Domain.Entities.Production.RecyclerProduction", b =>
+            modelBuilder.Entity("Colors.Domain.Entities.Production.RecycledContainer", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("integer");
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("ColorId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("EditedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("EditedByUserId")
+                        .HasColumnType("integer");
 
                     b.Property<string>("Notes")
                         .HasMaxLength(500)
@@ -1277,27 +1335,45 @@ namespace Colors.Infrastructure.Persistence.Migrations
                     b.Property<int>("RecordedByUserId")
                         .HasColumnType("integer");
 
-                    b.Property<decimal>("RecycledMaterialWeight")
+                    b.Property<decimal>("RemainingWeight")
                         .HasPrecision(18, 3)
                         .HasColumnType("numeric(18,3)");
 
-                    b.Property<int>("ShiftLineId")
+                    b.Property<int?>("ReturnedFromTicketId")
                         .HasColumnType("integer");
+
+                    b.Property<int?>("ShiftLineId")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("Weight")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)");
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ColorId")
+                        .HasDatabaseName("ix_recycled_containers_in_store")
+                        .HasFilter("\"RemainingWeight\" > 0");
+
+                    b.HasIndex("EditedByUserId");
+
                     b.HasIndex("RecordedByUserId");
 
+                    b.HasIndex("ReturnedFromTicketId");
+
                     b.HasIndex("ShiftLineId")
-                        .IsUnique()
-                        .HasDatabaseName("ux_recycler_shift_line");
+                        .HasDatabaseName("ix_recycled_containers_shift_line");
 
                     b.HasIndex("RecordedAt", "Id")
-                        .HasDatabaseName("ix_recycler_productions_paged");
+                        .HasDatabaseName("ix_recycled_containers_paged");
 
-                    b.ToTable("RecyclerProductions", null, t =>
+                    b.ToTable("RecycledContainers", null, t =>
                         {
-                            t.HasCheckConstraint("ck_recycler_weight_positive", "\"RecycledMaterialWeight\" > 0");
+                            t.HasCheckConstraint("ck_recycled_containers_one_source", "(\"ShiftLineId\" IS NULL) <> (\"ReturnedFromTicketId\" IS NULL)");
+
+                            t.HasCheckConstraint("ck_recycled_containers_remaining", "\"RemainingWeight\" >= 0 AND \"RemainingWeight\" <= \"Weight\"");
+
+                            t.HasCheckConstraint("ck_recycled_containers_weight_positive", "\"Weight\" > 0");
                         });
                 });
 
@@ -2531,13 +2607,34 @@ namespace Colors.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("Colors.Domain.Entities.Inventory.MaterialIssueTicket", null)
+                    b.HasOne("Colors.Domain.Entities.Inventory.MaterialIssueTicket", "Ticket")
                         .WithMany("Lines")
                         .HasForeignKey("TicketId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
                     b.Navigation("Material");
+
+                    b.Navigation("Ticket");
+                });
+
+            modelBuilder.Entity("Colors.Domain.Entities.Inventory.RecycledContainerDraw", b =>
+                {
+                    b.HasOne("Colors.Domain.Entities.Production.RecycledContainer", "Container")
+                        .WithMany()
+                        .HasForeignKey("ContainerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Colors.Domain.Entities.Inventory.MaterialIssueTicketLine", "TicketLine")
+                        .WithMany("Draws")
+                        .HasForeignKey("TicketLineId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Container");
+
+                    b.Navigation("TicketLine");
                 });
 
             modelBuilder.Entity("Colors.Domain.Entities.MasterData.Material", b =>
@@ -2819,19 +2916,37 @@ namespace Colors.Infrastructure.Persistence.Migrations
                     b.Navigation("ThermoProduction");
                 });
 
-            modelBuilder.Entity("Colors.Domain.Entities.Production.RecyclerProduction", b =>
+            modelBuilder.Entity("Colors.Domain.Entities.Production.RecycledContainer", b =>
                 {
+                    b.HasOne("Colors.Domain.Entities.MasterData.Color", "Color")
+                        .WithMany()
+                        .HasForeignKey("ColorId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Colors.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("EditedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Colors.Infrastructure.Identity.ApplicationUser", null)
                         .WithMany()
                         .HasForeignKey("RecordedByUserId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("Colors.Domain.Entities.Inventory.MaterialIssueTicket", "ReturnedFromTicket")
+                        .WithMany()
+                        .HasForeignKey("ReturnedFromTicketId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Colors.Domain.Entities.Shifts.ShiftLine", "ShiftLine")
                         .WithMany()
                         .HasForeignKey("ShiftLineId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Color");
+
+                    b.Navigation("ReturnedFromTicket");
 
                     b.Navigation("ShiftLine");
                 });
@@ -3239,6 +3354,11 @@ namespace Colors.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("Colors.Domain.Entities.Inventory.MaterialIssueTicket", b =>
                 {
                     b.Navigation("Lines");
+                });
+
+            modelBuilder.Entity("Colors.Domain.Entities.Inventory.MaterialIssueTicketLine", b =>
+                {
+                    b.Navigation("Draws");
                 });
 
             modelBuilder.Entity("Colors.Domain.Entities.MasterData.Material", b =>

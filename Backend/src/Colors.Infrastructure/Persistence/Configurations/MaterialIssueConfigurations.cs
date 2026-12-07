@@ -76,7 +76,7 @@ public class MaterialIssueTicketLineConfiguration
             .IsUnique()
             .HasDatabaseName("ux_issue_lines_ticket_material");
 
-        builder.HasOne<MaterialIssueTicket>()
+        builder.HasOne(e => e.Ticket)
             .WithMany(t => t.Lines)
             .HasForeignKey(e => e.TicketId)
             .OnDelete(DeleteBehavior.Cascade);

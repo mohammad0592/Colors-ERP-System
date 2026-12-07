@@ -1,3 +1,4 @@
+using Colors.Domain.Entities.Inventory;
 using Colors.Domain.Entities.Production;
 using Colors.Infrastructure.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -350,41 +351,110 @@ public class ProducedBagConfiguration : IEntityTypeConfiguration<ProducedBag>
     }
 }
 
-public class RecyclerProductionConfiguration : IEntityTypeConfiguration<RecyclerProduction>
+public class RecycledContainerConfiguration : IEntityTypeConfiguration<RecycledContainer>
 {
-    public void Configure(EntityTypeBuilder<RecyclerProduction> builder)
+    public void Configure(EntityTypeBuilder<RecycledContainer> builder)
     {
         // The list's order, newest first, ends in the id, so a page is read by walking
         // this index from the cursor rather than sorting the whole table (section 19.41).
-        builder.HasIndex(e => new { e.RecordedAt, e.Id }).HasDatabaseName("ix_recycler_productions_paged");
+        builder.HasIndex(e => new { e.RecordedAt, e.Id }).HasDatabaseName("ix_recycled_containers_paged");
 
-        builder.ToTable("RecyclerProductions", t =>
+        builder.ToTable("RecycledContainers", t =>
         {
-            // A record saying the recycler produced nothing is not a record of anything.
-            // If it did not run, nothing is written (specification section 11).
+            // A container of nothing is not a container. If the recycler did not run,
+            // nothing is written (specification section 11).
+            t.HasCheckConstraint("ck_recycled_containers_weight_positive", "\"Weight\" > 0");
+
+            // What is left in it is never below nothing and never more than went in: the
+            // last guard against two tablets issuing the same container at once
+            // (section 19.48).
             t.HasCheckConstraint(
-                "ck_recycler_weight_positive",
-                "\"RecycledMaterialWeight\" > 0");
+                "ck_recycled_containers_remaining",
+                "\"RemainingWeight\" >= 0 AND \"RemainingWeight\" <= \"Weight\"");
+
+            // Filled by the recycler, or left over from a ticket — one or the other.
+            t.HasCheckConstraint(
+                "ck_recycled_containers_one_source",
+                "(\"ShiftLineId\" IS NULL) <> (\"ReturnedFromTicketId\" IS NULL)");
         });
 
-        builder.Property(e => e.RecycledMaterialWeight).HasPrecision(18, 3);
+        builder.Property(e => e.Weight).HasPrecision(18, 3);
+        builder.Property(e => e.RemainingWeight).HasPrecision(18, 3);
         builder.Property(e => e.Notes).HasMaxLength(500);
+        builder.Ignore(e => e.Taken);
 
-        // Once per line of the shift. A second record would add the same recycled
-        // material to the store twice, and no reader could say which was meant.
-        builder.HasIndex(e => e.ShiftLineId)
-            .IsUnique()
-            .HasDatabaseName("ux_recycler_shift_line");
+        // Several containers a shift now; the index stays for reading a shift's own.
+        builder.HasIndex(e => e.ShiftLineId).HasDatabaseName("ix_recycled_containers_shift_line");
+
+        // The store's recycled material by colour reads only the containers with some left.
+        builder.HasIndex(e => e.ColorId)
+            .HasFilter("\"RemainingWeight\" > 0")
+            .HasDatabaseName("ix_recycled_containers_in_store");
 
         builder.HasOne(e => e.ShiftLine)
             .WithMany()
             .HasForeignKey(e => e.ShiftLineId)
             .OnDelete(DeleteBehavior.Restrict);
 
+        builder.HasOne(e => e.ReturnedFromTicket)
+            .WithMany()
+            .HasForeignKey(e => e.ReturnedFromTicketId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne(e => e.Color)
+            .WithMany()
+            .HasForeignKey(e => e.ColorId)
+            .OnDelete(DeleteBehavior.Restrict);
+
         builder.HasOne<ApplicationUser>()
             .WithMany()
             .HasForeignKey(e => e.RecordedByUserId)
             .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne<ApplicationUser>()
+            .WithMany()
+            .HasForeignKey(e => e.EditedByUserId)
+            .OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+public class RecycledContainerDrawConfiguration : IEntityTypeConfiguration<RecycledContainerDraw>
+{
+    public void Configure(EntityTypeBuilder<RecycledContainerDraw> builder)
+    {
+        builder.ToTable("RecycledContainerDraws", t =>
+            t.HasCheckConstraint("ck_recycled_container_draws_weight_positive", "\"Weight\" > 0"));
+
+        builder.Property(e => e.Weight).HasPrecision(18, 3);
+
+        // A container is scanned once a ticket: taking more from it is one figure, not two.
+        builder.HasIndex(e => new { e.TicketLineId, e.ContainerId })
+            .IsUnique()
+            .HasDatabaseName("ux_recycled_container_draws_line_container");
+
+        builder.HasIndex(e => e.ContainerId).HasDatabaseName("ix_recycled_container_draws_container");
+
+        builder.HasOne(e => e.TicketLine)
+            .WithMany(l => l.Draws)
+            .HasForeignKey(e => e.TicketLineId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne(e => e.Container)
+            .WithMany()
+            .HasForeignKey(e => e.ContainerId)
+            .OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+public class ContainerNumberCounterConfiguration : IEntityTypeConfiguration<ContainerNumberCounter>
+{
+    public void Configure(EntityTypeBuilder<ContainerNumberCounter> builder)
+    {
+        builder.ToTable("ContainerNumberCounters", t =>
+            t.HasCheckConstraint("ck_container_number_positive", "\"NextNumber\" > 0"));
+
+        // The day is the key: one row per day, added by the first container recorded in it.
+        builder.HasKey(e => e.Day);
     }
 }
 

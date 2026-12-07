@@ -131,11 +131,14 @@ export function ReceiveMaterialsPage(): ReactElement {
               }}
             >
               <option value="">{t('inventory.chooseMaterial')}</option>
-              {stock.data.map((row) => (
-                <option key={row.materialId} value={row.materialId}>
-                  {row.code} — {row.name}
-                </option>
-              ))}
+              {/* Recycled material arrives only from the recycler, in containers (19.48). */}
+              {stock.data
+                .filter((row) => !row.isRecycled)
+                .map((row) => (
+                  <option key={row.materialId} value={row.materialId}>
+                    {row.code} — {row.name}
+                  </option>
+                ))}
             </select>
           </div>
 
@@ -215,7 +218,8 @@ export function ReceiveMaterialsPage(): ReactElement {
 
           <div className="mb-4">
             <label className="field-label" htmlFor="rec-notes">
-              {t('field.note')} <span className="font-normal text-ink-muted">(optional)</span>
+              {t('field.note')}{' '}
+              <span className="font-normal text-ink-muted">(optional)</span>
             </label>
             <input
               id="rec-notes"

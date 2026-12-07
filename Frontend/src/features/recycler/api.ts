@@ -2,58 +2,127 @@ import { apiRequest } from '../../lib/apiClient';
 import { pageQuery, type Page } from '../../lib/paging';
 
 /**
- * The recycler, mirroring Colors.Application.Features.Recycler.
- * Specification section 11.
+ * The recycler and its containers, mirroring Colors.Application.Features.Recycler.
+ * Specification sections 11 and 19.48.
  */
 
-export interface RecyclerProductionDto {
+/**
+ * One container of recycled material. Records from before containers have no code and no
+ * colour, and nothing is left in them; they stay as what those shifts produced.
+ */
+export interface RecycledContainerDto {
   id: number;
-  shiftLineId: number;
+  /** Its code, which is also its barcode. Null on a record from before containers. */
+  barcode: string | null;
+  colorId: number | null;
+  colorName: string | null;
+  /** What was put in it, and what is still in it, in kg. */
+  weight: number;
+  remainingWeight: number;
+  isEmpty: boolean;
+  /** Left over from an issue ticket, rather than filled by the recycler. */
+  isLeftover: boolean;
+  shiftLineId: number | null;
   productionLineName: string;
   shiftName: string;
   productionDate: string;
-  /**
-   * The whole record. What went into the grinder cannot be weighed — scrap lives in two
-   * silos and is drawn out to be ground (specification section 11).
-   */
-  recycledMaterialWeight: number;
+  /** A leftover's ticket. */
+  ticketNumber: number | null;
   recordedByName: string;
   recordedAt: string;
   notes: string | null;
+  editedByName: string | null;
+  editedAt: string | null;
 }
 
+/** The form for one line of a shift, with the containers it has filled so far. */
 export interface RecyclerDraftDto {
   shiftLineId: number;
   productionLineName: string;
   shiftName: string;
   productionDate: string;
-  /** The material the output is added to. */
+  /** The material the containers are added to. */
   recycledMaterialName: string | null;
-  alreadyRecorded: boolean;
-  recorded: RecyclerProductionDto | null;
+  /** False once the shift has finished: its containers can be corrected, no more added. */
+  takesContainers: boolean;
+  containers: RecycledContainerDto[];
 }
 
 /**
- * A page of the records, with what every record on the list produced altogether — so the
- * total under the table is the whole list's, not the part scrolled to (section 19.41).
+ * A page of containers, with what every container on the list weighed altogether — so
+ * the total under the table is the whole list's, not the part scrolled to (section 19.41).
  */
-export interface RecyclerPage extends Page<RecyclerProductionDto> {
+export interface RecyclerPage extends Page<RecycledContainerDto> {
   totalWeight: number;
 }
 
+export interface RecycledColourStockDto {
+  colorId: number;
+  colorName: string;
+  weight: number;
+  containers: number;
+}
+
+/** The recycled material in the store, colour by colour (section 19.48). */
+export interface RecycledStockDto {
+  materialName: string | null;
+  total: number;
+  byColour: RecycledColourStockDto[];
+}
+
 export const recyclerApi = {
-  /** One page of the records, newest first, with the whole list's total (section 19.41). */
+  /** The containers the recycler filled, newest first (section 19.41). */
   list: (after: string | null, shiftReportId?: number): Promise<RecyclerPage> =>
     apiRequest<RecyclerPage>(`/api/recycler?${pageQuery({ shiftReportId }, after)}`),
 
-  /** The form: one box, and the name of the pile the output goes into. */
+  /** Every container, leftovers too — the store's view, by colour or code. */
+  containers: (
+    filter: { inStoreOnly: boolean; colorId: number | null; search: string },
+    after: string | null,
+  ): Promise<RecyclerPage> =>
+    apiRequest<RecyclerPage>(
+      `/api/recycler/containers?${pageQuery(
+        {
+          inStoreOnly: filter.inStoreOnly,
+          colorId: filter.colorId,
+          search: filter.search.trim() === '' ? null : filter.search.trim(),
+        },
+        after,
+      )}`,
+    ),
+
+  stock: (): Promise<RecycledStockDto> =>
+    apiRequest<RecycledStockDto>('/api/recycler/stock'),
+
+  /** A container by the code on its label, as scanned at the store. */
+  byCode: (code: string): Promise<RecycledContainerDto> =>
+    apiRequest<RecycledContainerDto>(
+      `/api/recycler/containers/by-code/${encodeURIComponent(code)}`,
+    ),
+
   draft: (shiftLineId: number): Promise<RecyclerDraftDto> =>
     apiRequest<RecyclerDraftDto>(`/api/recycler/draft/${String(shiftLineId)}`),
 
-  save: (body: {
+  /** A container just filled: recorded, given its code and added to the store. */
+  add: (body: {
     shiftLineId: number;
-    recycledMaterialWeight: number;
+    colorId: number;
+    weight: number;
     notes: string | null;
-  }): Promise<RecyclerProductionDto> =>
-    apiRequest<RecyclerProductionDto>('/api/recycler', { method: 'POST', body }),
+  }): Promise<RecycledContainerDto> =>
+    apiRequest<RecycledContainerDto>('/api/recycler/containers', {
+      method: 'POST',
+      // The container's code carries the time on the factory's clock; the server keeps UTC.
+      body: { ...body, utcOffsetMinutes: -new Date().getTimezoneOffset() },
+    }),
+
+  /** A container's weight or colour put right. */
+  update: (
+    id: number,
+    body: { colorId: number; weight: number; notes: string | null },
+  ): Promise<RecycledContainerDto> =>
+    apiRequest<RecycledContainerDto>(`/api/recycler/containers/${String(id)}`, {
+      method: 'PUT',
+      body,
+    }),
 };

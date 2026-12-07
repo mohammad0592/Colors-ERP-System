@@ -7,6 +7,7 @@ using Colors.Domain.Enums;
 using Colors.Infrastructure.Identity;
 using Colors.Infrastructure.Persistence;
 using Colors.Infrastructure.Services.MasterData;
+using Colors.Infrastructure.Services.Recycler;
 using Colors.Infrastructure.Services.Thermo;
 using Microsoft.EntityFrameworkCore;
 
@@ -72,6 +73,7 @@ public class TraceService(ColorsDbContext db) : ITraceService
             BarcodeObjectType.Roll => await FromRollAsync(found.Value, found.ObjectId, cancellationToken),
             BarcodeObjectType.Bag => await FromBagAsync(found.Value, found.ObjectId, cancellationToken),
             BarcodeObjectType.Pallet => await FromPalletAsync(found.Value, found.ObjectId, cancellationToken),
+            BarcodeObjectType.Container => await FromContainerAsync(found.Value, found.ObjectId, cancellationToken),
             _ => Result<TraceDto>.Failure(ErrorCode.NotFound, "Nothing is known about that label.", "stock.unknownLabel"),
         };
     }
@@ -211,6 +213,67 @@ public class TraceService(ColorsDbContext db) : ITraceService
             await BagsOnPalletAsync(bagIds, cancellationToken),
             [],
             []));
+    }
+
+    /// <summary>
+    /// A container of recycled material (section 19.48): where it was filled, or the ticket
+    /// whose leftover it holds, what is still in it, and every ticket that took from it.
+    /// </summary>
+    private async Task<Result<TraceDto>> FromContainerAsync(
+        string barcode,
+        int containerId,
+        CancellationToken cancellationToken)
+    {
+        var container = await db.RecycledContainers
+            .Include(c => c.Color)
+            .Include(c => c.ShiftLine).ThenInclude(l => l!.ProductionLine)
+            .Include(c => c.ShiftLine).ThenInclude(l => l!.ShiftReport).ThenInclude(r => r.Shift)
+            .Include(c => c.ReturnedFromTicket).ThenInclude(t => t!.ShiftLine).ThenInclude(l => l.ProductionLine)
+            .Include(c => c.ReturnedFromTicket).ThenInclude(t => t!.ShiftLine).ThenInclude(l => l.ShiftReport).ThenInclude(r => r.Shift)
+            .AsSplitQuery()
+            .FirstOrDefaultAsync(c => c.Id == containerId, cancellationToken);
+
+        if (container is null)
+        {
+            return Gone(barcode);
+        }
+
+        var userIds = new List<int> { container.RecordedByUserId };
+        if (container.EditedByUserId is not null)
+        {
+            userIds.Add(container.EditedByUserId.Value);
+        }
+
+        var names = await UserNamesAsync(userIds, cancellationToken);
+        var codes = await ContainerLabels.CodesAsync(db, [container.Id], cancellationToken);
+
+        var draws = await db.RecycledContainerDraws
+            .Where(d => d.ContainerId == containerId)
+            .OrderBy(d => d.Id)
+            .Select(d => new TraceContainerDrawDto(
+                d.TicketLine.Ticket.TicketNumber,
+                d.TicketLine.Ticket.ShiftLine.ProductionLine.Name,
+                d.TicketLine.Ticket.ShiftLine.ShiftReport.Shift.Name,
+                d.TicketLine.Ticket.ShiftLine.ShiftReport.ProductionDate,
+                d.Weight,
+                d.TicketLine.Ticket.Status.ToString()))
+            .ToListAsync(cancellationToken);
+
+        return Result<TraceDto>.Success(new TraceDto(
+            barcode,
+            "Container",
+            // What is in it, as a bag's headline is its product.
+            container.Color is null ? "Recycled material" : $"Recycled material — {container.Color.Name}",
+            null,
+            null,
+            null,
+            null,
+            null,
+            [],
+            [],
+            [],
+            RecyclerService.ToDto(container, names, codes),
+            draws));
     }
 
     // ---------- the links ----------

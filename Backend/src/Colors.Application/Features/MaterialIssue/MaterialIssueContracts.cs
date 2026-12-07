@@ -23,7 +23,23 @@ public sealed record IssueTicketLineDto(
     decimal? IssuedWeight = null,
     decimal? ReturnedCount = null,
     decimal? ReturnedWeight = null,
-    bool WeighedWhenIssued = false);
+    bool WeighedWhenIssued = false,
+    // Recycled material only (section 19.48): the material it is, so the screens ask for
+    // containers rather than a weight; the containers it was taken from; and the
+    // containers its leftover was weighed back into, each with its own label.
+    bool IsRecycled = false,
+    IReadOnlyList<TicketContainerDto>? TakenFrom = null,
+    IReadOnlyList<TicketContainerDto>? LeftoverInto = null);
+
+/// <summary>A recycled container on a ticket, and the kilograms that went with it (section 19.48).</summary>
+public sealed record TicketContainerDto(
+    int ContainerId,
+    string Barcode,
+    string? ColorName,
+    decimal Weight);
+
+/// <summary>Kilograms taken out of one recycled container, scanned onto a new ticket (section 19.48).</summary>
+public sealed record ContainerDrawRequest(int ContainerId, decimal Weight);
 
 public sealed record IssueTicketSummaryDto(
     int Id,
@@ -72,7 +88,14 @@ public sealed record CancelTicketRequest(string Reason);
 /// issued by weight, the count for any other; where the required one is not given,
 /// <c>Quantity</c> stands for it.
 /// </summary>
-public sealed record IssueLineRequest(int MaterialId, decimal Quantity, decimal? Count = null, decimal? Weight = null);
+public sealed record IssueLineRequest(
+    int MaterialId,
+    decimal Quantity,
+    decimal? Count = null,
+    decimal? Weight = null,
+    // Recycled material: the containers it is taken from, and how much from each. Its
+    // quantity is their total (section 19.48).
+    IReadOnlyList<ContainerDrawRequest>? Containers = null);
 
 /// <summary>
 /// Issuing material. Every line leaves the store the moment the ticket is created —
@@ -87,9 +110,20 @@ public sealed record CreateIssueTicketRequest(
 /// What came back. Raw material weighed; packing by count and weight, by the same rule as
 /// issuing it. A material not named here returned nothing.
 /// </summary>
-public sealed record ReturnLineRequest(int MaterialId, decimal Quantity, decimal? Count = null, decimal? Weight = null);
+public sealed record ReturnLineRequest(
+    int MaterialId,
+    decimal Quantity,
+    decimal? Count = null,
+    decimal? Weight = null,
+    // Recycled material comes back into a new container of its own, so its colour is
+    // asked (section 19.48).
+    int? ColorId = null);
 
-public sealed record RecordReturnsRequest(IReadOnlyList<ReturnLineRequest> Lines);
+/// <summary>
+/// What came back. The tablet's time zone names a recycled leftover's container by the
+/// factory's clock (section 19.48).
+/// </summary>
+public sealed record RecordReturnsRequest(IReadOnlyList<ReturnLineRequest> Lines, int UtcOffsetMinutes = 0);
 
 /// <summary>
 /// Material issue and return (specification section 7).

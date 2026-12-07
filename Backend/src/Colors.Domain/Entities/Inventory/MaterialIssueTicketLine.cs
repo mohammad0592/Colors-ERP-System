@@ -14,6 +14,8 @@ public class MaterialIssueTicketLine
 
     public int TicketId { get; set; }
 
+    public MaterialIssueTicket Ticket { get; set; } = null!;
+
     public int MaterialId { get; set; }
 
     public Material Material { get; set; } = null!;
@@ -46,4 +48,10 @@ public class MaterialIssueTicketLine
     public decimal? ReturnedCount { get; set; }
 
     public decimal? ReturnedWeight { get; set; }
+
+    /// <summary>
+    /// The containers recycled material on this line was taken from (section 19.48). Empty
+    /// for every other material, which leaves the store as one weighed pile.
+    /// </summary>
+    public List<RecycledContainerDraw> Draws { get; set; } = [];
 }

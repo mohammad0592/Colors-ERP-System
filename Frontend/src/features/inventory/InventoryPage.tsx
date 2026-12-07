@@ -14,11 +14,12 @@ import {
   rollRoles,
 } from '../../routes/access';
 import { ProducedStockTab } from '../labels/ProducedStockTab';
+import { RecycledStockTab } from '../recycler/RecycledStockTab';
 import { AdjustStockDialog } from './AdjustStockDialog';
 import { ReasonDialog } from '../../components/ui/ReasonDialog';
 import { inventoryApi, type InventoryMovementDto, type MaterialStockDto } from './api';
 
-type Section = 'raw' | 'packing' | 'Roll' | 'Bag' | 'Pallet';
+type Section = 'raw' | 'recycled' | 'packing' | 'Roll' | 'Bag' | 'Pallet';
 
 /**
  * What is in the store (specification section 6).
@@ -91,7 +92,8 @@ export function InventoryPage(): ReactElement {
   }
 
   const isMaterials = seesMaterials && (section === 'raw' || section === 'packing');
-  const producedKind = section === 'raw' || section === 'packing' ? null : section;
+  const producedKind =
+    section === 'raw' || section === 'packing' || section === 'recycled' ? null : section;
   const inSection = (stock.data ?? []).filter(
     (row) => row.issuedOnTickets === (section === 'raw'),
   );
@@ -107,6 +109,8 @@ export function InventoryPage(): ReactElement {
 
   const tabs: { key: Section; label: string }[] = [
     ...(seesRaw ? [{ key: 'raw' as const, label: t('inventory.rawMaterials') }] : []),
+    // Recycled material by colour, in its containers (section 19.48).
+    ...(seesRaw ? [{ key: 'recycled' as const, label: t('inventory.recycledTab') }] : []),
     ...(seesPacking
       ? [{ key: 'packing' as const, label: t('inventory.packingMaterials') }]
       : []),
@@ -155,6 +159,8 @@ export function InventoryPage(): ReactElement {
       {producedKind !== null && (
         <ProducedStockTab key={producedKind} kind={producedKind} />
       )}
+
+      {section === 'recycled' && <RecycledStockTab />}
 
       {isMaterials && (
         <>
@@ -214,6 +220,17 @@ export function InventoryPage(): ReactElement {
                           {t('inventory.low')}
                         </span>
                       )}
+                      {row.isRecycled && (
+                        <button
+                          type="button"
+                          className="ms-2 text-xs font-medium text-brand-700 hover:underline"
+                          onClick={() => {
+                            show('recycled');
+                          }}
+                        >
+                          {t('inventory.byColour')}
+                        </button>
+                      )}
                     </td>
                     <td className="px-4 py-3 text-ink-soft">{row.categoryName}</td>
                     <td className="px-4 py-3 text-end font-semibold text-ink tabular-nums">
@@ -233,7 +250,8 @@ export function InventoryPage(): ReactElement {
                             );
                           }}
                         />
-                        {canAdjust && (
+                        {/* Recycled material is counted by its containers (19.48). */}
+                        {canAdjust && !row.isRecycled && (
                           <Action
                             label={t('inventory.stockCount')}
                             onClick={() => {

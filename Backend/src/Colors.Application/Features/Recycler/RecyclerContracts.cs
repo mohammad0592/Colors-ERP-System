@@ -2,69 +2,123 @@
 
 namespace Colors.Application.Features.Recycler;
 
-// Shapes crossing the API for the recycler. Specification section 11.
+// Shapes crossing the API for the recycler and its containers. Specification sections 11
+// and 19.48.
 
-public sealed record RecyclerProductionDto(
+/// <summary>
+/// One container of recycled material. Records from before containers have no code and
+/// no colour, and nothing is left in them; they stay as what those shifts produced.
+/// </summary>
+public sealed record RecycledContainerDto(
     int Id,
-    int ShiftLineId,
+    // Its code, which is also its barcode. Null on a record from before containers.
+    string? Barcode,
+    int? ColorId,
+    string? ColorName,
+    // What was put in it, and what is still in it.
+    decimal Weight,
+    decimal RemainingWeight,
+    bool IsEmpty,
+    // Filled by the recycler, or left over from an issue ticket.
+    bool IsLeftover,
+    int? ShiftLineId,
     string ProductionLineName,
     string ShiftName,
     DateOnly ProductionDate,
-    // The whole record. What went into the grinder cannot be weighed — scrap lives in
-    // two silos and is drawn out to be ground (specification section 11).
-    decimal RecycledMaterialWeight,
+    // A leftover's ticket.
+    int? TicketNumber,
     string RecordedByName,
     DateTimeOffset RecordedAt,
-    string? Notes);
+    string? Notes,
+    string? EditedByName,
+    DateTimeOffset? EditedAt);
 
 /// <summary>
-/// The form before it is saved. One box on it.
-///
-/// It carries nothing about the thermo. Comparing calculated waste against weighed scrap
-/// is not possible at all — the scrap is never on a scale — and the thermo's own waste
-/// figure lives on the thermo's screens (specification sections 9 and 11).
+/// The recycler's form for one line of a shift: the containers it has filled so far, so
+/// the operator sees what is already in and can correct or reprint any of them.
 /// </summary>
 public sealed record RecyclerDraftDto(
     int ShiftLineId,
     string ProductionLineName,
     string ShiftName,
     DateOnly ProductionDate,
-    // The material the output is added to, so the screen can name it.
+    // The material the containers are added to, so the screen can name it.
     string? RecycledMaterialName,
-    bool AlreadyRecorded,
-    RecyclerProductionDto? Recorded);
+    // False once the shift has finished: its containers can still be corrected, but no
+    // more are added to it.
+    bool TakesContainers,
+    IReadOnlyList<RecycledContainerDto> Containers);
 
 /// <summary>
-/// Recycled material weighed out, in kilograms. Must be more than nothing — a record
-/// saying the recycler produced zero is not a record.
+/// A container the recycler has just filled: its colour and weight, in kilograms, more
+/// than nothing. The tablet's time zone names the container by the factory's clock.
 /// </summary>
-public sealed record SaveRecyclerProductionRequest(
+public sealed record AddRecycledContainerRequest(
     int ShiftLineId,
-    decimal RecycledMaterialWeight,
-    string? Notes);
+    int ColorId,
+    decimal Weight,
+    string? Notes,
+    int UtcOffsetMinutes = 0);
 
 /// <summary>
-/// The recycler (specification section 11).
-///
-/// Declared here, implemented in Infrastructure.
+/// A container's weight or colour corrected. Its weight cannot go below what has already
+/// been issued out of it.
 /// </summary>
+public sealed record UpdateRecycledContainerRequest(int ColorId, decimal Weight, string? Notes);
+
 /// <summary>
-/// One page of the recycler's records (section 19.41), with what every record the list
-/// holds produced altogether — so the total under the table is the whole list's, not the
-/// part that has been scrolled to.
+/// One page of the recycler's containers (section 19.41), with what every container the
+/// list holds weighed altogether — so the total under the table is the whole list's, not
+/// the part that has been scrolled to.
 /// </summary>
 public sealed record RecyclerPageDto(
-    IReadOnlyList<RecyclerProductionDto> Items,
+    IReadOnlyList<RecycledContainerDto> Items,
     string? Next,
     int Total,
     decimal TotalWeight);
 
+/// <summary>Recycled material of one colour still in the store, and in how many containers.</summary>
+public sealed record RecycledColourStockDto(int ColorId, string ColorName, decimal Weight, int Containers);
+
+/// <summary>The recycled material in the store, colour by colour (section 19.48).</summary>
+public sealed record RecycledStockDto(
+    string? MaterialName,
+    decimal Total,
+    IReadOnlyList<RecycledColourStockDto> ByColour);
+
+/// <summary>Which containers to list on the store's Recycled material tab.</summary>
+public sealed record RecycledContainerFilter(
+    bool InStoreOnly = true,
+    int? ColorId = null,
+    string? Search = null);
+
+/// <summary>
+/// The recycler and its containers (specification sections 11 and 19.48).
+///
+/// Declared here, implemented in Infrastructure.
+/// </summary>
 public interface IRecyclerService
 {
-    /// <summary>The records, newest first, a page at a time (section 19.41).</summary>
+    /// <summary>The containers the recycler filled, newest first, a page at a time (section 19.41).</summary>
     Task<RecyclerPageDto> GetAllAsync(
         int? shiftReportId = null,
         PageRequest? page = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Every container, leftovers too, newest first — the store's view, by colour or code.
+    /// </summary>
+    Task<RecyclerPageDto> GetContainersAsync(
+        RecycledContainerFilter filter,
+        PageRequest? page = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>The recycled material in the store, colour by colour.</summary>
+    Task<RecycledStockDto> GetStockAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>A container by the code on its label — what a scan at the store asks.</summary>
+    Task<Result<RecycledContainerDto>> GetByCodeAsync(
+        string code,
         CancellationToken cancellationToken = default);
 
     Task<Result<RecyclerDraftDto>> GetDraftAsync(
@@ -72,11 +126,21 @@ public interface IRecyclerService
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Writes the record and posts one <c>Production</c> movement that adds the output
-    /// to the store. Once per line of the shift.
+    /// Records a container, gives it its code, and posts one <c>Production</c> movement
+    /// that adds its weight to the store — all three, or none.
     /// </summary>
-    Task<Result<RecyclerProductionDto>> SaveAsync(
-        SaveRecyclerProductionRequest request,
+    Task<Result<RecycledContainerDto>> AddAsync(
+        AddRecycledContainerRequest request,
+        int userId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Corrects a container's colour or weight. A change of weight moves the store by the
+    /// difference, as an adjustment.
+    /// </summary>
+    Task<Result<RecycledContainerDto>> UpdateAsync(
+        int id,
+        UpdateRecycledContainerRequest request,
         int userId,
         CancellationToken cancellationToken = default);
 }

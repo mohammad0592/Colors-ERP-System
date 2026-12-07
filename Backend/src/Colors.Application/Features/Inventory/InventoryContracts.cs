@@ -24,7 +24,10 @@ public sealed record MaterialStockDto(
     bool IsBelowMinimum,
     DateTimeOffset? LastUpdated,
     // Packing issued by weight — the bags (section 19.39).
-    bool WeighedWhenIssued = false);
+    bool WeighedWhenIssued = false,
+    // The one material the recycler makes, held in labelled containers (section 19.48):
+    // issued by scanning them, never received or counted by hand.
+    bool IsRecycled = false);
 
 /// <summary>A line of the ledger — what moved, which way, who did it and why.</summary>
 public sealed record InventoryMovementDto(

@@ -6,6 +6,7 @@ import type { MaterialStockDto } from '../inventory/api';
 import type { ShiftReportSummaryDto } from '../shifts/api';
 import { formatDate } from '../shifts/shiftFormat';
 import { materialIssueApi, type IssueTicketDto, type MeasuredLine } from './api';
+import { ContainerPicker, type PickedContainer } from './ContainerPicker';
 import { figure } from './measure';
 
 interface OpenLine {
@@ -75,6 +76,8 @@ export function NewTicketDialog({
   const [quantities, setQuantities] = useState<Record<number, string>>({});
   const [counts, setCounts] = useState<Record<number, string>>({});
   const [weights, setWeights] = useState<Record<number, string>>({});
+  // Recycled material's containers, each scanned (section 19.48).
+  const [picked, setPicked] = useState<PickedContainer[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
@@ -90,10 +93,22 @@ export function NewTicketDialog({
         }))
         .filter((line) => line.count !== null || line.weight !== null)
     : materials
-        .map((material) => ({
-          materialId: material.materialId,
-          quantity: figure(quantities[material.materialId]) ?? 0,
-        }))
+        .map((material) =>
+          material.isRecycled
+            ? {
+                materialId: material.materialId,
+                // The server takes the containers' total; this is only for the button.
+                quantity: picked.reduce((sum, p) => sum + (Number(p.weight) || 0), 0),
+                containers: picked.map((p) => ({
+                  containerId: p.container.id,
+                  weight: Number(p.weight) || 0,
+                })),
+              }
+            : {
+                materialId: material.materialId,
+                quantity: figure(quantities[material.materialId]) ?? 0,
+              },
+        )
         .filter((line) => line.quantity > 0);
 
   async function save(): Promise<void> {
@@ -308,36 +323,56 @@ export function NewTicketDialog({
                   </tr>
                 ))}
               {!packing &&
-                materials.map((material) => (
-                  <tr
-                    key={material.materialId}
-                    className="border-b border-line last:border-0"
-                  >
-                    <td className="px-3 py-2">
-                      <span className="font-medium text-ink">{material.name}</span>
-                      <span className="ms-2 text-xs text-ink-muted">
-                        {material.currentQuantity} {material.baseUnitSymbol} in store
-                      </span>
-                    </td>
-                    <td className="px-3 py-2 text-end">
-                      <input
-                        type="number"
-                        step="0.001"
-                        min="0"
-                        aria-label={`Weight of ${material.name}`}
-                        className="field-input h-9 w-28 py-0 text-end"
-                        value={quantities[material.materialId] ?? ''}
-                        disabled={isSaving}
-                        onChange={(event) => {
-                          setQuantities((current) => ({
-                            ...current,
-                            [material.materialId]: event.target.value,
-                          }));
-                        }}
-                      />
-                    </td>
-                  </tr>
-                ))}
+                materials.map((material) =>
+                  material.isRecycled ? (
+                    <tr
+                      key={material.materialId}
+                      className="border-b border-line last:border-0"
+                    >
+                      <td className="px-3 py-2" colSpan={2}>
+                        <span className="font-medium text-ink">{material.name}</span>
+                        <span className="ms-2 text-xs text-ink-muted">
+                          {material.currentQuantity} {material.baseUnitSymbol} in store ·{' '}
+                          {t('issue.byContainer')}
+                        </span>
+                        <ContainerPicker
+                          picked={picked}
+                          disabled={isSaving}
+                          onChange={setPicked}
+                        />
+                      </td>
+                    </tr>
+                  ) : (
+                    <tr
+                      key={material.materialId}
+                      className="border-b border-line last:border-0"
+                    >
+                      <td className="px-3 py-2">
+                        <span className="font-medium text-ink">{material.name}</span>
+                        <span className="ms-2 text-xs text-ink-muted">
+                          {material.currentQuantity} {material.baseUnitSymbol} in store
+                        </span>
+                      </td>
+                      <td className="px-3 py-2 text-end">
+                        <input
+                          type="number"
+                          step="0.001"
+                          min="0"
+                          aria-label={`Weight of ${material.name}`}
+                          className="field-input h-9 w-28 py-0 text-end"
+                          value={quantities[material.materialId] ?? ''}
+                          disabled={isSaving}
+                          onChange={(event) => {
+                            setQuantities((current) => ({
+                              ...current,
+                              [material.materialId]: event.target.value,
+                            }));
+                          }}
+                        />
+                      </td>
+                    </tr>
+                  ),
+                )}
             </tbody>
           </table>
         </div>

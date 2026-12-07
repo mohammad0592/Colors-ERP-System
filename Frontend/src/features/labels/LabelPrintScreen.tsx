@@ -294,6 +294,8 @@ function LabelSheet({
     <RollLabel label={label} qr={qr} />
   ) : label.kind === 'Bag' ? (
     <BagLabel label={label} qr={qr} />
+  ) : label.kind === 'Container' ? (
+    <ContainerLabel label={label} qr={qr} />
   ) : (
     <PalletLabel label={label} qr={qr} />
   );
@@ -576,6 +578,55 @@ function PalletLabel({
       <p className="font-mono text-2xl leading-none font-black">
         {label.productCode ?? '—'}
       </p>
+    </div>
+  );
+}
+
+/**
+ * A container of recycled material (section 19.48): what it is and its code across the
+ * top, the colour in the largest letters — the storekeeper picks a container by its
+ * colour for the mix — then the QR beside its weight, shift and date.
+ */
+function ContainerLabel({
+  label,
+  qr,
+}: {
+  label: BarcodeLabelDto;
+  qr: string | null;
+}): ReactElement {
+  const { t } = useTranslation();
+
+  return (
+    <div className="print-label mx-auto mb-4 flex flex-col rounded-card border-2 border-ink bg-white p-[3mm] text-ink">
+      <div className="mb-[2mm] rounded border-2 border-ink px-[3mm] py-[1.5mm]">
+        <p className="text-[9px] font-bold tracking-widest uppercase">
+          Recycled material · مواد معاد تدويرها — Colors
+        </p>
+        <p className="truncate font-mono text-lg leading-tight font-bold">
+          {label.headlineCode}
+        </p>
+      </div>
+
+      <p className="mb-[2mm] border-b-2 border-ink pb-[1mm] text-center text-3xl leading-tight font-black">
+        {label.colorName ?? '—'}
+      </p>
+
+      <div className="flex min-h-0 flex-1 gap-[3mm]">
+        <QrBlock barcode={label.barcode} qr={qr} size="h-[46mm] w-[46mm]" />
+
+        <div className="min-w-0 flex-1 text-[11px] leading-tight">
+          {label.weight !== null && (
+            <div className="mb-[1.5mm] rounded border-2 border-ink px-[2mm] py-[1mm] text-center">
+              <p className="text-[9px] text-ink/70">{t('field.weight')} · الوزن</p>
+              <p className="text-2xl leading-tight font-black">{label.weight} kg</p>
+            </div>
+          )}
+          {label.shiftName !== null && (
+            <Field label="Shift · الوردية" value={label.shiftName} />
+          )}
+          <Field label="Date · الوقت" value={madeAt(label.createdAt)} />
+        </div>
+      </div>
     </div>
   );
 }

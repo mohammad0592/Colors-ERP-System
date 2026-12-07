@@ -27,9 +27,12 @@ export interface ProducedStockItemDto {
   createdAt: string;
 }
 
+/** What a label can name: produced stock, or a container of recycled material (19.48). */
+export type LabelKind = ProducedKind | 'Container';
+
 export interface BarcodeLabelDto {
   barcode: string;
-  kind: ProducedKind;
+  kind: LabelKind;
   headlineCode: string;
   /** The roll a bag came from — the factory prints this today. */
   rollCode: string | null;

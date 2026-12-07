@@ -1347,6 +1347,10 @@ A gap means bags are being wasted, torn or used elsewhere.
 
 ## 11. Line 3 — Recycler
 
+> Since 19.48 the recycler records each container it fills — colour and weight — with a
+> label of its own, rather than one figure a shift. Why the scrap is not weighed, below,
+> still holds.
+
 **One number: how much recycled material the shift produced.**
 
 **`RecyclerProductions`** — Id · **ShiftLineId** (FK, unique) · **RecycledMaterialWeight** · RecordedByUserId · RecordedAt · Notes
@@ -1816,7 +1820,7 @@ The operators do **not** get this screen. Each of them gets a small screen showi
 
 ## 19. The next round
 
-Forty-seven changes, from watching the factory use the system. They are written here rather
+Forty-eight changes, from watching the factory use the system. They are written here rather
 than kept in a message so none of them is lost, and so the decisions behind them are
 recorded next to the rules they change.
 
@@ -3205,6 +3209,60 @@ refused taking back once the pallet has since gone whole — the pallet comes ba
 
 **Tables added:** `PalletDispatches`; on `BagPalletAssignments`, `PalletDispatchId`. A bag
 sent out this way gets a new bag status, **Dispatched**.
+
+### 19.48 Recycled material in labelled containers, by colour
+
+**Built.** The recycler no longer records one figure at the end of the shift. **Each
+container it fills is recorded as it is filled**: its **colour** (from the Master Data
+colours, Mixed among them) and its **weight**. A shift fills as many as it fills.
+
+**A code and a label for each.** A container is given its code the moment it is recorded —
+`C030712261430`: C, the container's number that day, then the date and time on the
+factory's clock, made like a pallet's (19.42) — and its label opens at once. The label
+says *Recycled material* with the code across the top, the colour in the largest letters,
+the weight in a box of its own, and the shift and date beside the QR. Containers join
+rolls, bags and pallets as things the system barcodes (section 12), and *Trace a label*
+reads them: where it was filled, what is left in it, and every ticket that took from it.
+
+**Into the store.** Each container adds its weight to **Recycled Material**, as before. The
+ledger still holds recycled material as one figure; the containers say what colour it is
+and where it stands, and what is left in them together is always that figure. Inventory has
+a new **Recycled material** tab: how much of each colour is in the store and in how many
+containers, and the containers themselves — searched by code or colour, a colour pressed to
+see only its own, empty ones shown on request.
+
+**Issued by scanning.** On a raw-material ticket, recycled material is taken from its
+containers: each one is scanned, or its code typed. The whole container is taken unless a
+smaller weight is typed, and **what is not taken stays in it**, in the store. A container
+cannot give more than is in it — checked as the ticket is saved, so two storekeepers
+scanning the same container at once cannot both take its last kilograms. The ticket shows
+which containers it took from.
+
+**Leftover into a new container.** Recycled material weighed back in at the end of the shift
+goes into **a new container** of its own: its colour is asked (the colour it went out as is
+offered first), it is given a code, and its label opens. A ticket **cancelled** as issued by
+mistake (19.27) puts what was still out back into the containers it came from, the last
+scanned first.
+
+**Correcting a container.** The recycler operator or the supervisor can put a container's
+**weight and colour** right. A change of weight moves the store by the difference, as an
+adjustment with the reason written on it, and the audit log keeps who changed what. Its
+weight cannot be made less than what has already been issued out of it.
+
+**Never by hand.** Recycled material is no longer received on the Receive screen nor counted
+with a stock count: either would change the store without changing any container, and the
+two would stop agreeing.
+
+**Before containers.** The recycler's earlier records stay as what those shifts produced —
+no colour, no code, nothing left in them. The loose recycled stock from before was in no
+container and the factory had none to keep, so it was set to zero, as an adjustment the
+ledger shows.
+
+**Who.** Recording containers: the recycler operator and the administrator. Correcting them:
+those two and the supervisor. Issuing: the storekeepers, as for any raw material.
+
+**Tables added:** `RecycledContainers` (taking the place of `RecyclerProductions`),
+`RecycledContainerDraws`, `ContainerNumberCounters`.
 
 ---
 ---

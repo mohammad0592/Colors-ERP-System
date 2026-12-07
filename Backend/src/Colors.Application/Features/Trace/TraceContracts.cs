@@ -1,4 +1,5 @@
 ﻿using Colors.Application.Common.Models;
+using Colors.Application.Features.Recycler;
 
 namespace Colors.Application.Features.Trace;
 
@@ -192,7 +193,23 @@ public sealed record TraceDto(
     // out unfinished and went in again (section 19.23).
     IReadOnlyList<TraceThermoDto> Runs,
     // A bag's pallets, the ones it came off included.
-    IReadOnlyList<TracePalletMoveDto> PalletHistory);
+    IReadOnlyList<TracePalletMoveDto> PalletHistory,
+    // A container of recycled material (section 19.48), and the tickets that took from it.
+    RecycledContainerDto? Container = null,
+    IReadOnlyList<TraceContainerDrawDto>? ContainerDraws = null);
+
+/// <summary>
+/// Recycled material taken out of a container for one ticket: which ticket, where it went,
+/// and how much (section 19.48).
+/// </summary>
+public sealed record TraceContainerDrawDto(
+    int TicketNumber,
+    string ProductionLineName,
+    string ShiftName,
+    DateOnly ProductionDate,
+    decimal Weight,
+    // Open, Closed or Cancelled — a cancelled ticket put its material back.
+    string TicketStatus);
 
 /// <summary>
 /// Traceability (specification section 13). Declared here, implemented in Infrastructure.

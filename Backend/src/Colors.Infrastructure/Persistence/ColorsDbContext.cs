@@ -75,7 +75,11 @@ public class ColorsDbContext(DbContextOptions<ColorsDbContext> options)
         Set<PackagingConsumptionLine>();
 
     // The recycler — specification section 11.
-    public DbSet<RecyclerProduction> RecyclerProductions => Set<RecyclerProduction>();
+    public DbSet<RecycledContainer> RecycledContainers => Set<RecycledContainer>();
+
+    public DbSet<RecycledContainerDraw> RecycledContainerDraws => Set<RecycledContainerDraw>();
+
+    public DbSet<ContainerNumberCounter> ContainerNumberCounters => Set<ContainerNumberCounter>();
 
     // The audit log — specification section 15. Written by an interceptor and by the API
     // layer's refusal path, never by business code, and never edited or deleted.

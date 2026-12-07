@@ -11,38 +11,55 @@ import { useAuth } from '../../hooks/useAuth';
 import { usePagedList } from '../../hooks/usePagedList';
 import { ApiError } from '../../lib/apiClient';
 import { RoleNames } from '../../lib/roles';
+import { LabelPrintScreen } from '../labels/LabelPrintScreen';
+import { colorsApi } from '../master-data/api';
 import { shiftReportsApi } from '../shifts/api';
 import { formatDate } from '../shifts/shiftFormat';
-import { recyclerApi, type RecyclerPage, type RecyclerProductionDto } from './api';
+import { recyclerApi, type RecycledContainerDto, type RecyclerPage as Page } from './api';
+import { ContainerEditDialog } from './ContainerEditDialog';
+import { ContainerTable } from './ContainerTable';
 
 /**
- * Line 3 — the recycler (specification section 11).
+ * Line 3 — the recycler (specification sections 11 and 19.48).
  *
- * The smallest screen in the system: one weight. How much recycled material the shift
- * produced, which goes straight back into the store.
+ * While the recycler runs, each container it fills is recorded here: its colour and its
+ * weight. It is given a code and a label at once, and its weight goes into the store, so
+ * the store knows what is on the floor, colour by colour, while the shift is still on.
  *
  * <b>The scrap going in is not asked for, because it cannot be weighed.</b> The factory
  * keeps scrap in two silos and draws it out to be ground, so there is no moment when a
- * shift's scrap sits on a scale. Nothing here works out a loss from it, and nothing
- * compares it against what the thermo calculated — that figure stands on its own, on the
- * thermo's screens.
+ * shift's scrap sits on a scale.
  */
 export function RecyclerPage(): ReactElement {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const { hasRole } = useAuth();
   const canRecord = hasRole(RoleNames.Administrator, RoleNames.RecyclerOperator);
+  const canCorrect = hasRole(
+    RoleNames.Administrator,
+    RoleNames.Supervisor,
+    RoleNames.RecyclerOperator,
+  );
 
   const [recording, setRecording] = useState<StartableLine | null>(null);
-  const [recycled, setRecycled] = useState('');
+  const [colorId, setColorId] = useState(0);
+  const [weight, setWeight] = useState('');
   const [notes, setNotes] = useState('');
   const [actionError, setActionError] = useState<string | null>(null);
+  const [printing, setPrinting] = useState<{ barcode: string; headline: string } | null>(
+    null,
+  );
+  const [correcting, setCorrecting] = useState<RecycledContainerDto | null>(null);
 
   // A page at a time as it is scrolled (section 19.41).
-  const records = usePagedList<RecyclerProductionDto, RecyclerPage>(
-    ['recycler'],
-    (after) => recyclerApi.list(after),
+  const records = usePagedList<RecycledContainerDto, Page>(['recycler'], (after) =>
+    recyclerApi.list(after),
   );
+
+  const colours = useQuery({
+    queryKey: ['colors', 'active'],
+    queryFn: () => colorsApi.list(false),
+  });
 
   // The output is recorded where it is made (specification section 4).
   const recyclingLines = useQuery({
@@ -68,22 +85,37 @@ export function RecyclerPage(): ReactElement {
     enabled: recording !== null,
   });
 
-  const save = useMutation({
+  function refresh(): void {
+    void queryClient.invalidateQueries({ queryKey: ['recycler'] });
+    void queryClient.invalidateQueries({ queryKey: ['recycler-draft'] });
+    void queryClient.invalidateQueries({ queryKey: ['recycled-stock'] });
+    void queryClient.invalidateQueries({ queryKey: ['recycled-containers'] });
+    // The containers went into the store, so both inventory screens are now stale.
+    void queryClient.invalidateQueries({ queryKey: ['inventory'] });
+    void queryClient.invalidateQueries({ queryKey: ['inventory-movements'] });
+  }
+
+  const add = useMutation({
     mutationFn: () =>
-      recyclerApi.save({
+      recyclerApi.add({
         shiftLineId: recording?.shiftLineId ?? 0,
-        recycledMaterialWeight: Number(recycled) || 0,
+        colorId,
+        weight: Number(weight) || 0,
         notes: notes.trim() === '' ? null : notes.trim(),
       }),
-    onSuccess: () => {
+    onSuccess: (container) => {
       setActionError(null);
-      setRecording(null);
-      setRecycled('');
+      // The colour stays: the next container is usually the same.
+      setWeight('');
       setNotes('');
-      void queryClient.invalidateQueries({ queryKey: ['recycler'] });
-      // The output went into the store, so both inventory screens are now stale.
-      void queryClient.invalidateQueries({ queryKey: ['inventory'] });
-      void queryClient.invalidateQueries({ queryKey: ['inventory-movements'] });
+      refresh();
+      // Its label at once — the container is in front of him now.
+      if (container.barcode !== null) {
+        setPrinting({
+          barcode: container.barcode,
+          headline: `${container.barcode} — ${container.colorName ?? ''}, ${String(container.weight)} kg ${t('recycler.recorded')}`,
+        });
+      }
     },
     onError: (caught: unknown) => {
       setActionError(
@@ -93,7 +125,8 @@ export function RecyclerPage(): ReactElement {
   });
 
   const lines = recyclingLines.data ?? [];
-  const nothingWeighed = (Number(recycled) || 0) <= 0;
+  const nothingWeighed = (Number(weight) || 0) <= 0;
+  const onLine = draft.data?.containers ?? [];
 
   return (
     <>
@@ -104,13 +137,14 @@ export function RecyclerPage(): ReactElement {
           canRecord ? (
             <StartOnLineButton
               lines={lines}
-              action="Record what it produced"
+              action={t('recycler.fillContainers')}
               onStart={(shiftLineId) => {
                 const line = lines.find((l) => l.shiftLineId === shiftLineId);
                 if (line !== undefined) {
                   setRecording(line);
-                  setRecycled('');
+                  setWeight('');
                   setNotes('');
+                  setActionError(null);
                 }
               }}
             />
@@ -121,15 +155,6 @@ export function RecyclerPage(): ReactElement {
       {canRecord && lines.length === 0 && (
         <p className="mb-4 rounded-control border border-line bg-canvas px-4 py-3 text-sm text-ink-soft">
           {t('recycler.noLineOpen')}
-        </p>
-      )}
-
-      {actionError !== null && (
-        <p
-          role="alert"
-          className="mb-4 rounded-control border border-s-4 border-bad/30 border-s-bad bg-bad-soft px-4 py-3 text-sm font-medium text-bad"
-        >
-          {actionError}
         </p>
       )}
 
@@ -151,73 +176,128 @@ export function RecyclerPage(): ReactElement {
                 setRecording(null);
               }}
             >
-              {t('common.cancel')}
+              {t('action.done')}
             </button>
           </div>
 
-          {draft.data.alreadyRecorded ? (
+          {draft.data.takesContainers && (
+            <form
+              className="mb-5"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (colorId !== 0 && !nothingWeighed && !add.isPending) {
+                  add.mutate();
+                }
+              }}
+              noValidate
+            >
+              <p className="mb-3 text-sm text-ink-soft">
+                {t('recycler.oneContainerHint')}
+              </p>
+              <div className="grid gap-3 sm:grid-cols-[1fr_10rem_1fr_auto] sm:items-end">
+                <div>
+                  <label className="field-label" htmlFor="container-colour-new">
+                    {t('term.colour')}
+                  </label>
+                  <select
+                    id="container-colour-new"
+                    className="field-input text-base"
+                    value={colorId}
+                    disabled={add.isPending}
+                    onChange={(event) => {
+                      setColorId(Number(event.target.value));
+                    }}
+                  >
+                    <option value={0}>{t('recycler.chooseColour')}</option>
+                    {(colours.data ?? []).map((colour) => (
+                      <option key={colour.id} value={colour.id}>
+                        {colour.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="field-label" htmlFor="container-weight-new">
+                    {t('recycler.weightKg')}
+                  </label>
+                  <input
+                    id="container-weight-new"
+                    type="number"
+                    step="0.001"
+                    min="0"
+                    className="field-input text-base"
+                    value={weight}
+                    disabled={add.isPending}
+                    onChange={(event) => {
+                      setWeight(event.target.value);
+                    }}
+                  />
+                </div>
+                <div>
+                  <label className="field-label" htmlFor="container-notes-new">
+                    {t('field.note')}{' '}
+                    <span className="font-normal text-ink-muted">(optional)</span>
+                  </label>
+                  <input
+                    id="container-notes-new"
+                    className="field-input"
+                    maxLength={300}
+                    value={notes}
+                    disabled={add.isPending}
+                    onChange={(event) => {
+                      setNotes(event.target.value);
+                    }}
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="btn-primary w-auto px-6"
+                  disabled={add.isPending || nothingWeighed || colorId === 0}
+                >
+                  {add.isPending ? 'Saving…' : t('recycler.recordContainer')}
+                </button>
+              </div>
+              {draft.data.recycledMaterialName !== null && (
+                <p className="mt-2 text-xs text-ink-muted">
+                  {t('recycler.addedTo')} {draft.data.recycledMaterialName}.
+                </p>
+              )}
+            </form>
+          )}
+
+          {actionError !== null && (
+            <p
+              role="alert"
+              className="mb-4 rounded-control border border-s-4 border-bad/30 border-s-bad bg-bad-soft px-4 py-3 text-sm font-medium text-bad"
+            >
+              {actionError}
+            </p>
+          )}
+
+          <h3 className="mb-2 text-sm font-semibold text-ink-soft">
+            {t('recycler.thisShift')} — {onLine.length} ·{' '}
+            {onLine.reduce((sum, c) => sum + c.weight, 0).toFixed(1)} kg
+          </h3>
+          {onLine.length === 0 ? (
             <p className="rounded-control border border-line bg-canvas px-4 py-3 text-sm text-ink-soft">
-              {t('msg.alreadyRecordedForLine')}
+              {t('recycler.noneThisShift')}
             </p>
           ) : (
-            <>
-              <div className="mb-4 max-w-sm">
-                <label className="field-label" htmlFor="recycled-weight">
-                  {t('recycler.producedKg')}
-                </label>
-                <input
-                  id="recycled-weight"
-                  type="number"
-                  step="0.001"
-                  min="0"
-                  className="field-input text-base"
-                  value={recycled}
-                  onChange={(event) => {
-                    setRecycled(event.target.value);
-                  }}
-                />
-                {draft.data.recycledMaterialName !== null && (
-                  <p className="mt-1 text-xs text-ink-muted">
-                    Added to {draft.data.recycledMaterialName} in the store.
-                  </p>
-                )}
-              </div>
-
-              <div className="mb-4 max-w-sm">
-                <label className="field-label" htmlFor="recycler-notes">
-                  {t('field.note')}{' '}
-                  <span className="font-normal text-ink-muted">(optional)</span>
-                </label>
-                <input
-                  id="recycler-notes"
-                  className="field-input"
-                  maxLength={300}
-                  value={notes}
-                  onChange={(event) => {
-                    setNotes(event.target.value);
-                  }}
-                />
-              </div>
-
-              <button
-                type="button"
-                className="btn-primary"
-                disabled={save.isPending || nothingWeighed}
-                onClick={() => {
-                  save.mutate();
-                }}
-              >
-                {save.isPending ? 'Saving…' : t('recycler.recordAndAdd')}
-              </button>
-              <p className="mt-2 text-xs text-ink-muted">
-                {t('msg.writtenOnceAtShiftEnd')}
-              </p>
-            </>
+            <ContainerTable
+              containers={onLine}
+              canCorrect={canCorrect}
+              onPrint={(c) => {
+                if (c.barcode !== null) {
+                  setPrinting({ barcode: c.barcode, headline: c.barcode });
+                }
+              }}
+              onCorrect={setCorrecting}
+            />
           )}
         </section>
       )}
 
-      <h2 className="mb-3 text-lg font-bold text-ink">{t('state.recorded')}</h2>
+      <h2 className="mb-3 text-lg font-bold text-ink">{t('recycler.containers')}</h2>
 
       {records.isPending && <p className="p-6 text-ink-muted">{t('common.loading')}</p>}
       {records.isError && <p className="p-6 text-bad">{t('recycler.loadFailed')}</p>}
@@ -228,50 +308,33 @@ export function RecyclerPage(): ReactElement {
 
       {records.items.length > 0 && (
         <div className="card overflow-x-auto">
-          <table className="w-full text-start text-sm">
-            <thead>
-              <tr className="border-b border-line text-xs tracking-wider text-ink-muted uppercase">
-                <th className="px-4 py-3 font-semibold">{t('term.shift')}</th>
-                <th className="px-4 py-3 font-semibold">{t('term.line')}</th>
-                <th className="px-4 py-3 text-end font-semibold">
-                  {t('recycler.produced')}
-                </th>
-                <th className="px-4 py-3 font-semibold">{t('field.recordedBy')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {records.items.map((record) => (
-                <tr key={record.id} className="border-b border-line last:border-0">
-                  <td className="px-4 py-3">
-                    {record.shiftName} · {formatDate(record.productionDate)}
-                  </td>
-                  <td className="px-4 py-3 text-ink-soft">{record.productionLineName}</td>
-                  <td className="px-4 py-3 text-end font-semibold tabular-nums text-ink">
-                    {record.recycledMaterialWeight} kg
-                  </td>
-                  <td className="px-4 py-3 text-ink-soft">
-                    {record.recordedByName}
-                    {record.notes !== null && (
-                      <span className="block text-xs text-ink-muted">{record.notes}</span>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-            {/* What every shift on the list produced altogether, worked out on the
-                server — not just the rows scrolled to — so the figure is never short. */}
-            <tfoot>
+          <ContainerTable
+            containers={records.items}
+            canCorrect={canCorrect}
+            showShift
+            onPrint={(c) => {
+              if (c.barcode !== null) {
+                setPrinting({ barcode: c.barcode, headline: c.barcode });
+              }
+            }}
+            onCorrect={setCorrecting}
+            footer={
+              // What every container on the list weighed altogether, worked out on the
+              // server — not just the rows scrolled to — so the figure is never short.
               <tr className="border-t-2 border-line font-semibold">
                 <td className="px-4 py-3 text-ink" colSpan={2}>
-                  {records.total} shift{records.total === 1 ? '' : 's'}
+                  {records.total}{' '}
+                  {records.total === 1
+                    ? t('recycler.containerOne')
+                    : t('recycler.containersCount')}
                 </td>
                 <td className="px-4 py-3 text-end tabular-nums text-ink">
                   {(records.firstPage?.totalWeight ?? 0).toFixed(1)} kg
                 </td>
-                <td className="px-4 py-3" />
+                <td className="px-4 py-3" colSpan={4} />
               </tr>
-            </tfoot>
-          </table>
+            }
+          />
         </div>
       )}
       <LoadMore
@@ -281,6 +344,26 @@ export function RecyclerPage(): ReactElement {
         shown={records.items.length}
         total={records.total}
       />
+
+      {correcting !== null && (
+        <ContainerEditDialog
+          container={correcting}
+          onClose={() => {
+            setCorrecting(null);
+          }}
+          onSaved={refresh}
+        />
+      )}
+
+      {printing !== null && (
+        <LabelPrintScreen
+          barcodes={[printing.barcode]}
+          headline={printing.headline}
+          onClose={() => {
+            setPrinting(null);
+          }}
+        />
+      )}
     </>
   );
 }

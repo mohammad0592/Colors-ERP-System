@@ -74,7 +74,7 @@ group('the filter', () => {
       'RollDto',
       'ThermoRunDto',
       'PackagingConsumptionDto',
-      'RecyclerProductionDto',
+      'RecycledContainerDto',
       'ShiftReportDto',
       'IssueTicketDto',
       'MaterialStockDto',
