@@ -163,6 +163,7 @@ public class MaterialConfiguration : IEntityTypeConfiguration<Material>
 
         builder.Property(e => e.Code).IsRequired().HasMaxLength(20);
         builder.Property(e => e.Name).IsRequired().HasMaxLength(100);
+        builder.Property(e => e.ArabicName).HasMaxLength(150);
         builder.Property(e => e.Notes).HasMaxLength(500);
 
         // Four decimals: a small bag weighs 0.0475 kg, and three would round it wrong.

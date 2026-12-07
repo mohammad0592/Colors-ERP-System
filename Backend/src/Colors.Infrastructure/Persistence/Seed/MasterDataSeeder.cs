@@ -322,36 +322,50 @@ public static class MasterDataSeeder
         // CountedAs names the three the system works out for itself from what the shift
         // produced. Tape, shrink and the hood are used by length and by feel, so they
         // stay typed (specification section 10).
-        var materials = new (string Code, string Name, int CategoryId, int UnitId, decimal? UnitWeight, CountedPackaging CountedAs)[]
+        //
+        // The raw materials are the factory's own list, by its own codes, with their names in
+        // English and Arabic (section 19.50). Coloring Agent is the generic one the first
+        // recipes were written with; the factory buys each colour on its own, so it is
+        // seeded already retired — the recipes still name it until they are edited.
+        var materials = new (string Code, string Name, string? ArabicName, int CategoryId, int UnitId, decimal? UnitWeight, CountedPackaging CountedAs)[]
         {
-            ("MAT0001", "GPPS", raw.Id, kg.Id, null, CountedPackaging.None),
-            ("MAT0002", "Recycled Material", raw.Id, kg.Id, null, CountedPackaging.None),
-            ("MAT0003", "Talc", raw.Id, kg.Id, null, CountedPackaging.None),
-            ("MAT0004", "Nucleating Agent", raw.Id, kg.Id, null, CountedPackaging.None),
-            ("MAT0005", "Absorbent Agent", raw.Id, kg.Id, null, CountedPackaging.None),
-            ("MAT0006", "Antistatic Agent", raw.Id, kg.Id, null, CountedPackaging.None),
-            ("MAT0007", "Coloring Agent", raw.Id, kg.Id, null, CountedPackaging.None),
-            ("MAT0008", "Black Coloring Agent", raw.Id, kg.Id, null, CountedPackaging.None),
-            ("MAT0009", "Tape", packaging.Id, piece.Id, null, CountedPackaging.None),
-            ("MAT0010", "Shrink Wrap", packaging.Id, piece.Id, null, CountedPackaging.None),
-            ("MAT0011", "Plastic Hood", packaging.Id, piece.Id, null, CountedPackaging.None),
+            ("GPPS0001", RawMaterialNames.Gpps, "حبيبات بولسترين امتصاص", raw.Id, kg.Id, null, CountedPackaging.None),
+            ("MAT0002", "Recycled Material", null, raw.Id, kg.Id, null, CountedPackaging.None),
+            ("BUTAN", "Liquid Butane Gas", "غاز البيوتان السائل", raw.Id, kg.Id, null, CountedPackaging.None),
+            ("ADTALC", RawMaterialNames.Talc, "بودرة التالك", raw.Id, kg.Id, null, CountedPackaging.None),
+            ("ADNU1811", RawMaterialNames.Nucleating, "مادة تعمل كنواة الفلين العادي", raw.Id, kg.Id, null, CountedPackaging.None),
+            ("ADMK901", RawMaterialNames.Absorbent, "مادة خاصة للامتصاص", raw.Id, kg.Id, null, CountedPackaging.None),
+            ("ADC001", "Black Colourant", "صبغة لون أسود", raw.Id, kg.Id, null, CountedPackaging.None),
+            ("ADC002", "Pale Lemon Yellow Colourant", "صبغة لون أصفر ليموني الاشهب", raw.Id, kg.Id, null, CountedPackaging.None),
+            ("ADC003", "Green Colourant", "صبغة لون أخضر", raw.Id, kg.Id, null, CountedPackaging.None),
+            ("ADC004", "Red Colourant", "صبغة لون أحمر", raw.Id, kg.Id, null, CountedPackaging.None),
+            ("ADC005", "Dark Yellow Mixed Colourant (Tosaf)", "صبغة مخلوطة أصفر غامق توساف", raw.Id, kg.Id, null, CountedPackaging.None),
+            ("ADC006", "Blue Colourant MS65794EU (Tosaf)", "صبغه لون ازرق MS65794EU توساف", raw.Id, kg.Id, null, CountedPackaging.None),
+            ("ADAN001", "Antistatic Agent", "ماده مضادة للكهرباء الساكنة AntistatiC", raw.Id, kg.Id, null, CountedPackaging.None),
+            ("ADAN002", "Antistatic + Absorbent Agent ST9237PS", "ST9237PS ANTISTATIC ماده مضادة + امتصاص", raw.Id, kg.Id, null, CountedPackaging.None),
+            ("MAT0007", RawMaterialNames.GenericColouring, null, raw.Id, kg.Id, null, CountedPackaging.None),
+            ("MAT0009", "Tape", null, packaging.Id, piece.Id, null, CountedPackaging.None),
+            ("MAT0010", "Shrink Wrap", null, packaging.Id, piece.Id, null, CountedPackaging.None),
+            ("MAT0011", "Plastic Hood", null, packaging.Id, piece.Id, null, CountedPackaging.None),
             // The bags go out by their weight (section 19.39), so they are kept in kg: the
             // required figure is the one the store moves by.
-            ("MAT0012", "Large Bags", packaging.Id, kg.Id, null, CountedPackaging.LargeBag),
-            ("MAT0013", "Small Bags", packaging.Id, kg.Id, null, CountedPackaging.SmallBag),
-            ("MAT0014", "Empty Wooden Pallets", packaging.Id, piece.Id, null, CountedPackaging.WoodenPallet),
+            ("MAT0012", "Large Bags", null, packaging.Id, kg.Id, null, CountedPackaging.LargeBag),
+            ("MAT0013", "Small Bags", null, packaging.Id, kg.Id, null, CountedPackaging.SmallBag),
+            ("MAT0014", "Empty Wooden Pallets", null, packaging.Id, piece.Id, null, CountedPackaging.WoodenPallet),
         };
 
         // Matched on the code rather than the name, so renaming a material is safe —
         // but still only into an empty table, so deleting one does not bring it back.
         if (!await db.Materials.AnyAsync(cancellationToken))
         {
-            foreach (var (code, name, categoryId, unitId, unitWeight, countedAs) in materials)
+            foreach (var (code, name, arabicName, categoryId, unitId, unitWeight, countedAs) in materials)
             {
                 db.Materials.Add(new Material
                 {
                     Code = code,
                     Name = name,
+                    ArabicName = arabicName,
+                    IsActive = code != "MAT0007",
                     CategoryId = categoryId,
                     BaseUnitId = unitId,
                     UnitWeight = unitWeight,

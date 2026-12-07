@@ -1,4 +1,4 @@
-﻿import { apiRequest } from '../../lib/apiClient';
+import { apiRequest } from '../../lib/apiClient';
 
 /**
  * Types and calls for the master data lists, mirroring the C# records in
@@ -121,6 +121,8 @@ export interface MaterialDto {
   packagings: MaterialPackagingDto[];
   /** Packing that goes out by its weight, the bags; other packing by its count (19.39). */
   weighedWhenIssued: boolean;
+  /** The name in Arabic; `name` is the English one (section 19.50). */
+  arabicName: string | null;
 }
 
 export interface SaveMaterialPackaging {
@@ -139,6 +141,7 @@ export interface SaveMaterial {
   notes: string | null;
   packagings: SaveMaterialPackaging[];
   weighedWhenIssued: boolean;
+  arabicName: string | null;
 }
 
 /** The four endpoints every list shares. TSave is the body POST and PUT expect. */

@@ -149,7 +149,9 @@ public sealed record MaterialDto(
     bool CanDelete,
     IReadOnlyList<MaterialPackagingDto> Packagings,
     // Packing issued by weight — the bags (section 19.39).
-    bool WeighedWhenIssued = false);
+    bool WeighedWhenIssued = false,
+    // The name in Arabic; Name is the English one.
+    string? ArabicName = null);
 
 public sealed record SaveMaterialRequest(
     string Code,
@@ -160,7 +162,8 @@ public sealed record SaveMaterialRequest(
     decimal? UnitWeight,
     string? Notes,
     IReadOnlyList<SaveMaterialPackagingRequest> Packagings,
-    bool WeighedWhenIssued = false);
+    bool WeighedWhenIssued = false,
+    string? ArabicName = null);
 
 /// <summary>Body of the activate/deactivate endpoint. Master data is never deleted.</summary>
 public sealed record SetActiveRequest(bool IsActive);

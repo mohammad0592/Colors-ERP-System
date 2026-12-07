@@ -39,7 +39,8 @@ public class MaterialService(ColorsDbContext db)
                 .Select(p => new MaterialPackagingDto(
                     p.Id, p.UnitId, p.Unit.Name, p.QuantityInBaseUnit, p.IsDefaultReceiving))
                 .ToList(),
-            entity.WeighedWhenIssued);
+            entity.WeighedWhenIssued,
+            entity.ArabicName);
 
     protected override async Task<string?> CanDeleteAsync(
         Material entity,
@@ -58,6 +59,7 @@ public class MaterialService(ColorsDbContext db)
     {
         entity.Code = request.Code.Trim().ToUpperInvariant();
         entity.Name = request.Name.Trim();
+        entity.ArabicName = string.IsNullOrWhiteSpace(request.ArabicName) ? null : request.ArabicName.Trim();
         entity.CategoryId = request.CategoryId;
         entity.BaseUnitId = request.BaseUnitId;
         entity.MinQuantity = request.MinQuantity;

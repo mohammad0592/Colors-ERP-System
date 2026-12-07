@@ -44,10 +44,10 @@ public static class RecipeSeeder
             IsAbsorbent: false,
             "Rolls for the normal big and small plates.",
             [
-                new("GPPS", true, 100m),
-                new("Talc", false, 1m),
-                new("Coloring Agent", false, 1.6m),
-                new("Nucleating Agent", false, 1.8m),
+                new(RawMaterialNames.Gpps, true, 100m),
+                new(RawMaterialNames.Talc, false, 1m),
+                new(RawMaterialNames.GenericColouring, false, 1.6m),
+                new(RawMaterialNames.Nucleating, false, 1.8m),
             ]),
         new(
             "Absorbent",
@@ -55,11 +55,11 @@ public static class RecipeSeeder
             IsAbsorbent: true,
             "Rolls for the absorbent big and small plates.",
             [
-                new("GPPS", true, 100m),
-                new("Talc", false, 1m),
-                new("Coloring Agent", false, 1.6m),
-                new("Nucleating Agent", false, 1.8m),
-                new("Absorbent Agent", false, 3.5m),
+                new(RawMaterialNames.Gpps, true, 100m),
+                new(RawMaterialNames.Talc, false, 1m),
+                new(RawMaterialNames.GenericColouring, false, 1.6m),
+                new(RawMaterialNames.Nucleating, false, 1.8m),
+                new(RawMaterialNames.Absorbent, false, 3.5m),
             ]),
         new(
             "Lunch Box",
@@ -67,10 +67,10 @@ public static class RecipeSeeder
             IsAbsorbent: false,
             "Rolls for the lunch boxes and burger boxes. The same materials as Normal.",
             [
-                new("GPPS", true, 100m),
-                new("Talc", false, 1m),
-                new("Coloring Agent", false, 1.6m),
-                new("Nucleating Agent", false, 1.8m),
+                new(RawMaterialNames.Gpps, true, 100m),
+                new(RawMaterialNames.Talc, false, 1m),
+                new(RawMaterialNames.GenericColouring, false, 1.6m),
+                new(RawMaterialNames.Nucleating, false, 1.8m),
             ]),
     ];
 

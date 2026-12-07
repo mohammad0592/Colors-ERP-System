@@ -1820,7 +1820,7 @@ The operators do **not** get this screen. Each of them gets a small screen showi
 
 ## 19. The next round
 
-Forty-nine changes, from watching the factory use the system. They are written here rather
+Fifty changes, from watching the factory use the system. They are written here rather
 than kept in a message so none of them is lost, and so the decisions behind them are
 recorded next to the rules they change.
 
@@ -3296,6 +3296,42 @@ the screen shows the latest under the box, with the shift's changes a press away
 same product again changes nothing.
 
 **Tables added:** `ThermoProductChanges`.
+
+### 19.50 The factory's own raw-material list, in English and Arabic
+
+**Built.** The raw materials are the factory's own list, by its own codes, each with a name
+in English and in Arabic, all kept in kilograms:
+
+| Code | English | Arabic |
+|---|---|---|
+| GPPS0001 | GPPS Granules – Absorbent | حبيبات بولسترين امتصاص |
+| BUTAN | Liquid Butane Gas | غاز البيوتان السائل |
+| ADTALC | Talc Powder | بودرة التالك |
+| ADNU1811 | Nucleating Agent (Normal Foam) | مادة تعمل كنواة الفلين العادي |
+| ADMK901 | Absorbent Agent | مادة خاصة للامتصاص |
+| ADC001 | Black Colourant | صبغة لون أسود |
+| ADC002 | Pale Lemon Yellow Colourant | صبغة لون أصفر ليموني الاشهب |
+| ADC003 | Green Colourant | صبغة لون أخضر |
+| ADC004 | Red Colourant | صبغة لون أحمر |
+| ADC005 | Dark Yellow Mixed Colourant (Tosaf) | صبغة مخلوطة أصفر غامق توساف |
+| ADC006 | Blue Colourant MS65794EU (Tosaf) | صبغه لون ازرق MS65794EU توساف |
+| ADAN001 | Antistatic Agent | ماده مضادة للكهرباء الساكنة AntistatiC |
+| ADAN002 | Antistatic + Absorbent Agent ST9237PS | ST9237PS ANTISTATIC ماده مضادة + امتصاص |
+
+Recycled Material (MAT0002) stays as it is (19.48).
+
+**The ones already there were recoded, not replaced.** GPPS became GPPS0001, Talc ADTALC,
+Nucleating Agent ADNU1811, Absorbent Agent ADMK901, Antistatic Agent ADAN001 and Black
+Coloring Agent ADC001 — the same rows, renamed, so the recipes, the stock and every ticket
+that names them still point at them. The rest were added. The generic **Coloring Agent**
+(MAT0007) is retired: the factory buys each colour on its own. The first recipes still name
+it until they are edited to the colour they use.
+
+**The Arabic name** is kept and edited in Master Data, on the Materials tab, under the English
+one; every other screen shows the English name. A database set up from nothing is seeded
+with the same list.
+
+**Columns added:** on `Materials`, `ArabicName`.
 
 ---
 ---

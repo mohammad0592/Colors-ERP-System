@@ -131,7 +131,18 @@ export function MaterialsTab({ raw }: { raw: boolean }): ReactElement {
                 <td className="px-4 py-3 font-mono text-xs font-semibold text-ink-soft">
                   {material.code}
                 </td>
-                <td className="px-4 py-3 font-medium text-ink">{material.name}</td>
+                <td className="px-4 py-3 font-medium text-ink">
+                  {material.name}
+                  {material.arabicName !== null && (
+                    <span
+                      dir="rtl"
+                      lang="ar"
+                      className="block text-xs font-normal text-ink-muted"
+                    >
+                      {material.arabicName}
+                    </span>
+                  )}
+                </td>
                 <td className="px-4 py-3 text-ink-soft">{material.categoryName}</td>
                 <td className="px-4 py-3 text-ink-soft">{material.baseUnitSymbol}</td>
                 <td className="px-4 py-3 text-ink-soft">
@@ -238,6 +249,7 @@ interface PackRow {
 interface MaterialForm {
   code: string;
   name: string;
+  arabicName: string;
   categoryId: string;
   baseUnitId: string;
   minQuantity: string;
@@ -255,6 +267,7 @@ function formFrom(
     return {
       code: '',
       name: '',
+      arabicName: '',
       // The tab already says which kind; with one category of it, nothing to choose.
       categoryId: categories.length === 1 ? String(categories[0]?.id ?? '') : '',
       baseUnitId: '',
@@ -269,6 +282,7 @@ function formFrom(
   return {
     code: material.code,
     name: material.name,
+    arabicName: material.arabicName ?? '',
     categoryId: String(material.categoryId),
     baseUnitId: String(material.baseUnitId),
     minQuantity: String(material.minQuantity),
@@ -354,6 +368,7 @@ function MaterialDialog({
     return {
       code: form.code,
       name: form.name,
+      arabicName: form.arabicName.trim() === '' ? null : form.arabicName.trim(),
       categoryId,
       baseUnitId,
       minQuantity,
@@ -412,7 +427,7 @@ function MaterialDialog({
               id="mat-code"
               type="text"
               className="field-input"
-              placeholder="MAT0015"
+              placeholder="ADC007"
               value={form.code}
               onChange={(e) => {
                 set('code', e.target.value);
@@ -423,7 +438,7 @@ function MaterialDialog({
           </div>
           <div>
             <label className="field-label" htmlFor="mat-name">
-              {t('field.name')}
+              {t('md.nameEnglish')}
             </label>
             <input
               id="mat-name"
@@ -437,6 +452,27 @@ function MaterialDialog({
               required
             />
           </div>
+        </div>
+
+        {/* The factory's own lists name each material in Arabic (section 19.50). */}
+        <div className="mb-4">
+          <label className="field-label" htmlFor="mat-name-ar">
+            {t('md.arabicName')}{' '}
+            <span className="font-normal text-ink-muted">(optional)</span>
+          </label>
+          <input
+            id="mat-name-ar"
+            type="text"
+            dir="rtl"
+            lang="ar"
+            className="field-input"
+            maxLength={150}
+            value={form.arabicName}
+            onChange={(e) => {
+              set('arabicName', e.target.value);
+            }}
+            disabled={isSaving}
+          />
         </div>
 
         <div className="mb-4 grid grid-cols-2 gap-4">

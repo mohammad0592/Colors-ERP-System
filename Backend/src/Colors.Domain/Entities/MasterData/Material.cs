@@ -12,6 +12,13 @@ public class Material : MasterEntity
     /// <summary>Unique, e.g. MAT0001. The stable identity; names may be rewritten.</summary>
     public string Code { get; set; } = string.Empty;
 
+    /// <summary>
+    /// The material's name in Arabic, as the factory's own lists write it — "بودرة التالك".
+    /// <see cref="MasterEntity.Name"/> is the English one. Kept and edited in Master Data;
+    /// every other screen shows the English name.
+    /// </summary>
+    public string? ArabicName { get; set; }
+
     public int CategoryId { get; set; }
 
     public MaterialCategory Category { get; set; } = null!;
