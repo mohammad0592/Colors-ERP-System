@@ -46,9 +46,9 @@ public class MaterialIssueService(
 
         var matching = Query()
             .Where(t => shiftReportId == null || t.ShiftLine.ShiftReportId == shiftReportId)
-            .Where(t => !openOnly || t.Status == IssueTicketStatus.Open)
-            .Where(t => scope == MaterialScope.All
-                        || t.Lines.Any(l => l.Material.Category.IssuedOnTickets) == (scope == MaterialScope.RawOnly));
+            // A draft is still to be done (section 19.53), so "open" shows it too.
+            .Where(t => !openOnly || t.Status == IssueTicketStatus.Open || t.Status == IssueTicketStatus.Draft)
+            .Where(t => scope == MaterialScope.All || t.IsPacking == (scope == MaterialScope.PackingOnly));
 
         var total = await matching.CountAsync(cancellationToken);
 
@@ -75,7 +75,8 @@ public class MaterialIssueService(
                 t.Status.ToString(),
                 t.Status == IssueTicketStatus.Open,
                 names.GetValueOrDefault(t.IssuedByUserId, "—"),
-                t.Lines.Count,
+                // A draft has issued nothing; what is typed on it so far is its count.
+                t.Status == IssueTicketStatus.Draft ? t.DraftLines.Count : t.Lines.Count,
                 t.Lines.Sum(l => l.IssuedQuantity),
                 t.Lines.Sum(l => l.ReturnedQuantity),
                 t.CreatedAt,
@@ -97,18 +98,34 @@ public class MaterialIssueService(
             : Result<IssueTicketDto>.Success(await ToDtoAsync(ticket, cancellationToken));
     }
 
-    public async Task<Result<IssueTicketDto>> CreateAsync(
+    public Task<Result<IssueTicketDto>> CreateAsync(
         CreateIssueTicketRequest request,
         int userId,
         MaterialScope scope = MaterialScope.All,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        IssueAsync(null, request.ShiftLineId, request.Notes, request.Lines, userId, scope, cancellationToken);
+
+    /// <summary>
+    /// Issuing: every check, the ticket's lines, the containers taken from and the store
+    /// moved, in one transaction. A new ticket is numbered here; a draft (section 19.53)
+    /// already has its number, and becomes the ticket — its typed lines replaced by what was
+    /// issued.
+    /// </summary>
+    private async Task<Result<IssueTicketDto>> IssueAsync(
+        MaterialIssueTicket? draft,
+        int shiftLineId,
+        string? notes,
+        IReadOnlyList<IssueLineRequest> lines,
+        int userId,
+        MaterialScope scope,
+        CancellationToken cancellationToken)
     {
-        if (request.Lines.Count == 0)
+        if (lines.Count == 0)
         {
             return Invalid("A ticket needs at least one material on it.", "issue.needsAMaterial");
         }
 
-        if (request.Lines.Select(l => l.MaterialId).Distinct().Count() != request.Lines.Count)
+        if (lines.Select(l => l.MaterialId).Distinct().Count() != lines.Count)
         {
             return Invalid("Each material may appear once on a ticket. Add the quantities together.", "issue.materialTwiceOnTicket");
         }
@@ -116,7 +133,7 @@ public class MaterialIssueService(
         var shiftLine = await db.ShiftLines
             .Include(l => l.ProductionLine)
             .Include(l => l.ShiftReport).ThenInclude(r => r.Shift)
-            .FirstOrDefaultAsync(l => l.Id == request.ShiftLineId, cancellationToken);
+            .FirstOrDefaultAsync(l => l.Id == shiftLineId, cancellationToken);
 
         if (shiftLine is null)
         {
@@ -130,7 +147,7 @@ public class MaterialIssueService(
             return Invalid(ShiftWork.RefusalFor(shiftLine.ShiftReport));
         }
 
-        var materialIds = request.Lines.Select(l => l.MaterialId).ToList();
+        var materialIds = lines.Select(l => l.MaterialId).ToList();
         var materials = await db.Materials
             .Include(m => m.Category)
             .Where(m => materialIds.Contains(m.Id) && m.IsActive)
@@ -158,6 +175,14 @@ public class MaterialIssueService(
             return kindRefusal;
         }
 
+        // A draft was started as one kind; what goes on it is that kind (section 19.53).
+        if (draft is not null && draft.IsPacking == isRaw)
+        {
+            return draft.IsPacking
+                ? Invalid("This ticket is for packing. Raw material goes on a ticket of its own.", "issue.draftIsPacking")
+                : Invalid("This ticket is for raw material. Packing goes on a ticket of its own.", "issue.draftIsRaw");
+        }
+
         // Raw material goes to the line that mixes it. Which lines those are is a tick
         // box in Master Data, not a rule about a line's name (specification section 4).
         // Packing may go to any line that packs.
@@ -171,7 +196,7 @@ public class MaterialIssueService(
         // Recycled material is taken from its containers, each scanned (section 19.48):
         // its quantity is what they give, never a figure typed beside them.
         var draws = new Dictionary<int, List<ContainerDrawRequest>>();
-        foreach (var line in request.Lines)
+        foreach (var line in lines)
         {
             var material = materials.First(m => m.Id == line.MaterialId);
             var refusal = await DrawRefusalAsync(material, line.Containers, cancellationToken);
@@ -188,7 +213,7 @@ public class MaterialIssueService(
 
         // What each line moves the store by, and packing's count and weight (section 19.39).
         var measured = new List<(int MaterialId, Measured Figures)>();
-        foreach (var line in request.Lines)
+        foreach (var line in lines)
         {
             var material = materials.First(m => m.Id == line.MaterialId);
             var quantity = draws.TryGetValue(material.Id, out var taken)
@@ -208,27 +233,38 @@ public class MaterialIssueService(
         // wrong and the worker holding material nothing accounts for.
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
-        var ticket = new MaterialIssueTicket
+        var ticket = draft ?? new MaterialIssueTicket
         {
             TicketNumber = await NextTicketNumberAsync(cancellationToken),
             ShiftLineId = shiftLine.Id,
-            IssuedByUserId = userId,
-            Status = IssueTicketStatus.Open,
             CreatedAt = timeProvider.GetUtcNow(),
-            Notes = Trimmed(request.Notes),
-            Lines = measured
-                .Select(l => new MaterialIssueTicketLine
-                {
-                    MaterialId = l.MaterialId,
-                    IssuedQuantity = l.Figures.Quantity,
-                    ReturnedQuantity = 0m,
-                    IssuedCount = l.Figures.Count,
-                    IssuedWeight = l.Figures.Weight,
-                })
-                .ToList(),
         };
 
-        db.MaterialIssueTickets.Add(ticket);
+        ticket.IssuedByUserId = userId;
+        ticket.Status = IssueTicketStatus.Open;
+        ticket.IsPacking = !isRaw;
+        ticket.Notes = Trimmed(notes);
+        ticket.Lines = measured
+            .Select(l => new MaterialIssueTicketLine
+            {
+                MaterialId = l.MaterialId,
+                IssuedQuantity = l.Figures.Quantity,
+                ReturnedQuantity = 0m,
+                IssuedCount = l.Figures.Count,
+                IssuedWeight = l.Figures.Weight,
+            })
+            .ToList();
+
+        if (draft is null)
+        {
+            db.MaterialIssueTickets.Add(ticket);
+        }
+        else
+        {
+            // What was typed is now what was issued.
+            db.MaterialIssueDraftLines.RemoveRange(draft.DraftLines);
+        }
+
         await db.SaveChangesAsync(cancellationToken);
 
         // Out of each container scanned. One statement each, refusing to take more than is
@@ -293,6 +329,184 @@ public class MaterialIssueService(
 
         return await LoadAsync(ticket.Id, cancellationToken);
     }
+
+    public async Task<Result<IssueTicketDto>> StartAsync(
+        StartIssueTicketRequest request,
+        int userId,
+        MaterialScope scope = MaterialScope.All,
+        CancellationToken cancellationToken = default)
+    {
+        if (KindRefusal(!request.IsPacking, scope) is { } notYours)
+        {
+            return notYours;
+        }
+
+        var shiftLine = await db.ShiftLines
+            .Include(l => l.ProductionLine)
+            .Include(l => l.ShiftReport).ThenInclude(r => r.Shift)
+            .FirstOrDefaultAsync(l => l.Id == request.ShiftLineId, cancellationToken);
+
+        if (shiftLine is null)
+        {
+            return Invalid("Choose a line of an open shift.", "shift.chooseOpenLine");
+        }
+
+        if (!ShiftWork.AcceptsWork(shiftLine.ShiftReport.Status))
+        {
+            return Invalid(ShiftWork.RefusalFor(shiftLine.ShiftReport));
+        }
+
+        // Raw material goes to the line that mixes it (specification section 4).
+        if (!request.IsPacking && !shiftLine.ProductionLine.TakesRawMaterial)
+        {
+            return Invalid(
+                $"{shiftLine.ProductionLine.Name} does not take raw material. "
+                + "Choose the extruder line.", "issue.lineTakesNoRaw", shiftLine.ProductionLine.Name);
+        }
+
+        // Numbered now, so the paper ticket can be written while the material is weighed.
+        var ticket = new MaterialIssueTicket
+        {
+            TicketNumber = await NextTicketNumberAsync(cancellationToken),
+            ShiftLineId = shiftLine.Id,
+            IssuedByUserId = userId,
+            Status = IssueTicketStatus.Draft,
+            IsPacking = request.IsPacking,
+            CreatedAt = timeProvider.GetUtcNow(),
+            Notes = Trimmed(request.Notes),
+        };
+
+        db.MaterialIssueTickets.Add(ticket);
+        await db.SaveChangesAsync(cancellationToken);
+
+        return await LoadAsync(ticket.Id, cancellationToken);
+    }
+
+    public async Task<Result<IssueTicketDto>> SaveDraftAsync(
+        int id,
+        SaveIssueDraftRequest request,
+        MaterialScope scope = MaterialScope.All,
+        CancellationToken cancellationToken = default)
+    {
+        var draft = await DraftAsync(id, scope, cancellationToken);
+        if (!draft.IsSuccess)
+        {
+            return Result<IssueTicketDto>.Failure(draft.ErrorCode, draft.Message!, draft.MessageCode!, [.. draft.MessageArgs ?? []]);
+        }
+
+        var ticket = draft.Value!;
+        var lines = (request.Lines ?? []).Where(Given).ToList();
+
+        if (lines.Select(l => l.MaterialId).Distinct().Count() != lines.Count)
+        {
+            return Invalid("Each material may appear once on a ticket. Add the quantities together.", "issue.materialTwiceOnTicket");
+        }
+
+        if (lines.Any(l => l.Quantity < 0 || l.Count is < 0 || l.Weight is < 0 || (l.Containers ?? []).Any(c => c.Weight <= 0)))
+        {
+            return Invalid("A figure cannot be below nothing.", "issue.figureBelowZero");
+        }
+
+        // Only the ticket's own kind, as when it is issued.
+        var materialIds = lines.Select(l => l.MaterialId).ToList();
+        var fitting = await db.Materials
+            .Where(m => materialIds.Contains(m.Id) && m.IsActive && m.Category.IssuedOnTickets == !ticket.IsPacking)
+            .CountAsync(cancellationToken);
+        if (fitting != materialIds.Count)
+        {
+            return ticket.IsPacking
+                ? Invalid("This ticket is for packing. Raw material goes on a ticket of its own.", "issue.draftIsPacking")
+                : Invalid("This ticket is for raw material. Packing goes on a ticket of its own.", "issue.draftIsRaw");
+        }
+
+        db.MaterialIssueDraftLines.RemoveRange(ticket.DraftLines);
+        ticket.DraftLines = lines
+            .Select(l => new MaterialIssueDraftLine
+            {
+                MaterialId = l.MaterialId,
+                Quantity = l.Quantity,
+                Count = l.Count,
+                Weight = l.Weight,
+                Containers = DraftContainers.Write(l.Containers),
+            })
+            .ToList();
+        ticket.Notes = Trimmed(request.Notes);
+
+        await db.SaveChangesAsync(cancellationToken);
+        return await LoadAsync(ticket.Id, cancellationToken);
+    }
+
+    public async Task<Result<IssueTicketDto>> IssueDraftAsync(
+        int id,
+        SaveIssueDraftRequest request,
+        int userId,
+        MaterialScope scope = MaterialScope.All,
+        CancellationToken cancellationToken = default)
+    {
+        var draft = await DraftAsync(id, scope, cancellationToken);
+        if (!draft.IsSuccess)
+        {
+            return Result<IssueTicketDto>.Failure(draft.ErrorCode, draft.Message!, draft.MessageCode!, [.. draft.MessageArgs ?? []]);
+        }
+
+        var lines = (request.Lines ?? []).Where(Given).ToList();
+        return await IssueAsync(
+            draft.Value!, draft.Value!.ShiftLineId, request.Notes, lines, userId, scope, cancellationToken);
+    }
+
+    public async Task<Result<bool>> DeleteDraftAsync(
+        int id,
+        MaterialScope scope = MaterialScope.All,
+        CancellationToken cancellationToken = default)
+    {
+        var draft = await DraftAsync(id, scope, cancellationToken);
+        if (!draft.IsSuccess)
+        {
+            return Result<bool>.Failure(draft.ErrorCode, draft.Message!, draft.MessageCode!, [.. draft.MessageArgs ?? []]);
+        }
+
+        // It took nothing from the store, so there is nothing to put back; its number is
+        // not used again — the sequence never hands one out twice.
+        db.MaterialIssueTickets.Remove(draft.Value!);
+        await db.SaveChangesAsync(cancellationToken);
+        return Result<bool>.Success(true);
+    }
+
+    /// <summary>A draft ticket of the person's own kind, tracked, with what is typed on it.</summary>
+    private async Task<Result<MaterialIssueTicket>> DraftAsync(
+        int id,
+        MaterialScope scope,
+        CancellationToken cancellationToken)
+    {
+        var ticket = await db.MaterialIssueTickets
+            .Include(t => t.DraftLines)
+            .FirstOrDefaultAsync(t => t.Id == id, cancellationToken);
+
+        if (ticket is null)
+        {
+            return Result<MaterialIssueTicket>.Failure(ErrorCode.NotFound, "This ticket does not exist.", "issue.notFound");
+        }
+
+        if (KindRefusal(!ticket.IsPacking, scope) is { } notYours)
+        {
+            return Result<MaterialIssueTicket>.Failure(
+                ErrorCode.ValidationFailed, notYours.Message!, notYours.MessageCode!, [.. notYours.MessageArgs ?? []]);
+        }
+
+        if (ticket.Status != IssueTicketStatus.Draft)
+        {
+            return Result<MaterialIssueTicket>.Failure(
+                ErrorCode.ValidationFailed,
+                "This ticket has already been issued.",
+                "issue.alreadyIssued");
+        }
+
+        return Result<MaterialIssueTicket>.Success(ticket);
+    }
+
+    /// <summary>A line with something on it: a weight, a count, or a container.</summary>
+    private static bool Given(IssueLineRequest line) =>
+        line.Quantity > 0 || line.Count is > 0 || line.Weight is > 0 || (line.Containers?.Count ?? 0) > 0;
 
     public async Task<Result<IssueTicketDto>> RecordReturnsAsync(
         int id,
@@ -570,6 +784,7 @@ public class MaterialIssueService(
             .Include(t => t.Lines).ThenInclude(l => l.Material).ThenInclude(m => m.BaseUnit)
             .Include(t => t.Lines).ThenInclude(l => l.Material).ThenInclude(m => m.Category)
             .Include(t => t.Lines).ThenInclude(l => l.Draws).ThenInclude(d => d.Container).ThenInclude(c => c.Color)
+            .Include(t => t.DraftLines)
             .AsSplitQuery();
 
     /// <summary>
@@ -714,8 +929,7 @@ public class MaterialIssueService(
         issued is not null && now is not null && (returned ?? 0m) + now > issued;
 
     /// <summary>A ticket of packing — no raw material on it (section 19.38).</summary>
-    private static bool IsPacking(MaterialIssueTicket ticket) =>
-        !ticket.Lines.Any(l => l.Material.Category.IssuedOnTickets);
+    private static bool IsPacking(MaterialIssueTicket ticket) => ticket.IsPacking;
 
     /// <summary>
     /// Refuses a storekeeper the other's kind of ticket: raw material is Inventory Manager
@@ -842,7 +1056,13 @@ public class MaterialIssueService(
                         : null))
                 .ToList(),
             ticket.CancellationReason,
-            IsPacking(ticket));
+            IsPacking(ticket),
+            ticket.Status == IssueTicketStatus.Draft,
+            ticket.DraftLines
+                .OrderBy(l => l.Id)
+                .Select(l => new IssueDraftLineDto(
+                    l.MaterialId, l.Quantity, l.Count, l.Weight, DraftContainers.Read(l.Containers)))
+                .ToList());
     }
 
     private static string? Trimmed(string? value) =>

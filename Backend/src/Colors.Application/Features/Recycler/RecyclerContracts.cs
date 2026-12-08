@@ -116,6 +116,9 @@ public interface IRecyclerService
     /// <summary>The recycled material in the store, colour by colour.</summary>
     Task<RecycledStockDto> GetStockAsync(CancellationToken cancellationToken = default);
 
+    /// <summary>A container by its id — a draft ticket names its containers so (section 19.53).</summary>
+    Task<Result<RecycledContainerDto>> GetByIdAsync(int id, CancellationToken cancellationToken = default);
+
     /// <summary>A container by the code on its label — what a scan at the store asks.</summary>
     Task<Result<RecycledContainerDto>> GetByCodeAsync(
         string code,

@@ -6,7 +6,7 @@ import { pageQuery, type Page } from '../../lib/paging';
  * Specification section 7.
  */
 
-export type IssueTicketStatus = 'Open' | 'Closed' | 'Cancelled';
+export type IssueTicketStatus = 'Draft' | 'Open' | 'Closed' | 'Cancelled';
 
 export interface IssueTicketLineDto {
   id: number;
@@ -98,6 +98,18 @@ export interface IssueTicketDto {
   cancellationReason: string | null;
   /** Packing from Inventory Manager - P, not raw material (section 19.38). */
   isPacking: boolean;
+  /** Started and not yet issued (section 19.53), and what is typed on it so far. */
+  isDraft: boolean;
+  draftLines: IssueDraftLineDto[] | null;
+}
+
+/** A material typed on a draft ticket, not yet issued (section 19.53). */
+export interface IssueDraftLineDto {
+  materialId: number;
+  quantity: number;
+  count: number | null;
+  weight: number | null;
+  containers: { containerId: number; weight: number }[];
 }
 
 /** Which tickets to list: both kinds, or one storekeeper's own (section 19.38). */
@@ -123,6 +135,34 @@ export const materialIssueApi = {
     lines: MeasuredLine[];
   }): Promise<IssueTicketDto> =>
     apiRequest<IssueTicketDto>('/api/material-issue', { method: 'POST', body }),
+
+  /** Starts an empty ticket — its kind and line only; numbered now (section 19.53). */
+  start: (body: { shiftLineId: number; isPacking: boolean }): Promise<IssueTicketDto> =>
+    apiRequest<IssueTicketDto>('/api/material-issue/start', { method: 'POST', body }),
+
+  /** Keeps what is typed on a draft, without touching the store. */
+  saveDraft: (
+    id: number,
+    body: { notes: string | null; lines: MeasuredLine[] },
+  ): Promise<IssueTicketDto> =>
+    apiRequest<IssueTicketDto>(`/api/material-issue/${String(id)}/draft`, {
+      method: 'PUT',
+      body,
+    }),
+
+  /** Issues a draft: every check of issuing, and the material leaves the store. */
+  issue: (
+    id: number,
+    body: { notes: string | null; lines: MeasuredLine[] },
+  ): Promise<IssueTicketDto> =>
+    apiRequest<IssueTicketDto>(`/api/material-issue/${String(id)}/issue`, {
+      method: 'POST',
+      body,
+    }),
+
+  /** Deletes a draft nobody needs; it took nothing from the store. */
+  deleteDraft: (id: number): Promise<undefined> =>
+    apiRequest<undefined>(`/api/material-issue/${String(id)}`, { method: 'DELETE' }),
 
   /** Weighs the leftover back in. May be called again as more comes back. */
   recordReturns: (id: number, lines: MeasuredLine[]): Promise<IssueTicketDto> =>

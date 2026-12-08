@@ -16,6 +16,7 @@ import {
   type IssueTicketSummaryDto,
   type TicketScope,
 } from './api';
+import { DraftTicketPanel } from './DraftTicketPanel';
 import { IssueTicketDialog } from './IssueTicketDialog';
 import { NewTicketDialog } from './NewTicketDialog';
 
@@ -95,11 +96,20 @@ export function MaterialIssuePage(): ReactElement {
     void queryClient.invalidateQueries({ queryKey: ['inventory-movements'] });
   }
 
+  // A ticket opens on the page, above the list (section 19.53), so the page is brought up
+  // to it.
+  function show(ticket: IssueTicketDto | null): void {
+    setViewing(ticket);
+    if (ticket !== null) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }
+
   const open = useMutation({
     mutationFn: (id: number) => materialIssueApi.get(id),
     onSuccess: (full) => {
       setActionError(null);
-      setViewing(full);
+      show(full);
     },
     onError: (caught) => {
       setActionError(
@@ -137,6 +147,41 @@ export function MaterialIssuePage(): ReactElement {
           ) : undefined
         }
       />
+
+      {viewing !== null &&
+        (viewing.isDraft ? (
+          <DraftTicketPanel
+            key={viewing.id}
+            ticket={viewing}
+            // The server sends each storekeeper only his own kind of material.
+            stock={stock.data}
+            onClose={() => {
+              setViewing(null);
+            }}
+            onChanged={(ticket) => {
+              setViewing(ticket);
+              invalidate();
+            }}
+            onDeleted={() => {
+              setViewing(null);
+              invalidate();
+            }}
+          />
+        ) : (
+          <IssueTicketDialog
+            key={viewing.id}
+            ticket={viewing}
+            canIssue={viewing.isPacking ? canPacking : canRaw}
+            canCancel={viewing.isPacking ? canPacking : canRaw}
+            onClose={() => {
+              setViewing(null);
+            }}
+            onChanged={(ticket) => {
+              setViewing(ticket);
+              invalidate();
+            }}
+          />
+        ))}
 
       <section className="mb-6 flex flex-wrap gap-2">
         <Chip
@@ -202,10 +247,14 @@ export function MaterialIssuePage(): ReactElement {
                   <span
                     className={[
                       'rounded-full px-2.5 py-0.5 text-xs font-semibold',
-                      ticket.isOpen ? 'bg-warn-soft text-warn' : 'bg-line text-ink-muted',
+                      ticket.status === 'Draft'
+                        ? 'bg-brand-50 text-brand-700'
+                        : ticket.isOpen
+                          ? 'bg-warn-soft text-warn'
+                          : 'bg-line text-ink-muted',
                     ].join(' ')}
                   >
-                    {ticket.status}
+                    {ticket.status === 'Draft' ? t('issue.draft') : ticket.status}
                   </span>
                 </td>
                 <td className="px-4 py-3 text-ink-soft">{ticket.lineCount}</td>
@@ -229,11 +278,14 @@ export function MaterialIssuePage(): ReactElement {
                         open.mutate(ticket.id);
                       }}
                     >
-                      {ticket.isOpen && (ticket.isPacking ? canPacking : canRaw)
-                        ? ticket.isPacking
-                          ? t('issue.countBackIn')
-                          : t('issue.weighBackIn')
-                        : t('common.view')}
+                      {ticket.status === 'Draft' &&
+                      (ticket.isPacking ? canPacking : canRaw)
+                        ? t('issue.fillIn')
+                        : ticket.isOpen && (ticket.isPacking ? canPacking : canRaw)
+                          ? ticket.isPacking
+                            ? t('issue.countBackIn')
+                            : t('issue.weighBackIn')
+                          : t('common.view')}
                     </button>
                   </div>
                 </td>
@@ -256,8 +308,6 @@ export function MaterialIssuePage(): ReactElement {
           linesLoading={openShifts.isFetching}
           linesFailed={openShifts.isError}
           shifts={shifts.data}
-          // The server sends each storekeeper only his own kind of material.
-          stock={stock.data}
           canRaw={canRaw}
           canPacking={canPacking}
           onClose={() => {
@@ -265,22 +315,7 @@ export function MaterialIssuePage(): ReactElement {
           }}
           onCreated={(ticket) => {
             invalidate();
-            setViewing(ticket);
-          }}
-        />
-      )}
-
-      {viewing !== null && (
-        <IssueTicketDialog
-          ticket={viewing}
-          canIssue={viewing.isPacking ? canPacking : canRaw}
-          canCancel={viewing.isPacking ? canPacking : canRaw}
-          onClose={() => {
-            setViewing(null);
-          }}
-          onChanged={(ticket) => {
-            setViewing(ticket);
-            invalidate();
+            show(ticket);
           }}
         />
       )}

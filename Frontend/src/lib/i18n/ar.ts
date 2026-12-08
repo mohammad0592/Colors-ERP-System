@@ -699,6 +699,21 @@ export const ar: Record<TranslationKey, string> = {
   'issue.goingOutWeighed': 'ما يخرج، موزوناً',
   'issue.rawOnly': 'مواد خام فقط.',
   'issue.whichMix': 'لأي خلطة…',
+  'issue.startTicket': 'ابدأ التذكرة',
+  'issue.startExplain':
+    'تُعطى التذكرة رقمها وتُفتح في الصفحة فارغة. املأ ما سيخرج، ثم اصرفها — لا يخرج شيء من المخزن قبل ذلك.',
+  'issue.draft': 'مسودة',
+  'issue.fillIn': 'املأ',
+  'issue.draftEmpty': 'هذه التذكرة فارغة. املأ ما سيخرج، ثم اصرفها.',
+  'issue.saveDraft': 'احفظ',
+  'issue.issueTicket': 'اصرف التذكرة',
+  'issue.issueExplain':
+    'تخرج كل مادة عليها من المخزن الآن، وتصبح التذكرة جاهزة للمتابعة. يُطابَق ما كُتب مع ما في المخزن.',
+  'issue.deleteDraft': 'احذف التذكرة',
+  'issue.deleteDraftExplain':
+    'لم يخرج شيء من المخزن عليها، فلا يُعاد شيء. ولا يُستخدم رقمها مرة أخرى.',
+  'issue.draftNote':
+    'الحفظ يُبقي ما كُتب دون أن يمس المخزن. التذكرة التي لم تُصرف لا تُبقي الوردية مفتوحة، وتُحذف عند إغلاق الوردية.',
   'dashboard.noShiftOpen': 'لا وردية مفتوحة',
   'dashboard.loadFailed': 'تعذّر تحميل الحالة. بقية النظام يعمل.',
   'dashboard.noShiftIsOpen': 'لا توجد وردية مفتوحة',
@@ -1106,6 +1121,12 @@ export const ar: Record<TranslationKey, string> = {
   'refusal.recycler.nothingChanged': 'لم يتغير شيء.',
   'refusal.issue.scanContainers':
     'تُؤخذ المواد المعاد تدويرها من حاوياتها. امسح كل حاوية تؤخذ منها.',
+  'refusal.issue.draftIsPacking':
+    'هذه التذكرة للتغليف. المواد الخام تُصرف على تذكرة خاصة بها.',
+  'refusal.issue.draftIsRaw':
+    'هذه التذكرة للمواد الخام. التغليف يُصرف على تذكرة خاصة به.',
+  'refusal.issue.alreadyIssued': 'صُرفت هذه التذكرة بالفعل.',
+  'refusal.issue.figureBelowZero': 'لا يمكن أن يكون الرقم أقل من صفر.',
   'refusal.issue.notFromContainers': '{0} لا تُؤخذ من حاويات.',
   'refusal.issue.containerTwice':
     'تُمسح الحاوية مرة واحدة. غيّر الكمية المأخوذة منها بدلاً من ذلك.',

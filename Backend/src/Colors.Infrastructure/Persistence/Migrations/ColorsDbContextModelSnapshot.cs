@@ -208,6 +208,47 @@ namespace Colors.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Colors.Domain.Entities.Inventory.MaterialIssueDraftLine", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Containers")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<decimal?>("Count")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)");
+
+                    b.Property<int>("MaterialId")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)");
+
+                    b.Property<int>("TicketId")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal?>("Weight")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MaterialId");
+
+                    b.HasIndex("TicketId", "MaterialId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_issue_draft_lines_ticket_material");
+
+                    b.ToTable("MaterialIssueDraftLines", (string)null);
+                });
+
             modelBuilder.Entity("Colors.Domain.Entities.Inventory.MaterialIssueTicket", b =>
                 {
                     b.Property<int>("Id")
@@ -227,6 +268,9 @@ namespace Colors.Infrastructure.Persistence.Migrations
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsPacking")
+                        .HasColumnType("boolean");
 
                     b.Property<int>("IssuedByUserId")
                         .HasColumnType("integer");
@@ -2748,6 +2792,23 @@ namespace Colors.Infrastructure.Persistence.Migrations
                     b.Navigation("ShiftReport");
                 });
 
+            modelBuilder.Entity("Colors.Domain.Entities.Inventory.MaterialIssueDraftLine", b =>
+                {
+                    b.HasOne("Colors.Domain.Entities.MasterData.Material", "Material")
+                        .WithMany()
+                        .HasForeignKey("MaterialId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Colors.Domain.Entities.Inventory.MaterialIssueTicket", null)
+                        .WithMany("DraftLines")
+                        .HasForeignKey("TicketId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Material");
+                });
+
             modelBuilder.Entity("Colors.Domain.Entities.Inventory.MaterialIssueTicket", b =>
                 {
                     b.HasOne("Colors.Infrastructure.Identity.ApplicationUser", null)
@@ -3626,6 +3687,8 @@ namespace Colors.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("Colors.Domain.Entities.Inventory.MaterialIssueTicket", b =>
                 {
+                    b.Navigation("DraftLines");
+
                     b.Navigation("Lines");
                 });
 

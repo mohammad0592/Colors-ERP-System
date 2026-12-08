@@ -77,7 +77,28 @@ public sealed record IssueTicketDto(
     // Why a ticket issued by mistake was cancelled (section 19.27).
     string? CancellationReason = null,
     // Packing (from Inventory Manager - P) rather than raw material (section 19.38).
-    bool IsPacking = false);
+    bool IsPacking = false,
+    // Started and not yet issued (section 19.53), and what is typed on it so far.
+    bool IsDraft = false,
+    IReadOnlyList<IssueDraftLineDto>? DraftLines = null);
+
+/// <summary>A material typed on a draft ticket, not yet issued (section 19.53).</summary>
+public sealed record IssueDraftLineDto(
+    int MaterialId,
+    decimal Quantity,
+    decimal? Count,
+    decimal? Weight,
+    // Recycled material's containers and the kilograms from each.
+    IReadOnlyList<ContainerDrawRequest> Containers);
+
+/// <summary>
+/// Starts a ticket (section 19.53): its kind and its line only. It is given its number, and
+/// nothing leaves the store until it is filled and issued.
+/// </summary>
+public sealed record StartIssueTicketRequest(int ShiftLineId, bool IsPacking, string? Notes = null);
+
+/// <summary>What is on a draft ticket — kept as typed, or issued.</summary>
+public sealed record SaveIssueDraftRequest(string? Notes, IReadOnlyList<IssueLineRequest> Lines);
 
 /// <summary>Cancels a ticket issued by mistake, with why (section 19.27).</summary>
 public sealed record CancelTicketRequest(string Reason);
@@ -153,6 +174,34 @@ public interface IMaterialIssueService
     Task<Result<IssueTicketDto>> CreateAsync(
         CreateIssueTicketRequest request,
         int userId,
+        MaterialScope scope = MaterialScope.All,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Starts an empty draft ticket, with its number (section 19.53).</summary>
+    Task<Result<IssueTicketDto>> StartAsync(
+        StartIssueTicketRequest request,
+        int userId,
+        MaterialScope scope = MaterialScope.All,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Keeps what is typed on a draft, without touching the store.</summary>
+    Task<Result<IssueTicketDto>> SaveDraftAsync(
+        int id,
+        SaveIssueDraftRequest request,
+        MaterialScope scope = MaterialScope.All,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Issues a draft: every check of issuing, and the material leaves the store.</summary>
+    Task<Result<IssueTicketDto>> IssueDraftAsync(
+        int id,
+        SaveIssueDraftRequest request,
+        int userId,
+        MaterialScope scope = MaterialScope.All,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Deletes a draft nobody needs. It took nothing, so nothing is put back.</summary>
+    Task<Result<bool>> DeleteDraftAsync(
+        int id,
         MaterialScope scope = MaterialScope.All,
         CancellationToken cancellationToken = default);
 

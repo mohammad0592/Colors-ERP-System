@@ -100,6 +100,9 @@ public class RecyclerService(
         return new RecycledStockDto(material?.Name, rows.Sum(r => r.Weight), rows);
     }
 
+    public Task<Result<RecycledContainerDto>> GetByIdAsync(int id, CancellationToken cancellationToken = default) =>
+        LoadAsync(id, cancellationToken);
+
     public async Task<Result<RecycledContainerDto>> GetByCodeAsync(
         string code,
         CancellationToken cancellationToken = default)

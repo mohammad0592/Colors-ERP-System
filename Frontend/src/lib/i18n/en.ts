@@ -704,6 +704,21 @@ export const en = {
   'issue.goingOutWeighed': 'What is going out, weighed',
   'issue.rawOnly': 'Raw material only.',
   'issue.whichMix': 'Which mix it is for…',
+  'issue.startTicket': 'Start the ticket',
+  'issue.startExplain':
+    'The ticket is given its number and opens on the page, empty. Fill in what is going out, then issue it — nothing leaves the store until then.',
+  'issue.draft': 'Draft',
+  'issue.fillIn': 'Fill in',
+  'issue.draftEmpty': 'This ticket is empty. Fill in what is going out, then issue it.',
+  'issue.saveDraft': 'Save',
+  'issue.issueTicket': 'Issue the ticket',
+  'issue.issueExplain':
+    'Every material on it leaves the store now, and the ticket is ready to be handled. What is typed is checked against what the store holds.',
+  'issue.deleteDraft': 'Delete the ticket',
+  'issue.deleteDraftExplain':
+    'Nothing has left the store on it, so nothing is put back. Its number is not used again.',
+  'issue.draftNote':
+    'Save keeps what is typed and touches nothing. A ticket never issued does not hold the shift open, and is removed when the shift closes.',
   'dashboard.noShiftOpen': 'No shift open',
   'dashboard.loadFailed':
     'Could not load what is happening. The rest of the system still works.',
@@ -1132,6 +1147,12 @@ export const en = {
   'refusal.recycler.nothingChanged': 'Nothing has changed.',
   'refusal.issue.scanContainers':
     'Recycled material is taken from its containers. Scan each container it comes from.',
+  'refusal.issue.draftIsPacking':
+    'This ticket is for packing. Raw material goes on a ticket of its own.',
+  'refusal.issue.draftIsRaw':
+    'This ticket is for raw material. Packing goes on a ticket of its own.',
+  'refusal.issue.alreadyIssued': 'This ticket has already been issued.',
+  'refusal.issue.figureBelowZero': 'A figure cannot be below nothing.',
   'refusal.issue.notFromContainers': '{0} is not taken from containers.',
   'refusal.issue.containerTwice':
     'A container is scanned once. Change how much is taken from it instead.',

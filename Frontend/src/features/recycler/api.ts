@@ -94,6 +94,10 @@ export const recyclerApi = {
   stock: (): Promise<RecycledStockDto> =>
     apiRequest<RecycledStockDto>('/api/recycler/stock'),
 
+  /** A container by its id, as a draft ticket names it (section 19.53). */
+  byId: (id: number): Promise<RecycledContainerDto> =>
+    apiRequest<RecycledContainerDto>(`/api/recycler/containers/${String(id)}`),
+
   /** A container by the code on its label, as scanned at the store. */
   byCode: (code: string): Promise<RecycledContainerDto> =>
     apiRequest<RecycledContainerDto>(

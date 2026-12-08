@@ -1820,7 +1820,7 @@ The operators do **not** get this screen. Each of them gets a small screen showi
 
 ## 19. The next round
 
-Fifty-two changes, from watching the factory use the system. They are written here rather
+Fifty-three changes, from watching the factory use the system. They are written here rather
 than kept in a message so none of them is lost, and so the decisions behind them are
 recorded next to the rules they change.
 
@@ -3416,6 +3416,32 @@ when and why. Only one version of a main recipe in a colour is current, which th
 sees to.
 
 **Tables added:** `RollFormulas`, `RollFormulaIngredients`.
+
+### 19.53 A ticket is started empty, filled in, then issued
+
+**Built.** *Issue material* now asks two things only: **raw material or packing**, and **which
+line** the ticket is for. The ticket is given its number there and then — so the paper ticket
+can be written while the material is weighed — and opens **on the page, above the list**,
+empty, saying so.
+
+**Filling it in.** The materials of its kind are listed with what the store holds of each:
+raw material weighed, packing counted and weighed (19.39), recycled material scanned
+container by container (19.48). **Save** keeps what is typed and touches nothing — a ticket
+can be filled in over a while. **Issue the ticket** is the moment the material leaves the
+store: every check of issuing is made then, exactly as before — enough in the store, the
+containers still holding what is taken, one kind on a ticket — and the ticket is ready to be
+handled: weighed back in, closed, or cancelled (19.27).
+
+**A draft.** Until it is issued a ticket is a *Draft*. It shows among the open tickets, with
+*Fill in*. What is typed on it is kept apart from what was issued, so nothing that adds up
+the store — the stock, the reports, the shift's checks — ever counts it. A draft nobody needs
+is **deleted**; it took nothing, so nothing is put back, and its number is not used again. A
+draft never issued **does not hold the shift open**, and is removed when the shift closes.
+
+Any ticket, opened from the list, now opens on the page rather than in a pop-up.
+
+**Columns added:** `MaterialIssueTickets.IsPacking` (the kind, chosen before anything is on
+the ticket). **Tables added:** `MaterialIssueDraftLines`.
 
 ---
 ---

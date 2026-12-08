@@ -717,6 +717,12 @@ public class ShiftReportService(
             batch.FinishedAt = closedAt;
         }
 
+        // A ticket started and never filled took nothing from the store (section 19.53); it
+        // does not hold the shift open, and goes with it.
+        db.MaterialIssueTickets.RemoveRange(await db.MaterialIssueTickets
+            .Where(t => lineIds.Contains(t.ShiftLineId) && t.Status == IssueTicketStatus.Draft)
+            .ToListAsync(cancellationToken));
+
         report.Status = ShiftReportStatus.Closed;
         report.ClosedByUserId = userId;
         report.ClosedAt = closedAt;

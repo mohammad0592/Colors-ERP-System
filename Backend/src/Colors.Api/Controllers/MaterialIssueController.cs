@@ -59,6 +59,47 @@ public class MaterialIssueController(IMaterialIssueService tickets) : ApiControl
     }
 
     /// <summary>Weighs the leftover back in. May be called again as more comes back.</summary>
+    /// <summary>Starts an empty draft ticket — its kind and line only (section 19.53).</summary>
+    [HttpPost("start")]
+    [Authorize(Roles = CanIssue)]
+    public async Task<IActionResult> Start(
+        [FromBody] StartIssueTicketRequest request,
+        CancellationToken cancellationToken)
+    {
+        return ToResponse(await tickets.StartAsync(request, CurrentUserId(), Scope(), cancellationToken));
+    }
+
+    /// <summary>Keeps what is typed on a draft, without touching the store.</summary>
+    [HttpPut("{id:int}/draft")]
+    [Authorize(Roles = CanIssue)]
+    public async Task<IActionResult> SaveDraft(
+        int id,
+        [FromBody] SaveIssueDraftRequest request,
+        CancellationToken cancellationToken)
+    {
+        return ToResponse(await tickets.SaveDraftAsync(id, request, Scope(), cancellationToken));
+    }
+
+    /// <summary>Issues a draft: the material leaves the store.</summary>
+    [HttpPost("{id:int}/issue")]
+    [Authorize(Roles = CanIssue)]
+    public async Task<IActionResult> Issue(
+        int id,
+        [FromBody] SaveIssueDraftRequest request,
+        CancellationToken cancellationToken)
+    {
+        return ToResponse(await tickets.IssueDraftAsync(id, request, CurrentUserId(), Scope(), cancellationToken));
+    }
+
+    /// <summary>Deletes a draft nobody needs.</summary>
+    [HttpDelete("{id:int}")]
+    [Authorize(Roles = CanIssue)]
+    public async Task<IActionResult> DeleteDraft(int id, CancellationToken cancellationToken)
+    {
+        var deleted = await tickets.DeleteDraftAsync(id, Scope(), cancellationToken);
+        return deleted.IsSuccess ? NoContent() : ToResponse(deleted);
+    }
+
     [HttpPost("{id:int}/returns")]
     [Authorize(Roles = CanIssue)]
     public async Task<IActionResult> RecordReturns(

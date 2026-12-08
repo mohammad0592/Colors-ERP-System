@@ -51,4 +51,17 @@ public class MaterialIssueTicket
     public string? CancellationReason { get; set; }
 
     public List<MaterialIssueTicketLine> Lines { get; set; } = [];
+
+    /// <summary>
+    /// Packing rather than raw material (section 19.38). Chosen when the ticket is started,
+    /// before anything is on it (section 19.53), so it is kept rather than read off the lines.
+    /// </summary>
+    public bool IsPacking { get; set; }
+
+    /// <summary>
+    /// What is typed on a draft so far (section 19.53). Kept apart from <see cref="Lines"/>,
+    /// which say what left the store: a draft has taken nothing, and nothing that adds up
+    /// what was issued — the stock, the reports, the shift's checks — ever sees it.
+    /// </summary>
+    public List<MaterialIssueDraftLine> DraftLines { get; set; } = [];
 }

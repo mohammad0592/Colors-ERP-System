@@ -463,4 +463,98 @@ public class MaterialIssueTests(DatabaseFixture fixture)
         Assert.Contains(raw, row => row.MaterialId == gpps.Id);
         Assert.DoesNotContain(raw, row => row.MaterialId == bags.Id);
     }
+
+    // ---------- a ticket started empty, filled, then issued (section 19.53) ----------
+
+    [Fact]
+    public async Task A_started_ticket_is_numbered_and_takes_nothing_until_it_is_issued()
+    {
+        await using var db = fixture.CreateContext();
+        var ids = await FactoryData.CreateAsync(db, "DRF1");
+        await StockUp(db, ids.GppsId, ids.UserId, 500m);
+        var service = NewService(db);
+
+        var started = await service.StartAsync(new StartIssueTicketRequest(ids.ShiftLineId, IsPacking: false), ids.UserId);
+        Assert.True(started.IsSuccess, started.Message);
+        Assert.True(started.Value!.IsDraft);
+        Assert.Equal("Draft", started.Value.Status);
+        Assert.True(started.Value.TicketNumber > 0);
+        Assert.Empty(started.Value.Lines);
+
+        // Typed and kept, the store untouched.
+        var saved = await service.SaveDraftAsync(
+            started.Value.Id, new SaveIssueDraftRequest("Mix 1", [new IssueLineRequest(ids.GppsId, 120m)]));
+        Assert.True(saved.IsSuccess, saved.Message);
+        Assert.Equal(120m, saved.Value!.DraftLines!.Single().Quantity);
+        Assert.Equal(500m, await Balance(db, ids.GppsId));
+
+        // Packing has no place on a raw ticket.
+        var packing = await service.SaveDraftAsync(
+            started.Value.Id, new SaveIssueDraftRequest(null, [new IssueLineRequest(ids.LargeBagsId, 0m, Weight: 2m)]));
+        Assert.Equal("issue.draftIsRaw", packing.MessageCode);
+
+        // Issued: the ticket keeps its number, and the material leaves the store.
+        var issued = await service.IssueDraftAsync(
+            started.Value.Id, new SaveIssueDraftRequest("Mix 1", [new IssueLineRequest(ids.GppsId, 120m)]), ids.UserId);
+        Assert.True(issued.IsSuccess, issued.Message);
+        Assert.False(issued.Value!.IsDraft);
+        Assert.True(issued.Value.IsOpen);
+        Assert.Equal(started.Value.TicketNumber, issued.Value.TicketNumber);
+        Assert.Equal(120m, issued.Value.Lines.Single().IssuedQuantity);
+        Assert.Empty(issued.Value.DraftLines!);
+        Assert.Equal(380m, await Balance(db, ids.GppsId));
+
+        var again = await service.IssueDraftAsync(
+            started.Value.Id, new SaveIssueDraftRequest(null, [new IssueLineRequest(ids.GppsId, 1m)]), ids.UserId);
+        Assert.Equal("issue.alreadyIssued", again.MessageCode);
+    }
+
+    [Fact]
+    public async Task A_draft_is_issued_only_when_the_store_holds_it_and_can_be_deleted()
+    {
+        await using var db = fixture.CreateContext();
+        var ids = await FactoryData.CreateAsync(db, "DRF2");
+        await StockUp(db, ids.TalcId, ids.UserId, 10m);
+        var service = NewService(db);
+
+        var draft = (await service.StartAsync(new StartIssueTicketRequest(ids.ShiftLineId, IsPacking: false), ids.UserId)).Value!;
+
+        // The same checks as issuing in one go: the store cannot give what it does not hold.
+        var tooMuch = await service.IssueDraftAsync(
+            draft.Id, new SaveIssueDraftRequest(null, [new IssueLineRequest(ids.TalcId, 50m)]), ids.UserId);
+        Assert.False(tooMuch.IsSuccess);
+        Assert.Equal(10m, await Balance(db, ids.TalcId));
+
+        var empty = await service.IssueDraftAsync(draft.Id, new SaveIssueDraftRequest(null, []), ids.UserId);
+        Assert.Equal("issue.needsAMaterial", empty.MessageCode);
+
+        Assert.True((await service.DeleteDraftAsync(draft.Id)).IsSuccess);
+        Assert.False(await db.MaterialIssueTickets.AnyAsync(t => t.Id == draft.Id));
+
+        // Only a draft is deleted: an issued ticket is cancelled, with a reason.
+        var issued = await service.CreateAsync(
+            new CreateIssueTicketRequest(ids.ShiftLineId, null, [new IssueLineRequest(ids.TalcId, 1m)]), ids.UserId);
+        Assert.Equal("issue.alreadyIssued", (await service.DeleteDraftAsync(issued.Value!.Id)).MessageCode);
+    }
+
+    [Fact]
+    public async Task An_unfilled_draft_does_not_hold_the_shift_open_and_goes_with_it()
+    {
+        await using var db = fixture.CreateContext();
+        var ids = await FactoryData.CreateAsync(db, "DRF3");
+        var service = NewService(db);
+
+        var draft = (await service.StartAsync(new StartIssueTicketRequest(ids.ShiftLineId, IsPacking: false), ids.UserId)).Value!;
+
+        // A packing ticket for a line that takes no raw material is fine; raw for it is not.
+        var rawOnThermo = await service.StartAsync(
+            new StartIssueTicketRequest(ids.ThermoShiftLineId, IsPacking: false), ids.UserId);
+        Assert.Equal("issue.lineTakesNoRaw", rawOnThermo.MessageCode);
+
+        var shifts = new ShiftReportService(db, TimeProvider.System, NullLogger<ShiftReportService>.Instance);
+        var closed = await shifts.CloseAsync(ids.ShiftReportId, ids.UserId);
+
+        Assert.True(closed.IsSuccess, closed.Message);
+        Assert.False(await db.MaterialIssueTickets.AnyAsync(t => t.Id == draft.Id));
+    }
 }

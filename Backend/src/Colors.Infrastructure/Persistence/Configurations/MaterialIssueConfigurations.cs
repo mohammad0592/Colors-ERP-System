@@ -14,6 +14,12 @@ public class MaterialIssueTicketConfiguration : IEntityTypeConfiguration<Materia
         builder.Property(e => e.Status).HasConversion<string>().HasMaxLength(20);
         builder.Property(e => e.Notes).HasMaxLength(500);
 
+        // What is typed on a draft goes with it when it is issued or deleted (section 19.53).
+        builder.HasMany(e => e.DraftLines)
+            .WithOne()
+            .HasForeignKey(l => l.TicketId)
+            .OnDelete(DeleteBehavior.Cascade);
+
         // The number the worker reads off the paper ticket. Unique for ever — two
         // tickets numbered 47 would make the question "what happened on ticket 47?"
         // unanswerable.
@@ -41,6 +47,28 @@ public class MaterialIssueTicketConfiguration : IEntityTypeConfiguration<Materia
                 .HasForeignKey(userFk)
                 .OnDelete(DeleteBehavior.Restrict);
         }
+    }
+}
+
+public class MaterialIssueDraftLineConfiguration : IEntityTypeConfiguration<MaterialIssueDraftLine>
+{
+    public void Configure(EntityTypeBuilder<MaterialIssueDraftLine> builder)
+    {
+        builder.ToTable("MaterialIssueDraftLines");
+
+        builder.Property(e => e.Quantity).HasPrecision(18, 3);
+        builder.Property(e => e.Count).HasPrecision(18, 3);
+        builder.Property(e => e.Weight).HasPrecision(18, 3);
+        builder.Property(e => e.Containers).HasMaxLength(2000);
+
+        builder.HasIndex(e => new { e.TicketId, e.MaterialId })
+            .IsUnique()
+            .HasDatabaseName("ux_issue_draft_lines_ticket_material");
+
+        builder.HasOne(e => e.Material)
+            .WithMany()
+            .HasForeignKey(e => e.MaterialId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }
 

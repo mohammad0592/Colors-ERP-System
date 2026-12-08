@@ -83,6 +83,8 @@ public class ColorsDbContext(DbContextOptions<ColorsDbContext> options)
 
     public DbSet<RollFormula> RollFormulas => Set<RollFormula>();
 
+    public DbSet<MaterialIssueDraftLine> MaterialIssueDraftLines => Set<MaterialIssueDraftLine>();
+
     public DbSet<RollFormulaIngredient> RollFormulaIngredients => Set<RollFormulaIngredient>();
 
     public DbSet<RecycledContainerDraw> RecycledContainerDraws => Set<RecycledContainerDraw>();

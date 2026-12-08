@@ -390,6 +390,7 @@ public class ShiftScheduleService(
                     .ToListAsync(cancellationToken);
 
                 await FinishBatchesAsync(lineIds, at, cancellationToken);
+                await RemoveDraftTicketsAsync(lineIds, cancellationToken);
 
                 previous.Status = ShiftReportStatus.Closed;
                 previous.ClosedAt = at;
@@ -562,6 +563,7 @@ public class ShiftScheduleService(
         var at = timeProvider.GetUtcNow();
 
         await FinishBatchesAsync(lineIds, at, cancellationToken);
+        await RemoveDraftTicketsAsync(lineIds, cancellationToken);
 
         report.Status = ShiftReportStatus.Closed;
         report.ClosedAt = at;
@@ -595,6 +597,15 @@ public class ShiftScheduleService(
             batch.FinishedAt = at;
         }
     }
+
+    /// <summary>
+    /// A ticket started and never filled took nothing from the store (section 19.53): it does
+    /// not hold the shift open, and goes when the shift closes.
+    /// </summary>
+    private async Task RemoveDraftTicketsAsync(List<int> lineIds, CancellationToken cancellationToken) =>
+        db.MaterialIssueTickets.RemoveRange(await db.MaterialIssueTickets
+            .Where(t => lineIds.Contains(t.ShiftLineId) && t.Status == IssueTicketStatus.Draft)
+            .ToListAsync(cancellationToken));
 
     private static int LineFor(ShiftReport report, int productionLineId) =>
         report.Lines.First(l => l.ProductionLineId == productionLineId).Id;

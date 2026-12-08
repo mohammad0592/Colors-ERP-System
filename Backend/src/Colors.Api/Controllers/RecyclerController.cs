@@ -61,6 +61,13 @@ public class RecyclerController(IRecyclerService recycler) : ApiControllerBase
         return Ok(await recycler.GetStockAsync(cancellationToken));
     }
 
+    /// <summary>A container by its id, as a draft ticket names it (section 19.53).</summary>
+    [HttpGet("containers/{id:int}")]
+    public async Task<IActionResult> GetById(int id, CancellationToken cancellationToken)
+    {
+        return ToResponse(await recycler.GetByIdAsync(id, cancellationToken));
+    }
+
     /// <summary>A container by the code on its label, as scanned at the store.</summary>
     [HttpGet("containers/by-code/{code}")]
     public async Task<IActionResult> GetByCode(string code, CancellationToken cancellationToken)

@@ -2,7 +2,6 @@ import { useQuery } from '@tanstack/react-query';
 import { useState, type ReactElement } from 'react';
 import { useTranslation } from '../../hooks/useTranslation';
 import { ConfirmDialog, type ConfirmRequest } from '../../components/ui/ConfirmDialog';
-import { Modal } from '../../components/ui/Modal';
 import { ReasonDialog } from '../../components/ui/ReasonDialog';
 import { ApiError } from '../../lib/apiClient';
 import {
@@ -126,9 +125,21 @@ export function IssueTicketDialog({
   const totalUsed = ticket.lines.reduce((sum, l) => sum + l.netUsed, 0);
 
   return (
-    // Wide, so out, back and used each stay on one line and the two return boxes of a
-    // packing line sit side by side, each under its own heading.
-    <Modal title={`Ticket ${String(ticket.ticketNumber)}`} onClose={onClose} wide>
+    // On the page, above the list, rather than in a pop-up (section 19.53): the ticket is
+    // the work in hand, and the list stays below it.
+    <section className="card mb-6 border-brand-200 p-5">
+      <div className="mb-3 flex items-start justify-between gap-3">
+        <h2 className="text-lg font-bold text-ink">
+          {t('term.ticket')} {ticket.ticketNumber}
+        </h2>
+        <button
+          type="button"
+          className="text-sm font-medium text-ink-muted hover:text-ink"
+          onClick={onClose}
+        >
+          {t('common.close')}
+        </button>
+      </div>
       <div className="mb-5 flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line pb-4 text-sm text-ink-muted">
         <span
           className={[
@@ -478,6 +489,6 @@ export function IssueTicketDialog({
           }}
         />
       )}
-    </Modal>
+    </section>
   );
 }
