@@ -1,5 +1,7 @@
-﻿import { useState, type ReactElement } from 'react';
+import { useState, type ReactElement } from 'react';
+import { useAuth } from '../../hooks/useAuth';
 import { useTranslation } from '../../hooks/useTranslation';
+import { RoleNames } from '../../lib/roles';
 import type { TranslationKey } from '../../lib/i18n/en';
 import { PageHeader } from '../../components/ui/PageHeader';
 import {
@@ -10,6 +12,7 @@ import {
   shiftsApi,
   unitsApi,
 } from './api';
+import { FormulasTab } from './FormulasTab';
 import { LookupTab } from './LookupTab';
 import { MaterialsTab } from './MaterialsTab';
 import { ProductCodesTab } from './ProductCodesTab';
@@ -26,6 +29,7 @@ type TabId =
   | 'productCodes'
   | 'productTypes'
   | 'weightRanges'
+  | 'formulas'
   | 'lines'
   | 'shifts';
 
@@ -43,6 +47,8 @@ const tabs: { id: TabId; label: TranslationKey }[] = [
   { id: 'productTypes', label: 'md.productTypes' },
   // What one piece of each product should weigh, for Quality Control (section 19.46).
   { id: 'weightRanges', label: 'md.weightRanges' },
+  // What goes into the rolls of each main recipe in each colour (section 19.52).
+  { id: 'formulas', label: 'md.formulas' },
   { id: 'lines', label: 'md.lines' },
   { id: 'shifts', label: 'md.shiftsTab' },
 ];
@@ -55,7 +61,15 @@ const tabs: { id: TabId; label: TranslationKey }[] = [
  */
 export function MasterDataPage(): ReactElement {
   const { t } = useTranslation();
-  const [tab, setTab] = useState<TabId>('rawMaterials');
+  const { hasRole } = useAuth();
+  // The supervisor comes here for the roll formulas only (section 19.52): he runs the mix
+  // and knows when it changes. Everything else here stays the administrator's.
+  const isAdministrator = hasRole(RoleNames.Administrator);
+  const shownTabs = isAdministrator
+    ? tabs
+    : tabs.filter((entry) => entry.id === 'formulas');
+  const [chosenTab, setTab] = useState<TabId>('rawMaterials');
+  const tab = shownTabs.some((entry) => entry.id === chosenTab) ? chosenTab : 'formulas';
 
   return (
     <>
@@ -64,7 +78,7 @@ export function MasterDataPage(): ReactElement {
       <PageHeader title={t('page.masterData.title')} />
 
       <div className="mb-5 flex flex-wrap gap-2">
-        {tabs.map((entry) => (
+        {shownTabs.map((entry) => (
           <button
             key={entry.id}
             type="button"
@@ -85,6 +99,7 @@ export function MasterDataPage(): ReactElement {
 
       {tab === 'rawMaterials' && <MaterialsTab key="raw" raw />}
       {tab === 'weightRanges' && <QualityRangesTab />}
+      {tab === 'formulas' && <FormulasTab />}
       {tab === 'packagingMaterials' && <MaterialsTab key="packaging" raw={false} />}
 
       {tab === 'units' && (

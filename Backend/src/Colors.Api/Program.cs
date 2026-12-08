@@ -66,6 +66,9 @@ await MasterDataSeeder.SeedAsync(app.Services);
 // The three main recipes, each as version 1 and in production, and the products each makes.
 await RecipeSeeder.SeedAsync(app.Services);
 
+// The factory's roll formulas, by main recipe and colour (section 19.52). Into an empty table only.
+await RollFormulaSeeder.SeedAsync(app.Services);
+
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();

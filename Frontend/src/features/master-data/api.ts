@@ -226,3 +226,63 @@ export const productCodesApi = {
   remove: (id: number): Promise<undefined> =>
     apiRequest<undefined>(`/api/product-codes/${String(id)}`, { method: 'DELETE' }),
 };
+
+/** One material in a roll formula (section 19.52). */
+export interface RollFormulaIngredientDto {
+  materialId: number;
+  materialCode: string;
+  materialName: string;
+  /** A mixture material's share of the mixture; or kg added per 100 kg of mixture. */
+  percentage: number;
+  /** Added on top of the mixture — the talc — rather than part of it. */
+  addedOnTop: boolean;
+  /** Part of the resin: the GPPS, and recycled material standing in for some of it. */
+  isResin: boolean;
+  /** Recycled material, taken from containers of the formula's own colour (19.48). */
+  isRecycled: boolean;
+}
+
+/** One version of the formula of a main recipe in a colour (section 19.52). */
+export interface RollFormulaDto {
+  id: number;
+  recipeFamilyId: number;
+  recipeFamilyName: string;
+  recipeFamilyCode: string;
+  isAbsorbent: boolean;
+  colorId: number;
+  colorName: string;
+  versionNumber: number;
+  isCurrent: boolean;
+  createdByName: string;
+  createdAt: string;
+  notes: string | null;
+  ingredients: RollFormulaIngredientDto[];
+}
+
+export interface SaveRollFormula {
+  recipeFamilyId: number;
+  colorId: number;
+  notes: string | null;
+  ingredients: {
+    materialId: number;
+    percentage: number;
+    addedOnTop: boolean;
+    isResin: boolean;
+  }[];
+}
+
+export const rollFormulasApi = {
+  /** The current formula of every main recipe in every colour that has one. */
+  current: (): Promise<RollFormulaDto[]> =>
+    apiRequest<RollFormulaDto[]>('/api/roll-formulas'),
+
+  /** Every version of one main recipe in one colour, newest first. */
+  history: (recipeFamilyId: number, colorId: number): Promise<RollFormulaDto[]> =>
+    apiRequest<RollFormulaDto[]>(
+      `/api/roll-formulas/history?recipeFamilyId=${String(recipeFamilyId)}&colorId=${String(colorId)}`,
+    ),
+
+  /** Writes a new version; the current one is kept, retired. */
+  save: (body: SaveRollFormula): Promise<RollFormulaDto> =>
+    apiRequest<RollFormulaDto>('/api/roll-formulas', { method: 'POST', body }),
+};

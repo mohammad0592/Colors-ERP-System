@@ -117,8 +117,9 @@ export const screenAccess = {
   '/shift-schedule': [Administrator, Supervisor],
 
   // Master data changes affect every screen, and who may sign in affects everything.
-  // The administrator's alone (section 3).
-  '/master-data': [Administrator],
+  // The administrator's alone (section 3) — except the roll formulas, which the supervisor
+  // keeps too (section 19.52): he reaches Master Data and sees that tab and no other.
+  '/master-data': [Administrator, Supervisor],
   '/users': [Administrator],
 } as const satisfies Record<string, ScreenRoles>;
 

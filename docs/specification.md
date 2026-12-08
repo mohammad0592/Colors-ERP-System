@@ -1820,7 +1820,7 @@ The operators do **not** get this screen. Each of them gets a small screen showi
 
 ## 19. The next round
 
-Fifty-one changes, from watching the factory use the system. They are written here rather
+Fifty-two changes, from watching the factory use the system. They are written here rather
 than kept in a message so none of them is lost, and so the decisions behind them are
 recorded next to the rules they change.
 
@@ -3368,6 +3368,54 @@ roll finished on — and a bag on a pallet the pallet's, as the reports always c
 
 **Tables added:** `ThermoRunCarryOvers`. **Columns added:** `ProducedBags.ShiftLineId`,
 `BagPalletAssignments.ShiftLineId`.
+
+### 19.52 Roll formulas, by main recipe and colour
+
+**Built.** Master Data has a **Roll formulas** tab: what goes into the rolls of each main
+recipe in each colour, as the factory writes it. For reference — nothing is worked out from
+it yet; the recipes of section 5 stay as they are.
+
+**Two stages.** First the **mixture**, whose shares add up to 100%: the GPPS (the resin —
+for white and black normal rolls part of it is recycled material of the roll's own colour),
+the colourant and the additives. A mixture of 1000 kg makes 1000 kg of rolls. Then the
+**talc**, added **on top** of every 100 kg of mixture: 0.5 kg for absorbent rolls, 0.4 kg
+for normal and lunch box rolls.
+
+**The factory's formulas**, with the materials as named in 19.50:
+
+| Absorbent | ADMK901 | ADAN001 | Colourant | GPPS0001 | Talc on top |
+|---|---|---|---|---|---|
+| White | 5 | 2 | — | 93 | 0.5 |
+| Black | 5 | 2 | ADC001 2.5 | 90.5 | 0.5 |
+| Red | 5 | 2 | ADC004 1.7 | 91.3 | 0.5 |
+| Green · Blue · Yellow | 5 | 2 | ADC003 · ADC006 · ADC005 2 | 91 | 0.5 |
+
+| Normal and Lunch Box | ADNU1811 | Colourant | GPPS0001 | Recycled (own colour) | Talc on top |
+|---|---|---|---|---|---|
+| White | 1.5 | — | 73.875 | 24.625 (25% of the resin) | 0.4 |
+| Black | 1.5 | ADC001 2.5 | 67.2 | 28.8 (30% of the resin) | 0.4 |
+| Red | 1.5 | ADC004 1.7 | 96.8 | — | 0.4 |
+| Green · Blue · Yellow | 1.5 | ADC003 · ADC006 · ADC005 2 | 96.5 | — | 0.4 |
+
+A formula is written per colour. The factory's "all colours" formula is written once for each
+colour with a colourant of its own; a colour with none — Orange, Pink, Purple, Brown, Grey,
+Mixed — has no formula until one is written. Normal and Lunch Box share the same numbers but
+each has its own copy, so either can change alone.
+
+**On the screen.** The formulas of one main recipe, a card per colour: each material's share
+and the kilograms of it for the mixture weight typed at the top, the resin said as the
+factory says it ("GPPS 98.5% — 75% new, 25% recycled"), the recycled material marked with
+its colour, and the talc on top. A new formula is for a colour that has none yet.
+
+**Changing one.** The administrator or the supervisor — the supervisor runs the mix. Master
+Data stays the administrator's otherwise: the supervisor reaches it and sees this tab alone.
+The mixture's shares must add up to 100% before it saves, every material must be a raw
+material, and the resin is part of the mixture. **Nothing is overwritten**: a change writes a
+new version and retires the one before, and the history shows every version, who wrote it,
+when and why. Only one version of a main recipe in a colour is current, which the database
+sees to.
+
+**Tables added:** `RollFormulas`, `RollFormulaIngredients`.
 
 ---
 ---

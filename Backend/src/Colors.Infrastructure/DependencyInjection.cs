@@ -127,6 +127,7 @@ public static class DependencyInjection
 
         // Master data (specification section 4).
         services.AddScoped<IProductionLineService, ProductionLineService>();
+        services.AddScoped<Colors.Application.Features.Recipes.IRollFormulaService, Services.Recipes.RollFormulaService>();
         services.AddScoped<IShiftService, ShiftService>();
         services.AddScoped<IUnitService, UnitService>();
         services.AddScoped<IMaterialCategoryService, MaterialCategoryService>();

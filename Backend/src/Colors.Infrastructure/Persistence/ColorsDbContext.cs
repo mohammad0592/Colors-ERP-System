@@ -81,6 +81,10 @@ public class ColorsDbContext(DbContextOptions<ColorsDbContext> options)
 
     public DbSet<ThermoRunCarryOver> ThermoRunCarryOvers => Set<ThermoRunCarryOver>();
 
+    public DbSet<RollFormula> RollFormulas => Set<RollFormula>();
+
+    public DbSet<RollFormulaIngredient> RollFormulaIngredients => Set<RollFormulaIngredient>();
+
     public DbSet<RecycledContainerDraw> RecycledContainerDraws => Set<RecycledContainerDraw>();
 
     public DbSet<ContainerNumberCounter> ContainerNumberCounters => Set<ContainerNumberCounter>();

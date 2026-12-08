@@ -88,3 +88,65 @@ public class RecipeIngredientConfiguration : IEntityTypeConfiguration<RecipeIngr
             .OnDelete(DeleteBehavior.Restrict);
     }
 }
+
+public class RollFormulaConfiguration : IEntityTypeConfiguration<RollFormula>
+{
+    public void Configure(EntityTypeBuilder<RollFormula> builder)
+    {
+        builder.ToTable("RollFormulas", t =>
+            t.HasCheckConstraint("ck_roll_formulas_version_positive", "\"VersionNumber\" > 0"));
+
+        builder.Property(e => e.Notes).HasMaxLength(500);
+
+        // One current formula for a main recipe in a colour (section 19.52). Two would leave
+        // the screen to guess which one the factory means.
+        builder.HasIndex(e => new { e.RecipeFamilyId, e.ColorId })
+            .IsUnique()
+            .HasFilter("\"IsCurrent\"")
+            .HasDatabaseName("ux_roll_formulas_current");
+
+        builder.HasIndex(e => new { e.RecipeFamilyId, e.ColorId, e.VersionNumber })
+            .IsUnique()
+            .HasDatabaseName("ux_roll_formulas_version");
+
+        builder.HasOne(e => e.Family)
+            .WithMany()
+            .HasForeignKey(e => e.RecipeFamilyId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne(e => e.Color)
+            .WithMany()
+            .HasForeignKey(e => e.ColorId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne<ApplicationUser>()
+            .WithMany()
+            .HasForeignKey(e => e.CreatedByUserId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasMany(e => e.Ingredients)
+            .WithOne()
+            .HasForeignKey(i => i.RollFormulaId)
+            .OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+public class RollFormulaIngredientConfiguration : IEntityTypeConfiguration<RollFormulaIngredient>
+{
+    public void Configure(EntityTypeBuilder<RollFormulaIngredient> builder)
+    {
+        builder.ToTable("RollFormulaIngredients", t =>
+            t.HasCheckConstraint("ck_roll_formula_ingredients_positive", "\"Percentage\" > 0"));
+
+        builder.Property(e => e.Percentage).HasPrecision(9, 4);
+
+        builder.HasIndex(e => new { e.RollFormulaId, e.MaterialId })
+            .IsUnique()
+            .HasDatabaseName("ux_roll_formula_ingredients_material");
+
+        builder.HasOne(e => e.Material)
+            .WithMany()
+            .HasForeignKey(e => e.MaterialId)
+            .OnDelete(DeleteBehavior.Restrict);
+    }
+}

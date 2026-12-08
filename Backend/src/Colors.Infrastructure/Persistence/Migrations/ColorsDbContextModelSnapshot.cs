@@ -1940,6 +1940,95 @@ namespace Colors.Infrastructure.Persistence.Migrations
                     b.ToTable("RecipeVersions", (string)null);
                 });
 
+            modelBuilder.Entity("Colors.Domain.Entities.Recipes.RollFormula", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("ColorId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("CreatedByUserId")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("IsCurrent")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<int>("RecipeFamilyId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("VersionNumber")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ColorId");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("RecipeFamilyId", "ColorId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_roll_formulas_current")
+                        .HasFilter("\"IsCurrent\"");
+
+                    b.HasIndex("RecipeFamilyId", "ColorId", "VersionNumber")
+                        .IsUnique()
+                        .HasDatabaseName("ux_roll_formulas_version");
+
+                    b.ToTable("RollFormulas", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_roll_formulas_version_positive", "\"VersionNumber\" > 0");
+                        });
+                });
+
+            modelBuilder.Entity("Colors.Domain.Entities.Recipes.RollFormulaIngredient", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("AddedOnTop")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsResin")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("MaterialId")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("Percentage")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("numeric(9,4)");
+
+                    b.Property<int>("RollFormulaId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MaterialId");
+
+                    b.HasIndex("RollFormulaId", "MaterialId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_roll_formula_ingredients_material");
+
+                    b.ToTable("RollFormulaIngredients", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_roll_formula_ingredients_positive", "\"Percentage\" > 0");
+                        });
+                });
+
             modelBuilder.Entity("Colors.Domain.Entities.Shifts.ScheduledShift", b =>
                 {
                     b.Property<int>("Id")
@@ -3269,6 +3358,48 @@ namespace Colors.Infrastructure.Persistence.Migrations
                     b.Navigation("Family");
                 });
 
+            modelBuilder.Entity("Colors.Domain.Entities.Recipes.RollFormula", b =>
+                {
+                    b.HasOne("Colors.Domain.Entities.MasterData.Color", "Color")
+                        .WithMany()
+                        .HasForeignKey("ColorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Colors.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Colors.Domain.Entities.Recipes.RecipeFamily", "Family")
+                        .WithMany()
+                        .HasForeignKey("RecipeFamilyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Color");
+
+                    b.Navigation("Family");
+                });
+
+            modelBuilder.Entity("Colors.Domain.Entities.Recipes.RollFormulaIngredient", b =>
+                {
+                    b.HasOne("Colors.Domain.Entities.MasterData.Material", "Material")
+                        .WithMany()
+                        .HasForeignKey("MaterialId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Colors.Domain.Entities.Recipes.RollFormula", null)
+                        .WithMany("Ingredients")
+                        .HasForeignKey("RollFormulaId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Material");
+                });
+
             modelBuilder.Entity("Colors.Domain.Entities.Shifts.ScheduledShift", b =>
                 {
                     b.HasOne("Colors.Infrastructure.Identity.ApplicationUser", null)
@@ -3553,6 +3684,11 @@ namespace Colors.Infrastructure.Persistence.Migrations
                 });
 
             modelBuilder.Entity("Colors.Domain.Entities.Recipes.RecipeVersion", b =>
+                {
+                    b.Navigation("Ingredients");
+                });
+
+            modelBuilder.Entity("Colors.Domain.Entities.Recipes.RollFormula", b =>
                 {
                     b.Navigation("Ingredients");
                 });

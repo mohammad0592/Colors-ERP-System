@@ -86,13 +86,17 @@ describe('who may open what', () => {
     expect(screensFor(RoleNames.Administrator)).toEqual(Object.keys(screenAccess).sort());
   });
 
-  it('keeps master data and users to the administrator alone', () => {
-    // Master data changes every screen at once, and user management decides who may
-    // sign in at all. Nobody else, not even the supervisor.
-    for (const path of ['/master-data', '/users'] as const) {
-      const allowed = everyRole.filter((role) => guardAllows(path, role));
-      expect(allowed).toEqual([RoleNames.Administrator]);
-    }
+  it('keeps users to the administrator alone', () => {
+    // User management decides who may sign in at all. Nobody else, not even the supervisor.
+    const allowed = everyRole.filter((role) => guardAllows('/users', role));
+    expect(allowed).toEqual([RoleNames.Administrator]);
+  });
+
+  it('lets the supervisor into master data for the roll formulas only', () => {
+    // Master data changes every screen at once, so it is the administrator's — but the
+    // supervisor keeps the roll formulas (section 19.52), the one tab he is shown there.
+    const allowed = everyRole.filter((role) => guardAllows('/master-data', role));
+    expect(allowed).toEqual([RoleNames.Administrator, RoleNames.Supervisor]);
   });
 
   it('gives both storekeepers the reports', () => {
