@@ -1820,7 +1820,7 @@ The operators do **not** get this screen. Each of them gets a small screen showi
 
 ## 19. The next round
 
-Fifty changes, from watching the factory use the system. They are written here rather
+Fifty-one changes, from watching the factory use the system. They are written here rather
 than kept in a message so none of them is lost, and so the decisions behind them are
 recorded next to the rules they change.
 
@@ -3332,6 +3332,42 @@ one; every other screen shows the English name. A database set up from nothing i
 with the same list.
 
 **Columns added:** on `Materials`, `ArabicName`.
+
+### 19.51 Work that runs across a change of shift, in the thermo line report
+
+**Built.** Two things on the thermo line do not stop when a shift does, and the report now
+says so instead of putting all of the work on one shift.
+
+**A roll still forming when the shift ends.** As before (19.30, 19.45), it goes on into the
+next shift, which finishes it. Now **each shift counts the bags counted on it**: every bag
+keeps the shift it was counted on. The roll is weighed, and its scrap worked out against
+every plate it made, on the shift it finishes on. The shift it left still shows it — its own
+bags, *Carried to* the next shift, and the roll's whole count — and the shift that finished
+it shows *Carried from* the one before. A roll forming through more than one change is
+carried each time, and each shift shows its part.
+
+**A pallet still being built when the shift ends.** It goes on filling on the next shift, as
+before. Now **each shift shows the bags put on it during that shift**: every bag on a pallet
+keeps the shift it went on in. The pallets table has *Bags this shift* and, beside it, *On
+the pallet* — everything on it now. A pallet started on an earlier shift and filled on this
+one appears on both, marked *Carried from* and *Carried to*; one still being built at the end
+of a closed shift, with nothing yet put on it since, is marked *Still being built*.
+
+**Unfinished at the change of shift.** A box at the top of the report lists the rolls and
+pallets carried out of the shift or into it, with the bags counted or put on during it.
+
+**Pallets closed not full** (19.21) have a block of their own: which pallet, how many bags,
+who closed it and when.
+
+**The totals** are this shift's: the bags and plates counted on it, the rolls weighed on it,
+the bags put on pallets during it. The two shifts' reports add up to the work, and nothing is
+counted twice. The Excel form carries the same marks, with each pallet's bags this shift.
+
+**What was recorded before** has no shift of its own: a bag takes its run's — the shift the
+roll finished on — and a bag on a pallet the pallet's, as the reports always counted them.
+
+**Tables added:** `ThermoRunCarryOvers`. **Columns added:** `ProducedBags.ShiftLineId`,
+`BagPalletAssignments.ShiftLineId`.
 
 ---
 ---

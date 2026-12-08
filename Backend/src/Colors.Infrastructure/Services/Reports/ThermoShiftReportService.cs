@@ -19,6 +19,12 @@ namespace Colors.Infrastructure.Services.Reports;
 /// Nothing is typed again here. The rolls are the thermo runs of the shift's forming
 /// line, the pallets those built on it, the packaging what was recorded at its end, and
 /// the times, crew and notes what the line's operator entered for it.
+///
+/// Work does not always fit inside one shift (section 19.51). A roll still forming when the
+/// shift ends goes on into the next: each shift shows the bags counted on it, and the roll's
+/// weight and scrap are said on the shift it finishes on. A pallet still being built goes on
+/// filling on the next: each shift shows the bags put on it then. Both say where they came
+/// from or went, so the two reports add up to the work and nothing is counted twice.
 /// </summary>
 public class ThermoShiftReportService(ColorsDbContext db) : IThermoShiftReportService
 {
@@ -49,8 +55,15 @@ public class ThermoShiftReportService(ColorsDbContext db) : IThermoShiftReportSe
                 "reports.noThermoLine");
         }
 
+        // The rolls carried out of this shift still forming (section 19.51): they moved to the
+        // next shift, but went in here and may have had bags counted here.
+        var carriedOutIds = await db.ThermoRunCarryOvers
+            .Where(c => c.FromShiftLineId == line.Id)
+            .Select(c => c.ThermoProductionId)
+            .ToListAsync(cancellationToken);
+
         var runs = await db.ThermoProductions
-            .Where(p => p.ShiftLineId == line.Id)
+            .Where(p => p.ShiftLineId == line.Id || carriedOutIds.Contains(p.Id))
             .Include(p => p.Roll).ThenInclude(r => r.Color)
             .Include(p => p.Roll).ThenInclude(r => r.TestReport)
             .Include(p => p.Roll).ThenInclude(r => r.Batch).ThenInclude(b => b.ShiftLine)
@@ -66,10 +79,47 @@ public class ThermoShiftReportService(ColorsDbContext db) : IThermoShiftReportSe
 
         var earlier = await UnfinishedRuns.ForRollsAsync(db, runs.Select(p => p.RollId), cancellationToken);
         var productCodes = await ProductCodeBook.LoadAsync(db, cancellationToken);
-        var rolls = runs.Select(p => ToRollRow(p, earlier[p.RollId])).ToList();
+
+        // Where each roll came from and went (section 19.51), and the bags counted on this
+        // shift — a carried roll's count is split between the shifts it formed on.
+        var runIds = runs.Select(p => p.Id).ToList();
+        var carries = await db.ThermoRunCarryOvers
+            .Where(c => runIds.Contains(c.ThermoProductionId))
+            .ToListAsync(cancellationToken);
+        var bagsHere = await db.ProducedBags
+            .Where(b => runIds.Contains(b.ThermoProductionId)
+                        && b.ShiftLineId == line.Id
+                        && b.Status != ProducedBagStatus.Cancelled)
+            .GroupBy(b => b.ThermoProductionId)
+            .Select(g => new { RunId = g.Key, Bags = g.Count(), Pieces = g.Sum(b => b.PieceCount) })
+            .ToDictionaryAsync(g => g.RunId, cancellationToken);
+        var labels = await ShiftLabelsAsync(
+            carries.SelectMany(c => new[] { c.FromShiftLineId, c.ToShiftLineId }), cancellationToken);
+
+        var rolls = runs
+            .Select(p =>
+            {
+                var here = bagsHere.GetValueOrDefault(p.Id);
+                var from = carries.FirstOrDefault(c => c.ThermoProductionId == p.Id && c.ToShiftLineId == line.Id);
+                var to = carries.FirstOrDefault(c => c.ThermoProductionId == p.Id && c.FromShiftLineId == line.Id);
+                return ToRollRow(
+                    p,
+                    earlier[p.RollId],
+                    isHere: p.ShiftLineId == line.Id,
+                    bagsHere: here?.Bags ?? 0,
+                    piecesHere: here?.Pieces ?? 0,
+                    carriedFrom: from is null ? null : labels.GetValueOrDefault(from.FromShiftLineId),
+                    carriedTo: to is null ? null : labels.GetValueOrDefault(to.ToShiftLineId));
+            })
+            .ToList();
+
+        // The rolls whose run is on this shift — finished here, or still forming here. A roll
+        // carried on to the next shift is weighed there.
+        var ownRuns = runs.Where(p => p.ShiftLineId == line.Id).ToList();
+
         // Closed counts only (section 19.35): bags entered while a roll still runs are real,
         // and its row shows them, but the yield waits for the whole count.
-        var counted = runs
+        var counted = ownRuns
             .Where(p => p.TestReport?.CountClosedAt is not null && p.Roll.Weight is not null)
             .ToList();
 
@@ -110,7 +160,7 @@ public class ThermoShiftReportService(ColorsDbContext db) : IThermoShiftReportSe
             .OrderBy(p => p.ProductName)
             .ToList();
 
-        var pallets = await PalletsAsync(line.Id, cancellationToken);
+        var pallets = await PalletsAsync(line.Id, report.Status == ShiftReportStatus.Closed, cancellationToken);
         var packaging = await PackagingAsync(line.Id, cancellationToken);
 
         var userIds = line.Workers.Where(w => w.UserId is not null).Select(w => w.UserId!.Value)
@@ -152,10 +202,13 @@ public class ThermoShiftReportService(ColorsDbContext db) : IThermoShiftReportSe
             rolls,
             // Every roll that went in, as the form's own total adds them — each roll once:
             // a roll taken out unfinished is weighed on the run that finishes it
-            // (section 19.23). The yield block below takes only the counted ones.
-            runs.Where(p => !p.LeftUnfinished).Sum(p => p.Roll.Weight ?? 0m),
-            counted.Sum(p => p.TestReport!.BagCount),
-            counted.Sum(p => p.TestReport!.PieceCount),
+            // (section 19.23), and one carried on to the next shift is weighed there
+            // (section 19.51). The yield block below takes only the counted ones.
+            ownRuns.Where(p => !p.LeftUnfinished).Sum(p => p.Roll.Weight ?? 0m),
+            // The bags counted on this shift, whichever roll they came from — a roll that
+            // formed across two shifts gives each the bags counted on it (section 19.51).
+            bagsHere.Values.Sum(b => b.Bags),
+            bagsHere.Values.Sum(b => b.Pieces),
             products,
             pallets,
             packaging.Count > 0,
@@ -164,11 +217,21 @@ public class ThermoShiftReportService(ColorsDbContext db) : IThermoShiftReportSe
 
     private static ThermoReportRollDto ToRollRow(
         Domain.Entities.Production.ThermoProduction run,
-        UnfinishedRuns.EarlierWork earlier)
+        UnfinishedRuns.EarlierWork earlier,
+        bool isHere,
+        int bagsHere,
+        int piecesHere,
+        string? carriedFrom,
+        string? carriedTo)
     {
         var roll = run.Roll;
         var count = run.TestReport;
         var product = count?.Product ?? roll.Product;
+
+        // Formed across shifts: this row's bags are the ones counted here, and the roll is
+        // weighed — its scrap said — only on the shift it finishes on (section 19.51).
+        var carried = carriedFrom is not null || carriedTo is not null;
+        var weighedHere = isHere && !run.LeftUnfinished;
 
         // The recycled share of the mix, read off the material's flag rather than its
         // name. Most recipes have none, and then the column says so.
@@ -179,34 +242,46 @@ public class ThermoShiftReportService(ColorsDbContext db) : IThermoShiftReportSe
         return new ThermoReportRollDto(
             roll.RollCode,
             roll.Color.Name,
-            // Weighed once, on the run that finishes the roll (section 19.23).
-            run.LeftUnfinished ? null : roll.Weight,
+            // Weighed once, on the run that finishes the roll (section 19.23) — on the shift
+            // it finishes on, when it was carried over (section 19.51).
+            weighedHere ? roll.Weight : null,
             roll.Length,
             roll.TestReport?.AverageThickness,
-            run.TotalTimeMinutes,
+            isHere ? run.TotalTimeMinutes : null,
             product?.Name,
             product?.PiecesPerBag,
-            count?.BagCount,
-            count?.PieceCount,
+            count is null ? null : carried ? bagsHere : count.BagCount,
+            count is null ? null : carried ? piecesHere : count.PieceCount,
             count?.PieceWeight,
             count?.BagWeight,
             roll.RecipeVersion.Family.IsAbsorbent,
             count is null || !roll.RecipeVersion.Family.IsAbsorbent ? null : count.AbsorbentPercentage,
             recycled is null or 0 ? null : recycled,
             roll.Batch.ShiftLine.ShiftReport.Shift.Name,
-            ThermoScrap.For(run, earlier.PlatesKg),
+            isHere ? ThermoScrap.For(run, earlier.PlatesKg) : null,
             run.LeftUnfinished,
             run.UnfinishedReason,
-            !run.LeftUnfinished && earlier.Runs > 0);
+            !run.LeftUnfinished && earlier.Runs > 0,
+            run.FinishedAt is null,
+            carriedFrom,
+            carriedTo,
+            carried ? count?.BagCount : null);
     }
 
-    /// <summary>The pallets built on the line this shift, cancelled ones left out.</summary>
+    /// <summary>
+    /// The pallets built on the line this shift, cancelled ones left out: those started here,
+    /// and those started on an earlier shift that had bags put on them during this one
+    /// (section 19.51).
+    /// </summary>
     private async Task<IReadOnlyList<ThermoReportPalletDto>> PalletsAsync(
         int shiftLineId,
+        bool shiftClosed,
         CancellationToken cancellationToken)
     {
         var pallets = await db.WoodenPallets
-            .Where(p => p.ShiftLineId == shiftLineId && p.CancelledAt == null)
+            .Where(p => p.CancelledAt == null
+                        && (p.ShiftLineId == shiftLineId
+                            || p.Assignments.Any(a => a.ShiftLineId == shiftLineId && a.ReversedAt == null)))
             .Include(p => p.Product)
             .Include(p => p.Color)
             .Include(p => p.Assignments).ThenInclude(a => a.ProducedBag)
@@ -220,11 +295,34 @@ public class ThermoShiftReportService(ColorsDbContext db) : IThermoShiftReportSe
             .Where(b => b.ObjectType == BarcodeObjectType.Pallet && palletIds.Contains(b.ObjectId) && b.IsActive)
             .ToDictionaryAsync(b => b.ObjectId, b => b.Value, cancellationToken);
 
+        var labels = await ShiftLabelsAsync(
+            pallets.Select(p => p.ShiftLineId)
+                .Concat(pallets.SelectMany(p => p.Assignments).Select(a => a.ShiftLineId)),
+            cancellationToken);
+
+        var closerIds = pallets.Where(p => p.ClosedByUserId != null).Select(p => p.ClosedByUserId!.Value).Distinct().ToList();
+        var closers = await db.Set<ApplicationUser>()
+            .Where(u => closerIds.Contains(u.Id))
+            .ToDictionaryAsync(u => u.Id, u => u.FullName, cancellationToken);
+
         return pallets
             .Select(p =>
             {
                 var bags = p.Assignments.Where(a => a.IsActive).ToList();
+                var here = bags.Where(a => a.ShiftLineId == shiftLineId).ToList();
                 var perBag = p.Product?.PiecesPerBag;
+
+                // Carried on: bags went on it on a later shift. Still being built: this shift
+                // has ended and nothing yet says where it went.
+                var lastHere = here.Count == 0 ? p.CreatedAt : here.Max(a => a.AssignedAt);
+                var later = bags
+                    .Where(a => a.ShiftLineId != shiftLineId && a.AssignedAt > lastHere)
+                    .OrderBy(a => a.AssignedAt)
+                    .FirstOrDefault();
+                var building = p.Status is PalletStatus.Empty or PalletStatus.Opened;
+
+                // Closed short of full, and not filled since (section 19.21).
+                var closedNotFull = p.ClosedAt is not null && p.CompletedAt is null;
 
                 return new ThermoReportPalletDto(
                     p.PalletNumber,
@@ -238,9 +336,40 @@ public class ThermoShiftReportService(ColorsDbContext db) : IThermoShiftReportSe
                         .Distinct()
                         .Order()
                         .ToList(),
-                    codes.GetValueOrDefault(p.Id, "—"));
+                    codes.GetValueOrDefault(p.Id, "—"),
+                    here.Count,
+                    perBag is null ? null : here.Sum(a => a.ProducedBag.PieceCount),
+                    p.ShiftLineId == shiftLineId ? null : labels.GetValueOrDefault(p.ShiftLineId),
+                    later is null ? null : labels.GetValueOrDefault(later.ShiftLineId),
+                    shiftClosed && building && later is null,
+                    closedNotFull,
+                    closedNotFull && p.ClosedByUserId is not null
+                        ? closers.GetValueOrDefault(p.ClosedByUserId.Value)
+                        : null,
+                    closedNotFull ? p.ClosedAt : null);
             })
             .ToList();
+    }
+
+    /// <summary>"A · 07/09/2026" for each line of a shift — what a carried roll or pallet names.</summary>
+    private async Task<Dictionary<int, string>> ShiftLabelsAsync(
+        IEnumerable<int> shiftLineIds,
+        CancellationToken cancellationToken)
+    {
+        var wanted = shiftLineIds.Distinct().ToList();
+        if (wanted.Count == 0)
+        {
+            return [];
+        }
+
+        var lines = await db.ShiftLines
+            .Where(l => wanted.Contains(l.Id))
+            .Select(l => new { l.Id, l.ShiftReport.Shift.Name, l.ShiftReport.ProductionDate })
+            .ToListAsync(cancellationToken);
+
+        return lines.ToDictionary(
+            l => l.Id,
+            l => $"{l.Name} · {l.ProductionDate.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}");
     }
 
     /// <summary>

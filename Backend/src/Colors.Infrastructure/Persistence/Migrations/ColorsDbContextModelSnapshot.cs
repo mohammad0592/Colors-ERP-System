@@ -823,6 +823,9 @@ namespace Colors.Infrastructure.Persistence.Migrations
                     b.Property<int?>("ReversedByUserId")
                         .HasColumnType("integer");
 
+                    b.Property<int>("ShiftLineId")
+                        .HasColumnType("integer");
+
                     b.Property<int>("WoodenPalletId")
                         .HasColumnType("integer");
 
@@ -838,6 +841,9 @@ namespace Colors.Infrastructure.Persistence.Migrations
                         .HasFilter("\"ReversedAt\" IS NULL");
 
                     b.HasIndex("ReversedByUserId");
+
+                    b.HasIndex("ShiftLineId")
+                        .HasDatabaseName("ix_bag_pallet_assignments_shift_line");
 
                     b.HasIndex("WoodenPalletId")
                         .HasDatabaseName("ix_bag_pallet_pallet");
@@ -1207,6 +1213,9 @@ namespace Colors.Infrastructure.Persistence.Migrations
                     b.Property<int?>("RemovedByUserId")
                         .HasColumnType("integer");
 
+                    b.Property<int>("ShiftLineId")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -1224,6 +1233,9 @@ namespace Colors.Infrastructure.Persistence.Migrations
                     b.HasIndex("ColorId");
 
                     b.HasIndex("ProductId");
+
+                    b.HasIndex("ShiftLineId")
+                        .HasDatabaseName("ix_produced_bags_shift_line");
 
                     b.HasIndex("Status")
                         .HasDatabaseName("ix_produced_bags_status");
@@ -1696,6 +1708,40 @@ namespace Colors.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_thermo_unfinished_is_out", "\"UnfinishedReason\" IS NULL OR \"FinishedAt\" IS NOT NULL");
                         });
+                });
+
+            modelBuilder.Entity("Colors.Domain.Entities.Production.ThermoRunCarryOver", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTimeOffset>("CarriedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("FromShiftLineId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("ThermoProductionId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("ToShiftLineId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FromShiftLineId")
+                        .HasDatabaseName("ix_thermo_run_carry_overs_from");
+
+                    b.HasIndex("ThermoProductionId")
+                        .HasDatabaseName("ix_thermo_run_carry_overs_run");
+
+                    b.HasIndex("ToShiftLineId")
+                        .HasDatabaseName("ix_thermo_run_carry_overs_to");
+
+                    b.ToTable("ThermoRunCarryOvers", (string)null);
                 });
 
             modelBuilder.Entity("Colors.Domain.Entities.Production.ThermoTestReport", b =>
@@ -2769,6 +2815,12 @@ namespace Colors.Infrastructure.Persistence.Migrations
                         .HasForeignKey("ReversedByUserId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("Colors.Domain.Entities.Shifts.ShiftLine", null)
+                        .WithMany()
+                        .HasForeignKey("ShiftLineId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("Colors.Domain.Entities.Packaging.WoodenPallet", "WoodenPallet")
                         .WithMany("Assignments")
                         .HasForeignKey("WoodenPalletId")
@@ -2919,6 +2971,12 @@ namespace Colors.Infrastructure.Persistence.Migrations
                     b.HasOne("Colors.Domain.Entities.MasterData.Product", "Product")
                         .WithMany()
                         .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Colors.Domain.Entities.Shifts.ShiftLine", null)
+                        .WithMany()
+                        .HasForeignKey("ShiftLineId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
@@ -3122,6 +3180,29 @@ namespace Colors.Infrastructure.Persistence.Migrations
                     b.Navigation("Roll");
 
                     b.Navigation("ShiftLine");
+                });
+
+            modelBuilder.Entity("Colors.Domain.Entities.Production.ThermoRunCarryOver", b =>
+                {
+                    b.HasOne("Colors.Domain.Entities.Shifts.ShiftLine", null)
+                        .WithMany()
+                        .HasForeignKey("FromShiftLineId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Colors.Domain.Entities.Production.ThermoProduction", "ThermoProduction")
+                        .WithMany()
+                        .HasForeignKey("ThermoProductionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Colors.Domain.Entities.Shifts.ShiftLine", null)
+                        .WithMany()
+                        .HasForeignKey("ToShiftLineId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("ThermoProduction");
                 });
 
             modelBuilder.Entity("Colors.Domain.Entities.Production.ThermoTestReport", b =>

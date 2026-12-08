@@ -37,7 +37,15 @@ public sealed record ThermoReportRollDto(
     bool LeftUnfinished = false,
     string? UnfinishedReason = null,
     // This run finished a roll that had been taken out unfinished before — worked twice.
-    bool WorkedBefore = false);
+    bool WorkedBefore = false,
+    // Still in the machine when this shift ended, or now (section 19.51). Its weight and
+    // scrap are said on the shift it finishes on.
+    bool StillForming = false,
+    // Carried over from the shift before, or on to the next — "A · 07/09/2026". The bags on
+    // this row are the ones counted on this shift; RunBagCount is the roll's whole count.
+    string? CarriedFromShift = null,
+    string? CarriedToShift = null,
+    int? RunBagCount = null);
 
 /// <summary>One product's yield over the shift: what went in, what came out.</summary>
 public sealed record ThermoReportProductDto(
@@ -64,7 +72,20 @@ public sealed record ThermoReportPalletDto(
     IReadOnlyList<string> RollCodes,
     // Its code, its name everywhere (section 19.42). The number above only orders the
     // rows and is never shown.
-    string Barcode = "");
+    string Barcode = "",
+    // The bags put on it during this shift, and their pieces (section 19.51). BagCount
+    // above is everything on it; the two differ for a pallet built across shifts.
+    int BagsThisShift = 0,
+    int? PiecesThisShift = null,
+    // Started on an earlier shift and carried into this one, or carried on into the next.
+    string? CarriedFromShift = null,
+    string? CarriedToShift = null,
+    // Still being built when this shift ended, with nobody yet filling it on another.
+    bool StillBeingBuilt = false,
+    // Closed short of full (section 19.21): who closed it, and when.
+    bool ClosedNotFull = false,
+    string? ClosedByName = null,
+    DateTimeOffset? ClosedAt = null);
 
 /// <summary>
 /// A packing material the line was given on the shift by Inventory Manager - P: issued,

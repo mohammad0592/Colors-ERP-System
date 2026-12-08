@@ -4,7 +4,7 @@ import { ApiError } from '../../lib/apiClient';
 import { PalletStatusBadge } from '../pallets/PalletStatusBadge';
 import type { PalletStatus } from '../pallets/api';
 import { describeMeasure } from '../material-issue/measure';
-import { formatDate } from '../shifts/shiftFormat';
+import { formatDate, formatMoment } from '../shifts/shiftFormat';
 import { reportsApi, type ThermoShiftReportDto } from './api';
 
 /**
@@ -13,6 +13,11 @@ import { reportsApi, type ThermoShiftReportDto } from './api';
  * Laid out for reading on a screen — figures first, then the rolls, the yield, the
  * pallets and the packaging. The Excel export is the factory's own paper form instead,
  * cell for cell, because that is what gets printed and filed.
+ *
+ * Work that does not fit inside the shift is said where it shows (section 19.51): a roll
+ * still forming at its end, carried on to the next shift or carried in from the last, and
+ * a pallet built across shifts — each row this shift's part only — and pallets closed not
+ * full, with who closed them. A box at the top lists what was left unfinished.
  */
 export function ThermoShiftReport({
   report,
@@ -36,6 +41,18 @@ export function ThermoShiftReport({
   }
 
   const counted = report.rolls.filter((roll) => roll.bagCount !== null);
+  // What the shift did not finish, or took on from the one before (section 19.51).
+  const rollsLeft = report.rolls.filter(
+    (roll) => roll.carriedToShift !== null || roll.stillForming,
+  );
+  const rollsIn = report.rolls.filter((roll) => roll.carriedFromShift !== null);
+  const palletsLeft = report.pallets.filter(
+    (pallet) => pallet.carriedToShift !== null || pallet.stillBeingBuilt,
+  );
+  const palletsIn = report.pallets.filter((pallet) => pallet.carriedFromShift !== null);
+  const closedNotFull = report.pallets.filter((pallet) => pallet.closedNotFull);
+  const anyCarried =
+    rollsLeft.length + rollsIn.length + palletsLeft.length + palletsIn.length > 0;
 
   return (
     <>
@@ -99,6 +116,45 @@ export function ThermoShiftReport({
         <People label={t('thermoRpt.trainees')} names={report.trainees} />
       </section>
 
+      {anyCarried && (
+        <Block title={t('thermoRpt.acrossShifts')}>
+          <ul className="card divide-y divide-line text-sm">
+            {rollsLeft.map((roll) => (
+              <li key={`out-${roll.rollCode}`} className="px-4 py-2.5 text-ink-soft">
+                <span className="font-mono font-semibold text-ink">{roll.rollCode}</span>{' '}
+                {roll.carriedToShift !== null
+                  ? `${t('thermoRpt.rollCarriedTo')} ${roll.carriedToShift}`
+                  : t('thermoRpt.rollStillForming')}
+                {roll.bagCount !== null &&
+                  ` · ${String(roll.bagCount)} ${t('thermoRpt.bagsCountedHere')}`}
+              </li>
+            ))}
+            {rollsIn.map((roll) => (
+              <li key={`in-${roll.rollCode}`} className="px-4 py-2.5 text-ink-soft">
+                <span className="font-mono font-semibold text-ink">{roll.rollCode}</span>{' '}
+                {t('thermoRpt.rollCarriedFrom')} {roll.carriedFromShift}
+              </li>
+            ))}
+            {palletsLeft.map((pallet) => (
+              <li key={`pout-${pallet.barcode}`} className="px-4 py-2.5 text-ink-soft">
+                <span className="font-mono font-semibold text-ink">{pallet.barcode}</span>{' '}
+                {pallet.carriedToShift !== null
+                  ? `${t('thermoRpt.palletCarriedTo')} ${pallet.carriedToShift}`
+                  : t('thermoRpt.palletStillBuilding')}
+                {` · ${String(pallet.bagsThisShift)} ${t('thermoRpt.bagsPutOnHere')}`}
+              </li>
+            ))}
+            {palletsIn.map((pallet) => (
+              <li key={`pin-${pallet.barcode}`} className="px-4 py-2.5 text-ink-soft">
+                <span className="font-mono font-semibold text-ink">{pallet.barcode}</span>{' '}
+                {t('thermoRpt.palletCarriedFrom')} {pallet.carriedFromShift}
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 text-xs text-ink-muted">{t('thermoRpt.acrossShiftsNote')}</p>
+        </Block>
+      )}
+
       <Block title={t('thermoRpt.rolls')}>
         {report.rolls.length === 0 ? (
           <Empty>{t('thermoRpt.noRolls')}</Empty>
@@ -140,6 +196,26 @@ export function ThermoShiftReport({
                   {roll.workedBefore && (
                     <span className="ms-2 rounded-full bg-canvas px-2 py-0.5 font-sans text-xs font-semibold text-ink-soft">
                       {t('thermo.workedTwice')}
+                    </span>
+                  )}
+                  {/* Formed across shifts: this row is this shift's part (19.51). */}
+                  {roll.carriedToShift !== null ? (
+                    <Badge tone="warn">
+                      {t('thermoRpt.carriedTo')} {roll.carriedToShift}
+                    </Badge>
+                  ) : (
+                    roll.stillForming && (
+                      <Badge tone="warn">{t('thermoRpt.stillForming')}</Badge>
+                    )
+                  )}
+                  {roll.carriedFromShift !== null && (
+                    <Badge tone="info">
+                      {t('thermoRpt.carriedFrom')} {roll.carriedFromShift}
+                    </Badge>
+                  )}
+                  {roll.runBagCount !== null && (
+                    <span className="block font-sans text-xs text-ink-muted">
+                      {t('thermoRpt.rollBagsAll')} {roll.runBagCount}
                     </span>
                   )}
                 </td>
@@ -239,26 +315,42 @@ export function ThermoShiftReport({
               t('thermoRpt.pallet'),
               t('term.product'),
               t('thermoRpt.colour'),
-              t('term.bags'),
+              t('thermoRpt.bagsThisShift'),
               t('thermoRpt.plates'),
+              t('thermoRpt.onPallet'),
               t('field.status'),
               t('thermoRpt.fromRolls'),
             ]}
             numericFrom={3}
-            textColumns={[5, 6]}
+            textColumns={[6, 7]}
           >
             {report.pallets.map((pallet) => (
               <tr
                 key={pallet.palletNumber}
                 className="border-b border-line last:border-0"
               >
-                <td className="px-3 py-2 font-mono font-bold text-ink">
+                <td className="px-3 py-2 font-mono font-bold whitespace-nowrap text-ink">
                   {pallet.barcode}
+                  {pallet.carriedFromShift !== null && (
+                    <Badge tone="info">
+                      {t('thermoRpt.carriedFrom')} {pallet.carriedFromShift}
+                    </Badge>
+                  )}
+                  {pallet.carriedToShift !== null ? (
+                    <Badge tone="warn">
+                      {t('thermoRpt.carriedTo')} {pallet.carriedToShift}
+                    </Badge>
+                  ) : (
+                    pallet.stillBeingBuilt && (
+                      <Badge tone="warn">{t('thermoRpt.stillBuilding')}</Badge>
+                    )
+                  )}
                 </td>
                 <td className="px-3 py-2 text-ink-soft">{pallet.productName ?? '—'}</td>
                 <td className="px-3 py-2 text-ink-soft">{pallet.colorName ?? '—'}</td>
+                <Num value={pallet.bagsThisShift} />
+                <Num value={pallet.piecesThisShift} />
                 <Num value={pallet.bagCount} />
-                <Num value={pallet.pieceCount} />
                 <td className="px-3 py-2">
                   {/* The server sends the pallet's own status name, one of these. */}
                   <PalletStatusBadge status={pallet.status as PalletStatus} />
@@ -271,15 +363,54 @@ export function ThermoShiftReport({
             <tr className="bg-canvas font-semibold text-ink">
               <td className="px-3 py-2">{report.pallets.length}</td>
               <td colSpan={2} />
-              <Num value={report.pallets.reduce((sum, p) => sum + p.bagCount, 0)} />
+              <Num value={report.pallets.reduce((sum, p) => sum + p.bagsThisShift, 0)} />
               <Num
-                value={report.pallets.reduce((sum, p) => sum + (p.pieceCount ?? 0), 0)}
+                value={report.pallets.reduce(
+                  (sum, p) => sum + (p.piecesThisShift ?? 0),
+                  0,
+                )}
               />
-              <td colSpan={2} />
+              <td colSpan={3} />
             </tr>
           </Table>
         )}
       </Block>
+
+      {/* Closed short of full (section 19.21): which, how full, who and when. */}
+      {closedNotFull.length > 0 && (
+        <Block title={t('thermoRpt.closedNotFull')}>
+          <Table
+            head={[
+              t('thermoRpt.pallet'),
+              t('term.product'),
+              t('thermoRpt.onPallet'),
+              t('thermoRpt.closedBy'),
+              t('thermoRpt.closedAt'),
+            ]}
+            numericFrom={2}
+            textColumns={[3, 4]}
+          >
+            {closedNotFull.map((pallet) => (
+              <tr
+                key={pallet.palletNumber}
+                className="border-b border-line last:border-0"
+              >
+                <td className="px-3 py-2 font-mono font-bold text-ink">
+                  {pallet.barcode}
+                </td>
+                <td className="px-3 py-2 text-ink-soft">
+                  {pallet.productName ?? '—'} {pallet.colorName ?? ''}
+                </td>
+                <Num value={pallet.bagCount} />
+                <td className="px-3 py-2 text-ink-soft">{pallet.closedByName ?? '—'}</td>
+                <td className="px-3 py-2 whitespace-nowrap text-ink-soft">
+                  {pallet.closedAt === null ? '—' : formatMoment(pallet.closedAt)}
+                </td>
+              </tr>
+            ))}
+          </Table>
+        </Block>
+      )}
 
       {/* What Inventory Manager - P issued the line this shift (section 19.38). */}
       <Block title={t('thermoRpt.packaging')}>
@@ -449,6 +580,26 @@ function Cell({ children }: { children: ReactNode }): ReactElement {
     <td className="px-3 py-2 text-end whitespace-nowrap text-ink-soft tabular-nums">
       {children}
     </td>
+  );
+}
+
+/** A mark beside a roll or pallet: where it came from or went (section 19.51). */
+function Badge({
+  tone,
+  children,
+}: {
+  tone: 'warn' | 'info';
+  children: ReactNode;
+}): ReactElement {
+  return (
+    <span
+      className={[
+        'ms-2 rounded-full px-2 py-0.5 font-sans text-xs font-semibold whitespace-nowrap',
+        tone === 'warn' ? 'bg-warn-soft text-warn' : 'bg-brand-50 text-brand-700',
+      ].join(' ')}
+    >
+      {children}
+    </span>
   );
 }
 

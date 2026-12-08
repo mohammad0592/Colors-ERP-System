@@ -423,6 +423,9 @@ public class ThermoService(
             .Select(_ => new ProducedBag
             {
                 ThermoProductionId = run.Id,
+                // Counted on the shift the run is on now: a roll carried over is counted
+                // on each shift it forms on (section 19.51).
+                ShiftLineId = run.ShiftLineId,
                 ColorId = run.Roll.ColorId,
                 ProductId = product.Id,
                 Weight = report.BagWeight,
@@ -562,6 +565,8 @@ public class ThermoService(
                 .Select(_ => new ProducedBag
                 {
                     ThermoProductionId = run.Id,
+                    // A count put right is the run's own shift's, the one it finished on.
+                    ShiftLineId = run.ShiftLineId,
                     ColorId = run.Roll.ColorId,
                     ProductId = report.ProductId,
                     Weight = request.BagWeight,

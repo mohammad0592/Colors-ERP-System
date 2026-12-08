@@ -30,6 +30,13 @@ public class BagPalletAssignment
 
     public DateTimeOffset AssignedAt { get; set; }
 
+    /// <summary>
+    /// The thermo line of the shift the bag was put on the pallet in (section 19.51). A
+    /// pallet still being built when its shift ends goes on filling on the next, so each
+    /// shift's report shows the bags put on it then — not every bag the pallet ever held.
+    /// </summary>
+    public int ShiftLineId { get; set; }
+
     // ---- the undo, when a bag went on the wrong pallet ---------------------
     // All three move together: a reversal without a reason is not a correction, it is
     // a second mistake.

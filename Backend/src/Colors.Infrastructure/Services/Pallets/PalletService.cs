@@ -454,12 +454,21 @@ public class PalletService(
         // this bag twice and fills the pallet one bag early.
         var onIt = pallet.Assignments.Count(a => a.ReversedAt is null) + 1;
 
+        // The shift the bag goes on in: the thermo line of the shift open now, which for a
+        // pallet carried over is not the shift that started it (section 19.51). With no
+        // shift open — a correction made between shifts — the pallet's own.
+        var shiftLineId = await db.ShiftLines
+            .Where(l => l.ShiftReport.Status == ShiftReportStatus.Open && l.ProductionLine.FormsBags)
+            .Select(l => (int?)l.Id)
+            .FirstOrDefaultAsync(cancellationToken) ?? pallet.ShiftLineId;
+
         db.BagPalletAssignments.Add(new BagPalletAssignment
         {
             ProducedBagId = bag.Id,
             WoodenPalletId = pallet.Id,
             AssignedByUserId = userId,
             AssignedAt = now,
+            ShiftLineId = shiftLineId,
         });
 
         bag.Status = ProducedBagStatus.Assigned;

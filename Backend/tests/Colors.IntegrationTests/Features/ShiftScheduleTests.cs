@@ -1,3 +1,4 @@
+using Colors.Application.Features.Pallets;
 using Colors.Application.Features.ShiftReports;
 using Colors.Application.Features.ShiftSchedule;
 using Colors.Application.Features.Thermo;
@@ -7,6 +8,8 @@ using Colors.Domain.Enums;
 using Colors.Infrastructure.Identity;
 using Colors.Infrastructure.Persistence;
 using Colors.Infrastructure.Services.Barcodes;
+using Colors.Infrastructure.Services.Pallets;
+using Colors.Infrastructure.Services.Reports;
 using Colors.Infrastructure.Services.ShiftReports;
 using Colors.Infrastructure.Services.ShiftSchedule;
 using Colors.Infrastructure.Services.Thermo;
@@ -268,6 +271,84 @@ public class ShiftScheduleTests(DatabaseFixture fixture)
         var tidy = await db.MaterialIssueTickets.FirstAsync(t => t.Id == ticket.Id);
         tidy.Status = IssueTicketStatus.Cancelled;
         await db.SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task A_roll_and_a_pallet_carried_over_are_split_between_the_two_shifts_reports()
+    {
+        await using var db = fixture.CreateContext();
+        var setup = await SetupAsync(db, "SCH30");
+        var service = NewService(db, setup.Clock);
+        var thermo = new ThermoService(db, new BarcodeService(db, TimeProvider.System), TimeProvider.System);
+        var pallets = new PalletService(db, new BarcodeService(db, TimeProvider.System), TimeProvider.System);
+        var reports = new ThermoShiftReportService(db);
+
+        // Shift one: a roll goes in and two bags are counted while it forms; a pallet is
+        // started and one of them goes on it.
+        var roll = await ThermoTests.AvailableRollAsync(db, setup.Ids, "SCH30");
+        var run = (await thermo.StartRunAsync(
+            new StartThermoRunRequest(roll.Barcode, null, setup.Ids.ThermoShiftLineId, null, null),
+            setup.Ids.UserId)).Value!;
+        var first = await thermo.SaveTestReportAsync(run.Id, new SaveThermoTestRequest(2, 10m, 5m, 0m, null), setup.Ids.UserId);
+        Assert.True(first.IsSuccess, first.Message);
+
+        var pallet = (await pallets.StartPalletAsync(
+            new StartPalletRequest(setup.Ids.ThermoShiftLineId, null), setup.Ids.UserId)).Value!;
+        var onFirst = await pallets.ScanBagAsync(
+            pallet.Id, new ScanBagRequest(null, first.Value!.Bags[0].Id), setup.Ids.UserId);
+        Assert.True(onFirst.IsSuccess, onFirst.Message);
+
+        // The shift ends with both unfinished; the next one takes them on.
+        var plan = await service.ScheduleAsync(
+            Plan(setup, new ScheduleShiftLineRequest(setup.ThermoId, null)), setup.Ids.UserId);
+        Assert.True(plan.IsSuccess, plan.Message);
+        At(setup, 8, 0);
+        var nextId = Assert.Single((await service.RunDueAsync()).OpenedShiftReportIds);
+        db.ChangeTracker.Clear();
+
+        // Shift two: the roll comes out, three more bags are counted and the count closed,
+        // one more bag goes on the pallet, and the pallet is closed short of full.
+        var finished = await thermo.FinishRunAsync(run.Id, new FinishThermoRunRequest(DateTimeOffset.UtcNow));
+        Assert.True(finished.IsSuccess, finished.Message);
+        var second = await thermo.SaveTestReportAsync(run.Id, new SaveThermoTestRequest(3, 10m, 5m, 0m, null), setup.Ids.UserId);
+        Assert.True(second.IsSuccess, second.Message);
+        var laterBag = second.Value!.Bags.First(b => first.Value.Bags.All(f => f.Id != b.Id));
+        Assert.True((await pallets.ScanBagAsync(pallet.Id, new ScanBagRequest(null, laterBag.Id), setup.Ids.UserId)).IsSuccess);
+        Assert.True((await pallets.ClosePalletAsync(pallet.Id, new ClosePalletRequest(), setup.Ids.UserId)).IsSuccess);
+
+        var before = (await reports.GetAsync(setup.Ids.ShiftReportId)).Value!;
+        var after = (await reports.GetAsync(nextId)).Value!;
+
+        // The shift it left: the bags counted on it, carried on, not weighed there.
+        var leaving = Assert.Single(before.Rolls);
+        Assert.Equal(2, leaving.BagCount);
+        Assert.Equal(5, leaving.RunBagCount);
+        Assert.NotNull(leaving.CarriedToShift);
+        Assert.Null(leaving.RollWeight);
+        Assert.Null(leaving.ScrapWeight);
+        Assert.Equal(2, before.TotalBagCount);
+        Assert.Equal(0m, before.TotalRollWeight);
+
+        // The shift it went to: its own bags, the roll weighed and its scrap said there.
+        var arriving = Assert.Single(after.Rolls);
+        Assert.Equal(3, arriving.BagCount);
+        Assert.NotNull(arriving.CarriedFromShift);
+        Assert.NotNull(arriving.RollWeight);
+        Assert.Equal(3, after.TotalBagCount);
+
+        // The pallet: one bag on each shift, carried from the first into the second, and
+        // closed not full on the second, with who closed it.
+        var palletBefore = Assert.Single(before.Pallets);
+        Assert.Equal(1, palletBefore.BagsThisShift);
+        Assert.NotNull(palletBefore.CarriedToShift);
+        Assert.False(palletBefore.StillBeingBuilt);
+
+        var palletAfter = Assert.Single(after.Pallets);
+        Assert.Equal(1, palletAfter.BagsThisShift);
+        Assert.Equal(2, palletAfter.BagCount);
+        Assert.NotNull(palletAfter.CarriedFromShift);
+        Assert.True(palletAfter.ClosedNotFull);
+        Assert.NotNull(palletAfter.ClosedByName);
     }
 
     [Fact]

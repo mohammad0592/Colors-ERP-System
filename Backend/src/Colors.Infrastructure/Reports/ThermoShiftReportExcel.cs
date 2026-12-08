@@ -209,10 +209,15 @@ public class ThermoShiftReportExcel : IThermoShiftReportExcel
             var roll = report.Rolls[i];
             var row = first + i;
 
-            // Marked on the form too: a roll taken out unfinished, and the run that
-            // finished a roll worked more than once (section 19.23).
+            // Marked on the form too: a roll taken out unfinished, the run that finished a
+            // roll worked more than once (section 19.23), and a roll formed across two
+            // shifts (section 19.51) — whose bags here are this shift's only.
             sheet.Cell(row, "A").Value = $"{roll.RollCode}-{roll.ColorName}"
-                + (roll.LeftUnfinished ? " (not finished)" : roll.WorkedBefore ? " (worked twice)" : "");
+                + (roll.LeftUnfinished ? " (not finished)"
+                    : roll.CarriedToShift is not null ? $" (carried to {roll.CarriedToShift})"
+                    : roll.CarriedFromShift is not null ? $" (carried from {roll.CarriedFromShift})"
+                    : roll.StillForming ? " (still forming)"
+                    : roll.WorkedBefore ? " (worked twice)" : "");
             sheet.Cell(row, "B").Value = Number(roll.RollWeight);
             sheet.Cell(row, "C").Value = Number(roll.RollLength);
             sheet.Cell(row, "D").Value = Number(roll.AverageThickness);
@@ -271,8 +276,13 @@ public class ThermoShiftReportExcel : IThermoShiftReportExcel
             sheet.Cell(row, "A").Value = string.Join(", ", pallet.RollCodes);
             sheet.Cell(row, "A").Style.Alignment.ShrinkToFit = true;
             // The pallet by its code, the name it has everywhere (section 19.42).
-            sheet.Cell(row, "B").Value = pallet.Barcode;
-            sheet.Cell(row, "C").Value = pallet.BagCount;
+            // The bags put on it this shift: a pallet built across two shifts is split
+            // between their forms (section 19.51), marked as such.
+            sheet.Cell(row, "B").Value = pallet.Barcode
+                + (pallet.CarriedFromShift is not null ? $" (from {pallet.CarriedFromShift})" : "")
+                + (pallet.CarriedToShift is not null ? $" (to {pallet.CarriedToShift})" : "")
+                + (pallet.ClosedNotFull ? " (closed not full)" : "");
+            sheet.Cell(row, "C").Value = pallet.BagsThisShift;
             sheet.Cell(row, "D").FormulaA1 = $"=C{row}*{pallet.PiecesPerBag ?? 0}";
             sheet.Cell(row, "E").Value = string.Join(" ", new[] { pallet.ProductName, pallet.ColorName }
                 .Where(part => !string.IsNullOrEmpty(part)));

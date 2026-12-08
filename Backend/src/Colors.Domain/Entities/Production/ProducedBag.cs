@@ -23,6 +23,14 @@ public class ProducedBag
     public ThermoProduction ThermoProduction { get; set; } = null!;
 
     /// <summary>
+    /// The thermo line of the shift the bag was counted on (specification section 19.51).
+    /// A roll still forming when its shift ends carries on into the next, and its bags are
+    /// counted on both — each shift's report shows the bags counted on it, not the run's
+    /// whole count. Written once: the shift a bag was made on never changes.
+    /// </summary>
+    public int ShiftLineId { get; set; }
+
+    /// <summary>
     /// Copied at creation, with <see cref="ProductId"/> — the design's one deliberate
     /// duplication. A pallet scan checks two values in one comparison instead of
     /// walking five joins, and it happens thousands of times a day. Written once and

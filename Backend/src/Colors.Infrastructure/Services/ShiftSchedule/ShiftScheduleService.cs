@@ -465,7 +465,17 @@ public class ShiftScheduleService(
 
             foreach (var run in runs)
             {
+                // Kept, so the shift the roll leaves still shows it: it went in there, may
+                // have had bags counted there, and was still forming at its end (19.51).
+                var from = run.ShiftLineId;
                 run.ShiftLineId = LineFor(report, lineOf[run.ShiftLineId]);
+                db.ThermoRunCarryOvers.Add(new ThermoRunCarryOver
+                {
+                    ThermoProductionId = run.Id,
+                    FromShiftLineId = from,
+                    ToShiftLineId = run.ShiftLineId,
+                    CarriedAt = at,
+                });
             }
 
             foreach (var ticket in tickets)

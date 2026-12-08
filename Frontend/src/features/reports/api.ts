@@ -192,6 +192,13 @@ export interface ThermoReportRollDto {
   unfinishedReason: string | null;
   /** Finished a roll that had been taken out unfinished before — worked twice. */
   workedBefore: boolean;
+  /** Still in the machine at the end of this shift, or now (section 19.51). */
+  stillForming: boolean;
+  /** Carried over from the shift before, or on to the next — "A · 07/09/2026". */
+  carriedFromShift: string | null;
+  carriedToShift: string | null;
+  /** The roll's whole count, when it formed across shifts; bags above are this shift's. */
+  runBagCount: number | null;
 }
 
 export interface ThermoReportProductDto {
@@ -215,6 +222,18 @@ export interface ThermoReportPalletDto {
   rollCodes: string[];
   /** Its code — its name everywhere (section 19.42). The number is never shown. */
   barcode: string;
+  /** The bags put on it during this shift; bagCount is everything on it (19.51). */
+  bagsThisShift: number;
+  piecesThisShift: number | null;
+  /** Started on an earlier shift, or carried on into the next. */
+  carriedFromShift: string | null;
+  carriedToShift: string | null;
+  /** Still being built when this shift ended. */
+  stillBeingBuilt: boolean;
+  /** Closed short of full (section 19.21), by whom and when. */
+  closedNotFull: boolean;
+  closedByName: string | null;
+  closedAt: string | null;
 }
 
 /** Packing Inventory Manager - P issued the line on the shift (section 19.38). */

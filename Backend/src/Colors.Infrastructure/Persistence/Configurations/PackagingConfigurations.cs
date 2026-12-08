@@ -241,6 +241,13 @@ public class BagPalletAssignmentConfiguration : IEntityTypeConfiguration<BagPall
             .HasForeignKey(e => e.ProducedBagId)
             .OnDelete(DeleteBehavior.Restrict);
 
+        // The shift the bag went on the pallet in (section 19.51).
+        builder.HasOne<Colors.Domain.Entities.Shifts.ShiftLine>()
+            .WithMany()
+            .HasForeignKey(e => e.ShiftLineId)
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasIndex(e => e.ShiftLineId).HasDatabaseName("ix_bag_pallet_assignments_shift_line");
+
         builder.HasOne(e => e.WoodenPallet)
             .WithMany(p => p.Assignments)
             .HasForeignKey(e => e.WoodenPalletId)

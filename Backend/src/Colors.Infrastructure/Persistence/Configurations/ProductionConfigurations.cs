@@ -339,6 +339,13 @@ public class ProducedBagConfiguration : IEntityTypeConfiguration<ProducedBag>
             .HasForeignKey(e => e.ThermoProductionId)
             .OnDelete(DeleteBehavior.Restrict);
 
+        // The shift the bag was counted on (section 19.51); a shift's report reads by it.
+        builder.HasOne<Colors.Domain.Entities.Shifts.ShiftLine>()
+            .WithMany()
+            .HasForeignKey(e => e.ShiftLineId)
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasIndex(e => e.ShiftLineId).HasDatabaseName("ix_produced_bags_shift_line");
+
         builder.HasOne(e => e.Color)
             .WithMany()
             .HasForeignKey(e => e.ColorId)
@@ -469,6 +476,34 @@ public class ThermoProductChangeConfiguration : IEntityTypeConfiguration<ThermoP
         builder.HasOne<ApplicationUser>()
             .WithMany()
             .HasForeignKey(e => e.SetByUserId)
+            .OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+public class ThermoRunCarryOverConfiguration : IEntityTypeConfiguration<ThermoRunCarryOver>
+{
+    public void Configure(EntityTypeBuilder<ThermoRunCarryOver> builder)
+    {
+        builder.ToTable("ThermoRunCarryOvers");
+
+        // A shift's report reads the rolls it carried out and the ones it carried in.
+        builder.HasIndex(e => e.FromShiftLineId).HasDatabaseName("ix_thermo_run_carry_overs_from");
+        builder.HasIndex(e => e.ToShiftLineId).HasDatabaseName("ix_thermo_run_carry_overs_to");
+        builder.HasIndex(e => e.ThermoProductionId).HasDatabaseName("ix_thermo_run_carry_overs_run");
+
+        builder.HasOne(e => e.ThermoProduction)
+            .WithMany()
+            .HasForeignKey(e => e.ThermoProductionId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasOne<Colors.Domain.Entities.Shifts.ShiftLine>()
+            .WithMany()
+            .HasForeignKey(e => e.FromShiftLineId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne<Colors.Domain.Entities.Shifts.ShiftLine>()
+            .WithMany()
+            .HasForeignKey(e => e.ToShiftLineId)
             .OnDelete(DeleteBehavior.Restrict);
     }
 }
