@@ -1820,7 +1820,7 @@ The operators do **not** get this screen. Each of them gets a small screen showi
 
 ## 19. The next round
 
-Fifty-three changes, from watching the factory use the system. They are written here rather
+Fifty-four changes, from watching the factory use the system. They are written here rather
 than kept in a message so none of them is lost, and so the decisions behind them are
 recorded next to the rules they change.
 
@@ -3442,6 +3442,33 @@ Any ticket, opened from the list, now opens on the page rather than in a pop-up.
 
 **Columns added:** `MaterialIssueTickets.IsPacking` (the kind, chosen before anything is on
 the ticket). **Tables added:** `MaterialIssueDraftLines`.
+
+### 19.54 The factory's own packing list, in English and Arabic
+
+**Built.** The packing materials are the factory's own list, by its own codes, each named in
+English and Arabic (the Arabic in Master Data only, as for the raw materials in 19.50). Every
+bag goes out by its weight and is kept in kilograms (19.39); the rest are counted, in pieces.
+
+| Code | English | Arabic | Kept in | Was |
+|---|---|---|---|---|
+| PK00001 | Wooden Pallet | مشتاح خشب | pieces | Empty Wooden Pallets |
+| PK00002 | Small Packing Bag | كيس نايلون تغليف حجم صغير | kg, by weight | Small Bags |
+| PK00003 | Large Packing Bag | كيس نايلون تغليف حجم كبير | kg, by weight | Large Bags |
+| PK00004 | Clear Tape | لاصق شفاف | pieces | Tape |
+| PK00005 | Shrink Wrap Roll | رول نايلون تغليف (شرنك) | pieces | Shrink Wrap |
+| PK00006 | Pallet Hood Bag | كيس طربوش للمشاتيح | pieces | Plastic Hood |
+| PK00007 | Thermal | حراريه | pieces | — |
+| PK00008 | Inner Stiff Nylon Bag – Burger | كيس نايلون ناشف داخلي تغليف بيرجر | kg, by weight | — |
+| PK00009 | Outer Soft Nylon Bag – Burger | كيس نايلون طري خارجي تغليف بيرجر | kg, by weight | — |
+| PK00010 | Thermal Print Label | ليبل طباعه حراريه | pieces | — |
+| PK00011 | Coloured Tape – Lunch Box Rolls | لاصق ملون لرولات اللانش | pieces | — |
+| PK00012 | Inner Stiff Nylon Bag – Lunch Box | كيس نايلون ناشف داخلي تغليف لنش بوكس | kg, by weight | — |
+| PK00013 | Outer Soft Nylon Bag – Lunch Box | كيس نايلون طري خارجي تغليف لنش بوكس | kg, by weight | — |
+
+**The ones already there were recoded, not replaced** — the same rows, renamed, so the stock,
+the tickets and the packaging counts that name them still point at them. The wooden pallet
+and the two packing bags keep what the system counts them as (section 10). The rest were
+added. A database set up from nothing is seeded with the same list.
 
 ---
 ---

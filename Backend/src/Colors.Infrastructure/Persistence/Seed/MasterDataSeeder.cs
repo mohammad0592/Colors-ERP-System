@@ -21,6 +21,10 @@ namespace Colors.Infrastructure.Persistence.Seed;
 /// </summary>
 public static class MasterDataSeeder
 {
+    /// <summary>The packing issued by its weight — every bag (sections 19.39 and 19.54).</summary>
+    private static readonly HashSet<string> WeighedPacking =
+        ["PK00002", "PK00003", "PK00008", "PK00009", "PK00012", "PK00013"];
+
     public static async Task SeedAsync(IServiceProvider services, CancellationToken cancellationToken = default)
     {
         using var scope = services.CreateScope();
@@ -344,14 +348,22 @@ public static class MasterDataSeeder
             ("ADAN001", "Antistatic Agent", "ماده مضادة للكهرباء الساكنة AntistatiC", raw.Id, kg.Id, null, CountedPackaging.None),
             ("ADAN002", "Antistatic + Absorbent Agent ST9237PS", "ST9237PS ANTISTATIC ماده مضادة + امتصاص", raw.Id, kg.Id, null, CountedPackaging.None),
             ("MAT0007", RawMaterialNames.GenericColouring, null, raw.Id, kg.Id, null, CountedPackaging.None),
-            ("MAT0009", "Tape", null, packaging.Id, piece.Id, null, CountedPackaging.None),
-            ("MAT0010", "Shrink Wrap", null, packaging.Id, piece.Id, null, CountedPackaging.None),
-            ("MAT0011", "Plastic Hood", null, packaging.Id, piece.Id, null, CountedPackaging.None),
-            // The bags go out by their weight (section 19.39), so they are kept in kg: the
+            // The packing is the factory's own list too, by its codes (section 19.54). Every
+            // bag goes out by its weight (section 19.39), so the bags are kept in kg: the
             // required figure is the one the store moves by.
-            ("MAT0012", "Large Bags", null, packaging.Id, kg.Id, null, CountedPackaging.LargeBag),
-            ("MAT0013", "Small Bags", null, packaging.Id, kg.Id, null, CountedPackaging.SmallBag),
-            ("MAT0014", "Empty Wooden Pallets", null, packaging.Id, piece.Id, null, CountedPackaging.WoodenPallet),
+            ("PK00001", "Wooden Pallet", "مشتاح خشب", packaging.Id, piece.Id, null, CountedPackaging.WoodenPallet),
+            ("PK00002", "Small Packing Bag", "كيس نايلون تغليف حجم صغير", packaging.Id, kg.Id, null, CountedPackaging.SmallBag),
+            ("PK00003", "Large Packing Bag", "كيس نايلون تغليف حجم كبير", packaging.Id, kg.Id, null, CountedPackaging.LargeBag),
+            ("PK00004", "Clear Tape", "لاصق شفاف", packaging.Id, piece.Id, null, CountedPackaging.None),
+            ("PK00005", "Shrink Wrap Roll", "رول نايلون تغليف (شرنك)", packaging.Id, piece.Id, null, CountedPackaging.None),
+            ("PK00006", "Pallet Hood Bag", "كيس طربوش للمشاتيح", packaging.Id, piece.Id, null, CountedPackaging.None),
+            ("PK00007", "Thermal", "حراريه", packaging.Id, piece.Id, null, CountedPackaging.None),
+            ("PK00008", "Inner Stiff Nylon Bag – Burger", "كيس نايلون ناشف داخلي تغليف بيرجر", packaging.Id, kg.Id, null, CountedPackaging.None),
+            ("PK00009", "Outer Soft Nylon Bag – Burger", "كيس نايلون طري خارجي تغليف بيرجر", packaging.Id, kg.Id, null, CountedPackaging.None),
+            ("PK00010", "Thermal Print Label", "ليبل طباعه حراريه", packaging.Id, piece.Id, null, CountedPackaging.None),
+            ("PK00011", "Coloured Tape – Lunch Box Rolls", "لاصق ملون لرولات اللانش", packaging.Id, piece.Id, null, CountedPackaging.None),
+            ("PK00012", "Inner Stiff Nylon Bag – Lunch Box", "كيس نايلون ناشف داخلي تغليف لنش بوكس", packaging.Id, kg.Id, null, CountedPackaging.None),
+            ("PK00013", "Outer Soft Nylon Bag – Lunch Box", "كيس نايلون طري خارجي تغليف لنش بوكس", packaging.Id, kg.Id, null, CountedPackaging.None),
         };
 
         // Matched on the code rather than the name, so renaming a material is safe —
@@ -370,7 +382,7 @@ public static class MasterDataSeeder
                     BaseUnitId = unitId,
                     UnitWeight = unitWeight,
                     CountedAs = countedAs,
-                    WeighedWhenIssued = countedAs is CountedPackaging.LargeBag or CountedPackaging.SmallBag,
+                    WeighedWhenIssued = WeighedPacking.Contains(code),
                     // What the recycler makes. Only one row may carry it
                     // (specification section 11).
                     IsRecycledOutput = code == "MAT0002",
