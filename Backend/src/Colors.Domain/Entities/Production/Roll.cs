@@ -39,6 +39,13 @@ public class Roll
     /// </summary>
     public required string RollCode { get; set; }
 
+    /// <summary>
+    /// The factory's general code for the kind of roll — its main recipe in its colour —
+    /// as it stood when the roll was logged (section 19.55). Null where the list has no code
+    /// for that kind. Kept in the system; never printed on the label.
+    /// </summary>
+    public string? GeneralCode { get; set; }
+
     public int BatchId { get; set; }
 
     public Batch Batch { get; set; } = null!;

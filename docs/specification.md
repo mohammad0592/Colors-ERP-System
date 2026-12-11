@@ -1820,7 +1820,7 @@ The operators do **not** get this screen. Each of them gets a small screen showi
 
 ## 19. The next round
 
-Fifty-four changes, from watching the factory use the system. They are written here rather
+Fifty-five changes, from watching the factory use the system. They are written here rather
 than kept in a message so none of them is lost, and so the decisions behind them are
 recorded next to the rules they change.
 
@@ -3469,6 +3469,50 @@ bag goes out by its weight and is kept in kilograms (19.39); the rest are counte
 the tickets and the packaging counts that name them still point at them. The wooden pallet
 and the two packing bags keep what the system counts them as (section 10). The rest were
 added. A database set up from nothing is seeded with the same list.
+
+
+### 19.55 A general code for each kind of roll
+
+**Built.** The factory's general code for each kind of roll — a main recipe in a colour — is
+kept in Master Data, on a **Roll codes** tab, with its Arabic name. It says what kind of roll
+it is, not which roll: the roll code and the barcode say which.
+
+| Code | Main recipe | Colour | Arabic |
+|---|---|---|---|
+| SHN03Y | Normal | Yellow | رول عادي لون اصفر غامق |
+| SHN03W | Normal | White | رول عادي لون ابيض |
+| SHN03LY | Normal | Mixed | رول عادي لون محير |
+| SHN03OR | Normal | Orange | رول عادي لون برتقالي |
+| SHN03LP | Normal | Pink | رول عادي لون زهري |
+| SHN03G | Normal | Green | رول عادي لون اخضر |
+| SHN03B | Normal | Black | رول عادي لون اسود |
+| SHN03BLUE | Normal | Blue | رول عادي لون ازرق |
+| SHN02Y | Lunch Box | Yellow | رول لنش بوكس لون اصفر |
+| SHN02W | Lunch Box | White | رول لنش بوكس لون ابيض |
+| SHN02B | Lunch Box | Black | رول لنش بوكس لون اسود |
+| SHAB04W | Absorbent | White | رول امتصاص لون ابيض |
+| SHAB04Y | Absorbent | Yellow | رول امتصاص لون اصفر عزيزه |
+| SHAB04R | Absorbent | Red | رول امتصاص لون احمر |
+| SHAB04G | Absorbent | Green | رول امتصاص لون اخضر |
+| SHAB04C | Absorbent | Mixed | رول امتصاص لون محير |
+| SHAB04BLUE | Absorbent | Blue | رول امتصاص لون ازرق |
+| SHAB04B | Absorbent | Black | رول امتصاص لون اسود |
+
+"محير" is the system's **Mixed** colour; the yellows are its Yellow.
+
+**On each roll.** A roll is given its kind's code **when it is logged**, written onto it, so
+it keeps the code it was made under if the list changes later. A kind with no code on the
+list — a green lunch box roll — is still made, with none, until one is added. Rolls already
+made were given their kind's code when the list arrived.
+
+**Where it shows.** Under the roll code on Roll Production, on *Trace a label*, and in the
+list of rolls the thermo can take. **Never on the roll's label** — the label carries the roll
+code and its QR, as before (19.28).
+
+**Changing the list.** The administrator, like the rest of the master data. A code names one
+kind of roll and a kind has one code; deleting one leaves the rolls made with it as they are.
+
+**Tables added:** `RollGeneralCodes`. **Columns added:** `Rolls.GeneralCode`.
 
 ---
 ---

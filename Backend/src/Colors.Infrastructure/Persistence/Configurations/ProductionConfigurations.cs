@@ -1,4 +1,4 @@
-using Colors.Domain.Entities.Inventory;
+﻿using Colors.Domain.Entities.Inventory;
 using Colors.Domain.Entities.Production;
 using Colors.Infrastructure.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -43,6 +43,8 @@ public class RollConfiguration : IEntityTypeConfiguration<Roll>
 
         // A roll that has been measured weighs something and has a length. There is no
         // range beyond that (section 19.44); this is the outer wall no path gets past.
+        builder.Property(e => e.GeneralCode).HasMaxLength(20);
+
         builder.ToTable("Rolls", t =>
         {
             t.HasCheckConstraint(

@@ -74,6 +74,8 @@ export interface TraceRollDto {
   removedAt: string | null;
   removedByName: string | null;
   removalReason: string | null;
+  /** The factory's general code for the kind of roll (section 19.55). */
+  generalCode: string | null;
 }
 
 export interface TraceThermoDto {

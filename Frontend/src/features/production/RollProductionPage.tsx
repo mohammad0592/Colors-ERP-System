@@ -225,6 +225,12 @@ export function RollProductionPage(): ReactElement {
                   >
                     {roll.rollCode}
                   </button>
+                  {/* The general code of its kind (section 19.55) — on screen, never on the label. */}
+                  {roll.generalCode !== null && (
+                    <span className="block font-mono text-xs text-ink-muted">
+                      {roll.generalCode}
+                    </span>
+                  )}
                 </td>
                 <td className="px-4 py-3 text-ink-soft">
                   {roll.recipeNumber}

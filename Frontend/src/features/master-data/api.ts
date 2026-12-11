@@ -227,6 +227,38 @@ export const productCodesApi = {
     apiRequest<undefined>(`/api/product-codes/${String(id)}`, { method: 'DELETE' }),
 };
 
+/** The factory's general code for a kind of roll — a main recipe in a colour (19.55). */
+export interface RollGeneralCodeDto {
+  id: number;
+  recipeFamilyId: number;
+  recipeFamilyName: string;
+  colorId: number;
+  colorName: string;
+  code: string;
+  arabicName: string | null;
+}
+
+export interface SaveRollGeneralCode {
+  recipeFamilyId: number;
+  colorId: number;
+  code: string;
+  arabicName: string | null;
+}
+
+export const rollCodesApi = {
+  list: (): Promise<RollGeneralCodeDto[]> =>
+    apiRequest<RollGeneralCodeDto[]>('/api/roll-codes'),
+  create: (body: SaveRollGeneralCode): Promise<RollGeneralCodeDto> =>
+    apiRequest<RollGeneralCodeDto>('/api/roll-codes', { method: 'POST', body }),
+  update: (id: number, body: SaveRollGeneralCode): Promise<RollGeneralCodeDto> =>
+    apiRequest<RollGeneralCodeDto>(`/api/roll-codes/${String(id)}`, {
+      method: 'PUT',
+      body,
+    }),
+  remove: (id: number): Promise<undefined> =>
+    apiRequest<undefined>(`/api/roll-codes/${String(id)}`, { method: 'DELETE' }),
+};
+
 /** One material in a roll formula (section 19.52). */
 export interface RollFormulaIngredientDto {
   materialId: number;

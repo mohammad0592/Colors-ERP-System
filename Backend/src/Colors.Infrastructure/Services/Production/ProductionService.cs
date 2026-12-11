@@ -140,7 +140,8 @@ public class ProductionService(
                 r.TestReport?.ThicknessInSpec,
                 r.RecipeVersion.Family.IsAbsorbent,
                 r.TestReport?.AbsorbencyPercentage,
-                WetDueAt(r.TestReport)))
+                WetDueAt(r.TestReport),
+                r.GeneralCode))
             .ToList();
     }
 
@@ -227,11 +228,19 @@ public class ProductionService(
             return codeError;
         }
 
+        // The factory's general code for this kind of roll, written on now so the roll keeps
+        // it if the list changes (section 19.55). Not every kind has one; then it has none.
+        var generalCode = await db.RollGeneralCodes
+            .Where(c => c.RecipeFamilyId == recipe.RecipeFamilyId && c.ColorId == colour.Id)
+            .Select(c => c.Code)
+            .FirstOrDefaultAsync(cancellationToken);
+
         var roll = new Roll
         {
             ProductionDate = productionDate,
             RollNumber = rollNumber,
             RollCode = rollCode,
+            GeneralCode = generalCode,
             Batch = batch,
             RecipeVersionId = recipe.Id,
             ColorId = colour.Id,
@@ -1084,7 +1093,8 @@ public class ProductionService(
                     roll.TestReport.Notes),
             roll.RemovedAt,
             roll.RemovedByUserId is null ? null : names.GetValueOrDefault(roll.RemovedByUserId.Value),
-            roll.RemovalReason);
+            roll.RemovalReason,
+            roll.GeneralCode);
     }
 
     private static string? Trimmed(string? value) =>

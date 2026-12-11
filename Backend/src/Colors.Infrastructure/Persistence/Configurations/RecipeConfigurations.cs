@@ -150,3 +150,30 @@ public class RollFormulaIngredientConfiguration : IEntityTypeConfiguration<RollF
             .OnDelete(DeleteBehavior.Restrict);
     }
 }
+
+public class RollGeneralCodeConfiguration : IEntityTypeConfiguration<RollGeneralCode>
+{
+    public void Configure(EntityTypeBuilder<RollGeneralCode> builder)
+    {
+        builder.ToTable("RollGeneralCodes");
+
+        builder.Property(e => e.Code).IsRequired().HasMaxLength(20);
+        builder.Property(e => e.ArabicName).HasMaxLength(150);
+
+        // One code names one kind of roll, and one kind of roll has one code (section 19.55).
+        builder.HasIndex(e => e.Code).IsUnique().HasDatabaseName("ux_roll_general_codes_code");
+        builder.HasIndex(e => new { e.RecipeFamilyId, e.ColorId })
+            .IsUnique()
+            .HasDatabaseName("ux_roll_general_codes_kind");
+
+        builder.HasOne(e => e.Family)
+            .WithMany()
+            .HasForeignKey(e => e.RecipeFamilyId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne(e => e.Color)
+            .WithMany()
+            .HasForeignKey(e => e.ColorId)
+            .OnDelete(DeleteBehavior.Restrict);
+    }
+}

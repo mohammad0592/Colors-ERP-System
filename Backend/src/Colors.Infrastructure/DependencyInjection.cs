@@ -134,6 +134,7 @@ public static class DependencyInjection
         services.AddScoped<IColorService, ColorService>();
         services.AddScoped<IProductService, ProductService>();
         services.AddScoped<IProductCodeService, ProductCodeService>();
+        services.AddScoped<IRollGeneralCodeService, RollGeneralCodeService>();
         services.AddScoped<IProductTypeService, ProductTypeService>();
         services.AddScoped<IMaterialService, MaterialService>();
 

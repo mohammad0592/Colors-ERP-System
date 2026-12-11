@@ -359,7 +359,8 @@ public class TraceService(ColorsDbContext db) : ITraceService
                     test.Notes),
             roll.RemovedAt,
             Name(names, roll.RemovedByUserId),
-            roll.RemovalReason);
+            roll.RemovalReason,
+            roll.GeneralCode);
     }
 
     private async Task<List<TraceThermoDto>> RunDtosAsync(

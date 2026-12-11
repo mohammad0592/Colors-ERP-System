@@ -128,7 +128,8 @@ public class ThermoService(
                 r.ProductId,
                 r.Product?.Name,
                 r.RecipeVersion.RecipeFamilyId,
-                r.Status == RollStatus.NotCompleted))
+                r.Status == RollStatus.NotCompleted,
+                r.GeneralCode))
             .ToList();
     }
 

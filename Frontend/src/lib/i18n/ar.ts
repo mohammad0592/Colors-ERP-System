@@ -627,6 +627,14 @@ export const ar: Record<TranslationKey, string> = {
   'refusal.productCode.codeTaken': 'الرمز {0} مستخدم من قبل للمنتج {1}.',
   'refusal.productCode.colourTaken':
     'لهذا المنتج رمز لهذا اللون من قبل. عدّل ذلك الرمز بدلاً من إضافة آخر.',
+  'refusal.rollCode.notFound': 'رمز الرول هذا غير موجود.',
+  'refusal.rollCode.codeRequired': 'اكتب الرمز.',
+  'refusal.rollCode.tooLong': 'الرمز {0} أحرف على الأكثر.',
+  'refusal.rollCode.recipeRequired': 'اختر الوصفة الرئيسية.',
+  'refusal.rollCode.colourRequired': 'اختر اللون.',
+  'refusal.rollCode.codeTaken': '{0} هو بالفعل رمز رولات {1}.',
+  'refusal.rollCode.kindTaken':
+    'لهذه الوصفة الرئيسية رمز لهذا اللون بالفعل. عدّل ذلك الرمز بدلاً من ذلك.',
   'shifts.nobodyYet': 'لم يُضف أحد بعد.',
   'shifts.trainee': 'متدرب',
   'shifts.remove': 'إزالة',
@@ -961,6 +969,16 @@ export const ar: Record<TranslationKey, string> = {
   'md.everyColour': 'كل الألوان',
   'md.productCodesHint':
     'الرمز المطبوع على كل كيس من منتج بلون معيّن. المنتج الذي له رمز واحد مهما كان لونه، مثل علب البرغر، يوضع رمزه تحت كل الألوان.',
+  'md.rollCodes': 'رموز الرولات',
+  'md.rollCodesFailed': 'تعذر تحميل رموز الرولات.',
+  'md.rollCodesHint':
+    'الرمز العام لكل نوع رول — وصفة رئيسية بلون. يُعطى كل رول رمزه عند تسجيله ويحتفظ به. يظهر في شاشات الرولات، ولا يُطبع على الملصق.',
+  'md.addRollCode': 'أضف رمز رول',
+  'md.editRollCode': 'عدّل رمز الرول',
+  'md.rollCode': 'رمز الرول',
+  'md.deleteRollCode': 'حذف رمز الرول؟',
+  'md.deleteRollCodeNote':
+    'تحتفظ به الرولات المصنوعة بالفعل؛ والرولات المسجلة بعده تُصنع دون رمز حتى يُضاف واحد.',
   'md.productCodesFailed': 'تعذّر تحميل رموز المنتجات.',
   'md.productTypes': 'أنواع المنتجات',
   'md.lines': 'الخطوط',

@@ -60,7 +60,9 @@ public sealed record RollSummaryDto(
     decimal? AbsorbencyPercentage,
     // While the absorbency sample is in the water: when it may be weighed again. Null
     // before the dry weight is saved and after the wet one is (section 19.15).
-    DateTimeOffset? AbsorbencyWetDueAt);
+    DateTimeOffset? AbsorbencyWetDueAt,
+    // The factory's general code for the kind of roll (section 19.55). Never on the label.
+    string? GeneralCode = null);
 
 public sealed record RollTestReportDto(
     int Id,
@@ -118,7 +120,9 @@ public sealed record RollDto(
     // Set when the roll was cancelled or scrapped (section 19.27); Status says which.
     DateTimeOffset? RemovedAt = null,
     string? RemovedByName = null,
-    string? RemovalReason = null);
+    string? RemovalReason = null,
+    // The factory's general code for the kind of roll (section 19.55). Never on the label.
+    string? GeneralCode = null);
 
 /// <summary>
 /// Cancels a roll logged by mistake, or scraps a bad one (specification section 19.27).

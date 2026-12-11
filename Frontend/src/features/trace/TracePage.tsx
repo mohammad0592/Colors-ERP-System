@@ -349,6 +349,7 @@ function Chain({ trace }: { trace: TraceDto }): ReactElement {
           <Facts
             rows={[
               ['Barcode', trace.roll.barcode],
+              ['General code', trace.roll.generalCode],
               [
                 'Recipe',
                 `${String(trace.roll.recipeNumber)} · ${trace.roll.recipeFamilyName}`,

@@ -69,6 +69,9 @@ await RecipeSeeder.SeedAsync(app.Services);
 // The factory's roll formulas, by main recipe and colour (section 19.52). Into an empty table only.
 await RollFormulaSeeder.SeedAsync(app.Services);
 
+// The factory's general code for each kind of roll (section 19.55). Into an empty table only.
+await RollGeneralCodeSeeder.SeedAsync(app.Services);
+
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();

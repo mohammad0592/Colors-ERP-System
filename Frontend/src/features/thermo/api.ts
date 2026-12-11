@@ -167,6 +167,8 @@ export interface AvailableRollDto {
   recipeFamilyId: number;
   /** Taken out of the thermo unfinished before, and going in again (section 19.23). */
   notCompleted: boolean;
+  /** The factory's general code for the kind of roll (section 19.55). */
+  generalCode: string | null;
 }
 
 /** The product the thermo is making on one line of the shift (section 19.49). */

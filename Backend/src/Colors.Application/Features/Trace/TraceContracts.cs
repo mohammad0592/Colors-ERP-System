@@ -78,7 +78,9 @@ public sealed record TraceRollDto(
     // Cancelled or scrapped (section 19.27): when, by whom and why.
     DateTimeOffset? RemovedAt,
     string? RemovedByName,
-    string? RemovalReason);
+    string? RemovalReason,
+    // The factory's general code for the kind of roll (section 19.55).
+    string? GeneralCode = null);
 
 public sealed record TraceThermoDto(
     int Id,

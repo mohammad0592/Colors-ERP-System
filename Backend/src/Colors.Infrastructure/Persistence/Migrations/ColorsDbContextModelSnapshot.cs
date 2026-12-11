@@ -18,7 +18,7 @@ namespace Colors.Infrastructure.Persistence.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.10")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -1451,6 +1451,10 @@ namespace Colors.Infrastructure.Persistence.Migrations
                     b.Property<int>("ColorId")
                         .HasColumnType("integer");
 
+                    b.Property<string>("GeneralCode")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
                     b.Property<decimal?>("Length")
                         .HasPrecision(9, 3)
                         .HasColumnType("numeric(9,3)");
@@ -2071,6 +2075,44 @@ namespace Colors.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("ck_roll_formula_ingredients_positive", "\"Percentage\" > 0");
                         });
+                });
+
+            modelBuilder.Entity("Colors.Domain.Entities.Recipes.RollGeneralCode", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("ArabicName")
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<int>("ColorId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("RecipeFamilyId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Code")
+                        .IsUnique()
+                        .HasDatabaseName("ux_roll_general_codes_code");
+
+                    b.HasIndex("ColorId");
+
+                    b.HasIndex("RecipeFamilyId", "ColorId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_roll_general_codes_kind");
+
+                    b.ToTable("RollGeneralCodes", (string)null);
                 });
 
             modelBuilder.Entity("Colors.Domain.Entities.Shifts.ScheduledShift", b =>
@@ -3459,6 +3501,25 @@ namespace Colors.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Material");
+                });
+
+            modelBuilder.Entity("Colors.Domain.Entities.Recipes.RollGeneralCode", b =>
+                {
+                    b.HasOne("Colors.Domain.Entities.MasterData.Color", "Color")
+                        .WithMany()
+                        .HasForeignKey("ColorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Colors.Domain.Entities.Recipes.RecipeFamily", "Family")
+                        .WithMany()
+                        .HasForeignKey("RecipeFamilyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Color");
+
+                    b.Navigation("Family");
                 });
 
             modelBuilder.Entity("Colors.Domain.Entities.Shifts.ScheduledShift", b =>

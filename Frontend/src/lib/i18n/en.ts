@@ -630,6 +630,14 @@ export const en = {
   'refusal.productCode.codeTaken': '{0} is already the code for {1}.',
   'refusal.productCode.colourTaken':
     'This product already has a code for that colour. Change that one instead.',
+  'refusal.rollCode.notFound': 'This roll code does not exist.',
+  'refusal.rollCode.codeRequired': 'Type the code.',
+  'refusal.rollCode.tooLong': 'A code is at most {0} characters.',
+  'refusal.rollCode.recipeRequired': 'Choose the main recipe.',
+  'refusal.rollCode.colourRequired': 'Choose the colour.',
+  'refusal.rollCode.codeTaken': '{0} is already the code for {1} rolls.',
+  'refusal.rollCode.kindTaken':
+    'This main recipe already has a code for that colour. Change that one instead.',
   'shifts.nobodyYet': 'Nobody added yet.',
   'shifts.trainee': 'Trainee',
   'shifts.remove': 'Remove',
@@ -971,6 +979,16 @@ export const en = {
   'md.everyColour': 'Every colour',
   'md.productCodesHint':
     'The code printed on every bag of a product in a colour. A product with one code whatever its colour, like the burger boxes, has it under Every colour.',
+  'md.rollCodes': 'Roll codes',
+  'md.rollCodesFailed': 'Could not load the roll codes.',
+  'md.rollCodesHint':
+    'The general code of each kind of roll — a main recipe in a colour. Each roll is given its code when it is logged and keeps it. It shows on the roll screens, never on the label.',
+  'md.addRollCode': 'Add a roll code',
+  'md.editRollCode': 'Change the roll code',
+  'md.rollCode': 'Roll code',
+  'md.deleteRollCode': 'Delete the roll code?',
+  'md.deleteRollCodeNote':
+    'rolls already made keep it; rolls logged after are made without a code until one is added.',
   'md.productCodesFailed': 'Could not load the product codes.',
   'md.productTypes': 'Product types',
   'md.lines': 'Lines',

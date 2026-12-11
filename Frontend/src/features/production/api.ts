@@ -103,6 +103,8 @@ export interface RollSummaryDto {
    * before the dry weight is saved and after the wet one is (section 19.15).
    */
   absorbencyWetDueAt: string | null;
+  /** The factory's general code for the kind of roll (section 19.55). */
+  generalCode: string | null;
 }
 
 export interface RollDto extends Omit<
@@ -121,6 +123,8 @@ export interface RollDto extends Omit<
   removedAt: string | null;
   removedByName: string | null;
   removalReason: string | null;
+  /** The factory's general code for the kind of roll (section 19.55). Never on the label. */
+  generalCode: string | null;
 }
 
 /** The factory's running roll number (section 19.12). */

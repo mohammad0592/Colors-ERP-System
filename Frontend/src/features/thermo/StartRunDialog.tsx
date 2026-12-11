@@ -153,7 +153,10 @@ export function StartRunDialog({
               label:
                 `${roll.rollCode} — ${roll.colorName}, ${roll.recipeFamilyName}, ${formatDate(roll.productionDate)}` +
                 (roll.notCompleted ? ` (${t('status.roll.notCompleted')})` : ''),
-              code: roll.rollCode,
+              code:
+                roll.generalCode === null
+                  ? roll.rollCode
+                  : `${roll.rollCode} · ${roll.generalCode}`,
               title: `${t('term.recipe')} ${String(roll.recipeNumber)} · ${roll.recipeFamilyName}`,
               colour: roll.colorName,
               details: [

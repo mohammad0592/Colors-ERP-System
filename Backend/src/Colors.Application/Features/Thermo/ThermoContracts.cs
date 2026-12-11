@@ -146,7 +146,9 @@ public sealed record AvailableRollDto(
     // So the start dialog offers only the products this recipe makes.
     int RecipeFamilyId,
     // Taken out of the thermo unfinished before, and going in again (section 19.23).
-    bool NotCompleted = false);
+    bool NotCompleted = false,
+    // The factory's general code for the kind of roll (section 19.55).
+    string? GeneralCode = null);
 
 /// <summary>
 /// Puts a roll into the thermo. The operator scans the barcode — he never types the
