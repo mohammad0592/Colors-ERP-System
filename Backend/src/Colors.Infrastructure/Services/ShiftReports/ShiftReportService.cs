@@ -1,7 +1,9 @@
 ﻿using System.Globalization;
 using Colors.Application.Common.Models;
 using Colors.Application.Features.ShiftReports;
+using Colors.Domain.Common;
 using Colors.Domain.Constants;
+using Colors.Domain.Entities.Barcodes;
 using Colors.Domain.Entities.MasterData;
 using Colors.Domain.Entities.Production;
 using Colors.Domain.Entities.Shifts;
@@ -908,6 +910,223 @@ public class ShiftReportService(
         : line.FormsBags ? RoleNames.ThermoOperator
         : line.Recycles ? RoleNames.RecyclerOperator
         : null;
+
+    public async Task<Result<ShiftReportDto>> SetStartingShiftAsync(
+        int id,
+        bool isStartingShift,
+        int userId,
+        CancellationToken cancellationToken = default)
+    {
+        var report = await Query().FirstOrDefaultAsync(r => r.Id == id, cancellationToken);
+        if (report is null)
+        {
+            return NotFound();
+        }
+
+        // Only the shift being worked. Changing an older one would renumber every roll
+        // made since, across shifts whose labels are long stuck on (section 19.56).
+        if (report.Status != ShiftReportStatus.Open)
+        {
+            return Invalid(
+                "Only the shift being worked can be made a starting shift or stop being one.",
+                "shift.startingShiftOpenOnly");
+        }
+
+        var extruder = report.Lines.FirstOrDefault(l => l.ProductionLine.MakesRolls);
+        if (extruder is null)
+        {
+            return Invalid(
+                "A starting shift needs the extruder: there would be no roll numbers to start again.",
+                "shift.startingShiftNeedsExtruder");
+        }
+
+        if (extruder.IsStartingShift == isStartingShift)
+        {
+            return await LoadAsync(report.Id, cancellationToken);
+        }
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
+        // The counter's row is locked first, so no roll can be logged on a tablet while the
+        // shift's rolls are being numbered again — it waits, then takes the next number.
+        await db.Database.ExecuteSqlAsync(
+            $"""
+             INSERT INTO "RollNumberCounters" ("Id", "NextNumber") VALUES (1, 1)
+             ON CONFLICT ("Id") DO NOTHING
+             """,
+            cancellationToken);
+        await db.Database.ExecuteSqlAsync(
+            $"""SELECT 1 FROM "RollNumberCounters" WHERE "Id" = 1 FOR UPDATE""",
+            cancellationToken);
+
+        // Every roll of the shift, cancelled and scrapped ones too: each took a number.
+        var rolls = await db.Rolls
+            .Where(r => r.Batch.ShiftLineId == extruder.Id)
+            .OrderBy(r => r.Id)
+            .ToListAsync(cancellationToken);
+        var rollIds = rolls.Select(r => r.Id).ToList();
+
+        // A roll formed at the thermo has its code printed on bag labels already, and those
+        // cannot be called back. The mark stays as it is.
+        var formed = await db.ThermoProductions
+            .Where(t => rollIds.Contains(t.RollId))
+            .Select(t => t.Roll.RollCode)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (formed is not null)
+        {
+            return Invalid(
+                $"Roll {formed} has gone into the thermo, so its code is on bag labels already. The shift's rolls cannot be numbered again.",
+                "shift.startingShiftRollFormed",
+                formed);
+        }
+
+        // A starting shift counts from 01. Otherwise the shift carries on from the last roll
+        // logged before it, as it would have if it had not been ticked.
+        var first = 1;
+        if (!isStartingShift)
+        {
+            var before = await db.Rolls
+                .Where(r => !rollIds.Contains(r.Id))
+                .OrderByDescending(r => r.Id)
+                .Select(r => (int?)r.RollNumber)
+                .FirstOrDefaultAsync(cancellationToken);
+            first = (before ?? 0) + 1;
+        }
+
+        var renamed = new List<(Roll Roll, string OldCode, string NewCode)>();
+        for (var i = 0; i < rolls.Count; i++)
+        {
+            var roll = rolls[i];
+            var number = first + i;
+            var newCode = Renumbered(roll.RollCode, number);
+            roll.RollNumber = number;
+            if (newCode != roll.RollCode)
+            {
+                renamed.Add((roll, roll.RollCode, newCode));
+            }
+        }
+
+        // A new code must name nothing else, now or ever: a code another roll has, or one
+        // an old label once carried, would send a scan to the wrong roll. Only possible when
+        // two rolls come off in the same minute in the same recipe and colour.
+        var newCodes = renamed.Select(r => r.NewCode).ToList();
+        var newBarcodes = newCodes.Select(RollCode.AsBarcode).ToList();
+        var renamedIds = renamed.Select(r => r.Roll.Id).ToList();
+        var clash = await db.Rolls
+            .Where(r => !renamedIds.Contains(r.Id) && newCodes.Contains(r.RollCode))
+            .Select(r => r.RollCode)
+            .FirstOrDefaultAsync(cancellationToken)
+            ?? await db.Barcodes
+                .Where(b => newBarcodes.Contains(b.Value))
+                .Select(b => b.Value)
+                .FirstOrDefaultAsync(cancellationToken);
+        if (clash is not null)
+        {
+            return Invalid(
+                $"Numbering the rolls again would give a roll the code {clash}, which is already used. Change that roll's out time first.",
+                "shift.startingShiftCodeTaken",
+                clash);
+        }
+
+        var now = timeProvider.GetUtcNow();
+        var labels = await db.Barcodes
+            .Where(b => b.ObjectType == BarcodeObjectType.Roll && renamedIds.Contains(b.ObjectId) && b.IsActive)
+            .ToListAsync(cancellationToken);
+        var toPrint = new List<string>();
+        foreach (var (roll, oldCode, newCode) in renamed)
+        {
+            // The printed label stops working: scanned, it says it was replaced. The old
+            // row stays so it is still recognised (section 12), and the new label is
+            // queued for the label printer.
+            var label = labels.FirstOrDefault(b => b.ObjectId == roll.Id);
+            if (label is null || label.Value != RollCode.AsBarcode(oldCode))
+            {
+                // An older roll with a separate R-barcode keeps it; its label goes on working.
+                continue;
+            }
+
+            label.IsActive = false;
+            var replacement = new Barcode
+            {
+                Value = RollCode.AsBarcode(newCode),
+                ObjectType = BarcodeObjectType.Roll,
+                ObjectId = roll.Id,
+                CreatedAt = now,
+                IsActive = true,
+            };
+            db.Barcodes.Add(replacement);
+            toPrint.Add(replacement.Value);
+        }
+
+        // Old codes go first, in their own save: a roll may be taking the code another
+        // roll of the shift is giving up, and the unique index checks row by row.
+        if (renamed.Count > 0)
+        {
+            foreach (var (roll, _, _) in renamed)
+            {
+                roll.RollCode = $"~renumbering-{roll.Id.ToString(CultureInfo.InvariantCulture)}";
+            }
+
+            await db.SaveChangesAsync(cancellationToken);
+
+            foreach (var (roll, _, newCode) in renamed)
+            {
+                roll.RollCode = newCode;
+            }
+        }
+
+        extruder.IsStartingShift = isStartingShift;
+
+        var counter = await db.RollNumberCounters.FirstAsync(c => c.Id == 1, cancellationToken);
+        counter.NextNumber = first + rolls.Count;
+        if (isStartingShift)
+        {
+            counter.LastResetAt = now;
+            counter.LastResetByUserId = userId;
+        }
+
+        if (toPrint.Count > 0)
+        {
+            db.PrintJobs.Add(new PrintJob
+            {
+                Barcodes = toPrint,
+                Headline = isStartingShift
+                    ? $"Rolls numbered again from 01 — starting shift, {report.Shift.Name}"
+                    : $"Rolls numbered again — no longer a starting shift, {report.Shift.Name}",
+                Source = "Shifts",
+                RequestedByUserId = userId,
+                RequestedAt = now,
+                Status = PrintJobStatus.Pending,
+            });
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        logger.LogInformation(
+            "Shift {ShiftReportId} starting shift set to {IsStartingShift} by user {UserId}; {Count} rolls numbered again",
+            report.Id, isStartingShift, userId, rolls.Count);
+
+        return await LoadAsync(report.Id, cancellationToken);
+    }
+
+    /// <summary>
+    /// The roll code with its running number swapped: <c>05N…-White</c> becomes
+    /// <c>01N…-White</c>. The rest — recipe, out time, colour — is the roll's and stays,
+    /// including a code typed by hand. A code that does not start with its number is left.
+    /// </summary>
+    private static string Renumbered(string code, int number)
+    {
+        var digits = 0;
+        while (digits < code.Length && char.IsAsciiDigit(code[digits]))
+        {
+            digits++;
+        }
+
+        return digits == 0
+            ? code
+            : number.ToString("D2", CultureInfo.InvariantCulture) + code[digits..];
+    }
 
     private IQueryable<ShiftReport> Query() =>
         db.Set<ShiftReport>()

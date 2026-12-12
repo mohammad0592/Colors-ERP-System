@@ -1820,7 +1820,7 @@ The operators do **not** get this screen. Each of them gets a small screen showi
 
 ## 19. The next round
 
-Fifty-five changes, from watching the factory use the system. They are written here rather
+Fifty-six changes, from watching the factory use the system. They are written here rather
 than kept in a message so none of them is lost, and so the decisions behind them are
 recorded next to the rules they change.
 
@@ -2311,8 +2311,8 @@ extruder — the shift the factory begins a new run of roll numbers on.
   to the shift that started it. The counter still records when it was put back and by
   whom — the person who opened the shift.
 - A starting shift without the extruder is refused: there would be nothing to start again.
-- It is decided when the shift is opened, not afterwards. Ticking it later would put the
-  count back in the middle of a shift whose rolls are already numbered.
+- It is decided when the shift is opened. It can still be changed while that shift is the
+  one being worked, and the shift's rolls are then numbered again to match (19.56).
 
 ### 19.17 A roll is its recipe; the product is named at the thermo
 
@@ -3513,6 +3513,45 @@ code and its QR, as before (19.28).
 kind of roll and a kind has one code; deleting one leaves the rolls made with it as they are.
 
 **Tables added:** `RollGeneralCodes`. **Columns added:** `Rolls.GeneralCode`.
+
+
+### 19.56 The starting shift can be changed on the shift being worked
+
+**Built.** On the **Shifts** tab the button that opens a shift's record now says **Edit**
+(a closed shift still says *View*). In the shift window, the extruder's line has a button
+to **make it a starting shift** or say it is **not a starting shift** — so a supervisor who
+forgot to tick the box when opening the shift, or ticked it by mistake, can put it right.
+
+**Only the shift being worked.** The open shift, not a closed one nor one reopened to be
+corrected. Changing an older shift would renumber every roll made since, across shifts
+whose labels are long on the rolls.
+
+**The rolls are numbered again.** Every roll of the shift, cancelled and scrapped ones too,
+since each took a number:
+
+- **Made a starting shift:** they become 01, 02, 03… in the order they were logged.
+- **No longer a starting shift:** they carry on from the last roll logged before the
+  shift, as they would have if the box had never been ticked.
+
+The next roll logged carries on from the shift's last. Only the number at the front of each
+roll code changes — `05N1212261030-White` becomes `01N1212261030-White`; the recipe, out time
+and colour are the roll's and stay, a code typed by hand included.
+
+**The labels.** Each renumbered roll's barcode changes with its code (one code, 19.12). The
+old label **stops working** — scanned, it says it was replaced — and the new labels are sent
+to the **Print Queue** together, to be printed and stuck on in place of the old ones. An
+older roll with a separate R-barcode keeps it.
+
+**Refused when:**
+
+- **A roll of the shift has gone into the thermo.** Its code is printed on bag labels
+  already, and those cannot be called back.
+- **A new code would repeat one already used** — by another roll, or by a label printed
+  before. Only possible with two rolls out in the same minute in the same recipe and
+  colour; changing one's out time clears it.
+
+The roll counter is locked while the rolls are numbered again, so a roll logged on a tablet
+at that moment waits and then takes the next number.
 
 ---
 ---

@@ -269,6 +269,16 @@ export const shiftReportsApi = {
       body: {},
     }),
 
+  /**
+   * The extruder's starting-shift mark, changed while the shift is worked. The shift's
+   * rolls are numbered again to match and their new labels queued (section 19.56).
+   */
+  setStartingShift: (id: number, isStartingShift: boolean): Promise<ShiftReportDto> =>
+    apiRequest<ShiftReportDto>(`/api/shift-reports/${String(id)}/starting-shift`, {
+      method: 'PUT',
+      body: { isStartingShift },
+    }),
+
   /** Administrator only, and the reason is kept on the record. */
   reopen: (id: number, reason: string): Promise<ShiftReportDto> =>
     apiRequest<ShiftReportDto>(`/api/shift-reports/${String(id)}/reopen`, {

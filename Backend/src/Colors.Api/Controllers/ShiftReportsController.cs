@@ -153,6 +153,21 @@ public class ShiftReportsController(IShiftReportService reports) : ApiController
         return ToResponse(await reports.CloseAsync(id, CurrentUserId(), cancellationToken));
     }
 
+    /// <summary>
+    /// Changes whether the open shift is the extruder's starting shift, and numbers its
+    /// rolls again to match (specification section 19.56).
+    /// </summary>
+    [HttpPut("{id:int}/starting-shift")]
+    [Authorize(Roles = CanRun)]
+    public async Task<IActionResult> SetStartingShift(
+        int id,
+        SetStartingShiftRequest request,
+        CancellationToken cancellationToken)
+    {
+        return ToResponse(await reports.SetStartingShiftAsync(
+            id, request.IsStartingShift, CurrentUserId(), cancellationToken));
+    }
+
     /// <summary>Reopens a closed shift. Administrator only, and the reason is kept.</summary>
     [HttpPost("{id:int}/reopen")]
     [Authorize(Roles = RoleNames.Administrator)]

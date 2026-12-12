@@ -224,7 +224,7 @@ export function ShiftsPage(): ReactElement {
                 <td className="px-4 py-3">
                   <div className="flex justify-end gap-2">
                     <Action
-                      label={report.canEdit ? t('shifts.openReport') : t('common.view')}
+                      label={report.canEdit ? t('shifts.edit') : t('common.view')}
                       onClick={() => {
                         open.mutate(report.id);
                       }}

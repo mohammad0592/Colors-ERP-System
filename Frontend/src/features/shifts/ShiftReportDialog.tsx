@@ -171,6 +171,37 @@ export function ShiftReportDialog({
               </select>
             </div>
 
+            {/* The starting-shift mark can still change while the shift is worked; the
+                shift's rolls are numbered again to match (section 19.56). */}
+            {line.makesRolls && report.status === 'Open' && !locked && (
+              <button
+                type="button"
+                disabled={isSaving}
+                className="min-h-touch rounded-control border border-line px-3 text-sm font-medium text-ink-soft transition-colors hover:border-brand-200 hover:bg-brand-50 hover:text-brand-700"
+                onClick={() => {
+                  const making = !line.isStartingShift;
+                  setConfirm({
+                    title: making
+                      ? t('shifts.makeStartingShiftTitle')
+                      : t('shifts.unmakeStartingShiftTitle'),
+                    message: making
+                      ? t('shifts.makeStartingShiftNote')
+                      : t('shifts.unmakeStartingShiftNote'),
+                    confirmLabel: making
+                      ? t('shifts.makeStartingShift')
+                      : t('shifts.unmakeStartingShift'),
+                    onConfirm: () => {
+                      void run(() => shiftReportsApi.setStartingShift(report.id, making));
+                    },
+                  });
+                }}
+              >
+                {line.isStartingShift
+                  ? t('shifts.unmakeStartingShift')
+                  : t('shifts.makeStartingShift')}
+              </button>
+            )}
+
             {/* A line with nothing recorded can come off the shift — the usual reason
                 is that it turned out not to run. */}
             {!locked && report.lines.length > 1 && line.workers.length === 0 && (

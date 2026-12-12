@@ -316,6 +316,15 @@ export const en = {
   'shifts.startingShiftNote':
     'Roll numbers start again at 01 when this shift opens. Leave it off to carry on counting from the last shift.',
   'shifts.startingShiftBadge': 'Starting shift — roll numbers from 01',
+  'shifts.edit': 'Edit',
+  'shifts.makeStartingShift': 'Make it a starting shift',
+  'shifts.unmakeStartingShift': 'Not a starting shift',
+  'shifts.makeStartingShiftTitle': 'Make this the starting shift?',
+  'shifts.unmakeStartingShiftTitle': 'Stop this being the starting shift?',
+  'shifts.makeStartingShiftNote':
+    'This shift’s rolls are numbered again from 01, and the next roll carries on from them. Their new labels go to the Print Queue; the old labels stop working, so stick the new ones on.',
+  'shifts.unmakeStartingShiftNote':
+    'This shift’s rolls are numbered again, carrying on from the last roll of the shift before. Their new labels go to the Print Queue; the old labels stop working, so stick the new ones on.',
   'rolls.nextNumberHint':
     "Starts again at 01 when a shift is opened as the extruder's starting shift.",
   'refusal.shift.startingNeedsExtruder':
@@ -1028,7 +1037,6 @@ export const en = {
   'shifts.openShiftBtn': 'Open shift',
   'shifts.reopenShiftBtn': 'Reopen shift',
   'shifts.removeLine': 'Remove line',
-  'shifts.openReport': 'Open report',
   'shifts.closeThis': 'Close this shift?',
   'shifts.discardThis': 'Discard this shift?',
   'thermo.nothingToCount': 'Nothing is waiting to be counted.',
@@ -1202,6 +1210,14 @@ export const en = {
     'A closed shift is part of the record and is kept for ever.',
   'refusal.shift.closedReopenFirst':
     'This shift is closed. An administrator must reopen it before anything can change.',
+  'refusal.shift.startingShiftOpenOnly':
+    'Only the shift being worked can be made a starting shift or stop being one.',
+  'refusal.shift.startingShiftNeedsExtruder':
+    'A starting shift needs the extruder: there would be no roll numbers to start again.',
+  'refusal.shift.startingShiftRollFormed':
+    'Roll {0} has gone into the thermo, so its code is on bag labels already. The shift’s rolls cannot be numbered again.',
+  'refusal.shift.startingShiftCodeTaken':
+    'Numbering the rolls again would give a roll the code {0}, which is already used. Change that roll’s out time first.',
   'refusal.shift.downtimeNegative': 'Downtime cannot be negative.',
   'refusal.shift.downtimeTooLong':
     'Downtime is longer than the shift itself. Check the hours.',

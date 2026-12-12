@@ -1,5 +1,7 @@
 using Colors.Application.Features.Production;
 using Colors.Application.Features.ShiftReports;
+using Colors.Domain.Common;
+using Colors.Domain.Entities.Production;
 using Colors.Domain.Entities.Recipes;
 using Colors.Domain.Enums;
 using Colors.Infrastructure.Persistence;
@@ -154,5 +156,151 @@ public class StartingShiftTests(DatabaseFixture fixture)
 
         Assert.Equal("shift.startingNeedsExtruder", opened.MessageCode);
         Assert.Equal(before, (await Production(db).GetRollNumberAsync()).NextNumber);
+    }
+
+    /// <summary>A shift opened after the factory's one, with two rolls logged on it (19.56).</summary>
+    private static async Task<(FactoryData.Ids Ids, ShiftReportDto Shift, int ExtruderLine, int ThermoLine, int RecipeId, int ColourId)>
+        ShiftWithRollsAsync(ColorsDbContext db, string suffix, string familyCode, bool startingShift)
+    {
+        var (ids, nextShiftId, day, extruder, thermo) = await ReadyForNextShiftAsync(db, suffix);
+        var opened = await Shifts(db).OpenAsync(
+            new OpenShiftReportRequest(day, nextShiftId, ids.UserId, [extruder, thermo], ExtruderStartingShift: startingShift),
+            ids.UserId);
+        Assert.True(opened.IsSuccess, opened.Message);
+
+        // A recipe code of its own, so no other test's roll can hold the codes these get.
+        var family = new RecipeFamily
+        {
+            Name = $"Family {suffix}",
+            Code = familyCode,
+            Versions =
+            [
+                new RecipeVersion
+                {
+                    RecipeNumber = TestSequences.NextRecipeNumber(),
+                    VersionNumber = 1,
+                    Status = RecipeVersionStatus.Current,
+                    CreatedByUserId = ids.UserId,
+                    CreatedAt = DateTimeOffset.UtcNow,
+                },
+            ],
+        };
+        db.RecipeFamilies.Add(family);
+        await db.SaveChangesAsync();
+        var colour = await TestSequences.ColourAsync(db);
+        var extruderLine = opened.Value!.Lines.Single(l => l.ProductionLineId == extruder).Id;
+        var thermoLine = opened.Value.Lines.Single(l => l.ProductionLineId == thermo).Id;
+
+        for (var i = 0; i < 2; i++)
+        {
+            var roll = await Production(db).CreateRollAsync(
+                new CreateRollRequest(extruderLine, family.Versions[0].Id, colour.Id, null, DateTimeOffset.UtcNow.AddMinutes(-10 + i), null),
+                ids.UserId);
+            Assert.True(roll.IsSuccess, roll.Message);
+        }
+
+        return (ids, opened.Value, extruderLine, thermoLine, family.Versions[0].Id, colour.Id);
+    }
+
+    private static Task<List<Roll>> RollsOfAsync(ColorsDbContext db, int extruderLine) =>
+        db.Rolls.AsNoTracking().Where(r => r.Batch.ShiftLineId == extruderLine).OrderBy(r => r.Id).ToListAsync();
+
+    [Fact]
+    public async Task Ticking_the_starting_shift_later_numbers_its_rolls_again_and_queues_their_labels()
+    {
+        await using var db = fixture.CreateContext();
+        var before = (await Production(db).GetRollNumberAsync()).NextNumber;
+
+        try
+        {
+            var (ids, shift, extruderLine, _, recipeId, colourId) = await ShiftWithRollsAsync(db, "STS4", "SQA", startingShift: false);
+            var logged = await RollsOfAsync(db, extruderLine);
+            var oldBarcodes = logged.Select(r => RollCode.AsBarcode(r.RollCode)).ToList();
+
+            var made = await Shifts(db).SetStartingShiftAsync(shift.Id, true, ids.UserId);
+
+            Assert.True(made.IsSuccess, made.Message);
+            Assert.True(made.Value!.Lines.Single(l => l.Id == extruderLine).IsStartingShift);
+            db.ChangeTracker.Clear();
+            var renumbered = await RollsOfAsync(db, extruderLine);
+            Assert.Equal([1, 2], renumbered.Select(r => r.RollNumber));
+            Assert.StartsWith("01SQA", renumbered[0].RollCode, StringComparison.Ordinal);
+            Assert.StartsWith("02SQA", renumbered[1].RollCode, StringComparison.Ordinal);
+            // Everything after the number is the roll's own and stays.
+            Assert.Equal(logged[0].RollCode[logged[0].RollCode.IndexOf('S', StringComparison.Ordinal)..], renumbered[0].RollCode[2..]);
+
+            // The old labels stop working; the new ones name the same rolls and are queued.
+            var old = await db.Barcodes.AsNoTracking().Where(b => oldBarcodes.Contains(b.Value)).ToListAsync();
+            Assert.All(old, b => Assert.False(b.IsActive));
+            var fresh = renumbered.Select(r => RollCode.AsBarcode(r.RollCode)).ToList();
+            var active = await db.Barcodes.AsNoTracking().Where(b => fresh.Contains(b.Value) && b.IsActive).ToListAsync();
+            Assert.Equal(2, active.Count);
+            var job = await db.PrintJobs.AsNoTracking().OrderByDescending(j => j.Id).FirstAsync();
+            Assert.Equal(fresh.OrderBy(v => v), job.Barcodes.OrderBy(v => v));
+
+            // The next roll carries on from them.
+            Assert.Equal(3, (await Production(db).GetRollNumberAsync()).NextNumber);
+            var third = await Production(db).CreateRollAsync(
+                new CreateRollRequest(extruderLine, recipeId, colourId, null, DateTimeOffset.UtcNow.AddMinutes(-5), null),
+                ids.UserId);
+            Assert.Equal(3, third.Value!.RollNumber);
+
+            // Taken off again: the shift carries on from the last roll logged before it.
+            var lastBefore = await db.Rolls.AsNoTracking()
+                .Where(r => r.Batch.ShiftLineId != extruderLine)
+                .OrderByDescending(r => r.Id)
+                .Select(r => r.RollNumber)
+                .FirstAsync();
+            var unmade = await Shifts(db).SetStartingShiftAsync(shift.Id, false, ids.UserId);
+
+            Assert.True(unmade.IsSuccess, unmade.Message);
+            db.ChangeTracker.Clear();
+            Assert.Equal(
+                [lastBefore + 1, lastBefore + 2, lastBefore + 3],
+                (await RollsOfAsync(db, extruderLine)).Select(r => r.RollNumber));
+            Assert.Equal(lastBefore + 4, (await Production(db).GetRollNumberAsync()).NextNumber);
+        }
+        finally
+        {
+            await RestoreAsync(db, before);
+        }
+    }
+
+    [Fact]
+    public async Task A_shift_whose_rolls_went_into_the_thermo_or_that_is_closed_keeps_its_numbers()
+    {
+        await using var db = fixture.CreateContext();
+        var before = (await Production(db).GetRollNumberAsync()).NextNumber;
+
+        try
+        {
+            var (ids, shift, extruderLine, thermoLine, _, _) = await ShiftWithRollsAsync(db, "STS5", "SQB", startingShift: false);
+            var logged = await RollsOfAsync(db, extruderLine);
+
+            // A closed shift is not the one being worked.
+            var closed = await Shifts(db).SetStartingShiftAsync(ids.ShiftReportId, true, ids.UserId);
+            Assert.Equal("shift.startingShiftOpenOnly", closed.MessageCode);
+
+            // A roll at the thermo: its code is on bag labels already.
+            db.ThermoProductions.Add(new ThermoProduction
+            {
+                RollId = logged[1].Id,
+                ShiftLineId = thermoLine,
+                OperatorUserId = ids.UserId,
+                StartedAt = DateTimeOffset.UtcNow,
+            });
+            await db.SaveChangesAsync();
+
+            var refused = await Shifts(db).SetStartingShiftAsync(shift.Id, true, ids.UserId);
+
+            Assert.Equal("shift.startingShiftRollFormed", refused.MessageCode);
+            db.ChangeTracker.Clear();
+            Assert.Equal(logged.Select(r => r.RollCode), (await RollsOfAsync(db, extruderLine)).Select(r => r.RollCode));
+            Assert.False((await db.ShiftLines.AsNoTracking().SingleAsync(l => l.Id == extruderLine)).IsStartingShift);
+        }
+        finally
+        {
+            await RestoreAsync(db, before);
+        }
     }
 }

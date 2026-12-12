@@ -323,6 +323,15 @@ export const ar: Record<TranslationKey, string> = {
   'shifts.startingShiftNote':
     'تبدأ أرقام الرولات من 01 عند فتح هذه الوردية. اتركها غير محددة لمتابعة العدّ من الوردية السابقة.',
   'shifts.startingShiftBadge': 'وردية بداية — الرولات من 01',
+  'shifts.edit': 'تعديل',
+  'shifts.makeStartingShift': 'اجعلها وردية بداية',
+  'shifts.unmakeStartingShift': 'ليست وردية بداية',
+  'shifts.makeStartingShiftTitle': 'جعل هذه الوردية وردية البداية؟',
+  'shifts.unmakeStartingShiftTitle': 'إلغاء كون هذه الوردية وردية البداية؟',
+  'shifts.makeStartingShiftNote':
+    'تُرقّم رولات هذه الوردية من جديد بدءاً من 01، ويكمل الرول التالي بعدها. تذهب ملصقاتها الجديدة إلى قائمة الطباعة؛ وتتوقف الملصقات القديمة عن العمل، فألصق الجديدة.',
+  'shifts.unmakeStartingShiftNote':
+    'تُرقّم رولات هذه الوردية من جديد، استكمالاً من آخر رول في الوردية السابقة. تذهب ملصقاتها الجديدة إلى قائمة الطباعة؛ وتتوقف الملصقات القديمة عن العمل، فألصق الجديدة.',
   'rolls.nextNumberHint': 'يبدأ من 01 عند فتح وردية بداية للبثق.',
   'refusal.shift.startingNeedsExtruder':
     'وردية البداية تعيد ترقيم رولات البثق، لذا يجب أن يكون خط البثق من الخطوط المختارة.',
@@ -1018,7 +1027,6 @@ export const ar: Record<TranslationKey, string> = {
   'shifts.openShiftBtn': 'فتح الوردية',
   'shifts.reopenShiftBtn': 'إعادة فتح الوردية',
   'shifts.removeLine': 'إزالة الخط',
-  'shifts.openReport': 'فتح التقرير',
   'shifts.closeThis': 'إغلاق هذه الوردية؟',
   'shifts.discardThis': 'تجاهل هذه الوردية؟',
   'thermo.nothingToCount': 'لا يوجد ما ينتظر العدّ.',
@@ -1174,6 +1182,14 @@ export const ar: Record<TranslationKey, string> = {
   'refusal.shift.closedIsKept': 'الوردية المغلقة جزء من السجل وتُحفظ دائماً.',
   'refusal.shift.closedReopenFirst':
     'هذه الوردية مغلقة. على المدير إعادة فتحها قبل تغيير أي شيء.',
+  'refusal.shift.startingShiftOpenOnly':
+    'الوردية الجارية فقط يمكن جعلها وردية بداية أو إلغاء ذلك.',
+  'refusal.shift.startingShiftNeedsExtruder':
+    'وردية البداية تحتاج خط الإكسترودر: لن تكون هناك أرقام رولات لتبدأ من جديد.',
+  'refusal.shift.startingShiftRollFormed':
+    'الرول {0} دخل الثيرمو، فرمزه مطبوع على ملصقات الأكياس بالفعل. لا يمكن ترقيم رولات الوردية من جديد.',
+  'refusal.shift.startingShiftCodeTaken':
+    'إعادة ترقيم الرولات ستعطي رولاً الرمز {0}، وهو مستخدم بالفعل. عدّل وقت خروج ذلك الرول أولاً.',
   'refusal.shift.downtimeNegative': 'لا يمكن أن يكون التوقف بالسالب.',
   'refusal.shift.downtimeTooLong': 'التوقف أطول من الوردية نفسها. راجع الساعات.',
   'refusal.shift.hasWork':

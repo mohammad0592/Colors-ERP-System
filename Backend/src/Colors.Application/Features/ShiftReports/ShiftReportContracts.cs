@@ -66,6 +66,9 @@ public sealed record ShiftLineDto(
     DateTimeOffset? DoneAt = null,
     string? DoneByName = null);
 
+/// <summary>The extruder's starting-shift mark, changed after the shift was opened (19.56).</summary>
+public sealed record SetStartingShiftRequest(bool IsStartingShift);
+
 /// <summary>Everything recorded for one line while the shift runs. Times are "HH:mm".</summary>
 public sealed record UpdateShiftLineRequest(
     string? ProductionStartTime,
@@ -265,6 +268,16 @@ public interface IShiftReportService
     /// <summary>Ends the shift and every line on it. Nothing more may be posted afterwards.</summary>
     Task<Result<ShiftReportDto>> CloseAsync(
         int id,
+        int userId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Marks the open shift's extruder as a starting shift or takes the mark off, and
+    /// numbers the shift's rolls again to match (specification section 19.56).
+    /// </summary>
+    Task<Result<ShiftReportDto>> SetStartingShiftAsync(
+        int id,
+        bool isStartingShift,
         int userId,
         CancellationToken cancellationToken = default);
 
