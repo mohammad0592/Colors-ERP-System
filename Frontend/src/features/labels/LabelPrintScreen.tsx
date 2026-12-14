@@ -192,65 +192,69 @@ export function LabelPrintScreen({
 
         {labels.data !== undefined && labels.data.length > 0 && (
           <>
+            {/* The buttons first, above the labels: a run of bags prints a dozen or more
+                labels, and the button was a long scroll down past all of them. */}
+            <div className="no-print mb-4 border-b border-line pb-4">
+              {error !== null && (
+                <p
+                  role="alert"
+                  className="no-print mb-4 rounded-control border border-s-4 border-bad/30 border-s-bad bg-bad-soft px-4 py-3 text-sm font-medium text-bad"
+                >
+                  {error}
+                </p>
+              )}
+
+              {direct ? (
+                <button
+                  type="button"
+                  className="no-print btn-primary"
+                  disabled={!allReady}
+                  onClick={printHere}
+                >
+                  {many
+                    ? `Print all ${String(labels.data.length)} labels`
+                    : t('labels.printThis')}
+                </button>
+              ) : sent ? (
+                <div className="no-print">
+                  <p className="mb-3 rounded-control border border-s-4 border-ok/30 border-s-ok bg-ok-soft px-4 py-3 text-sm font-medium text-ok">
+                    {t('print.sent')}
+                  </p>
+                  <button type="button" className="btn-primary" onClick={onClose}>
+                    {t('common.close')}
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className="no-print btn-primary"
+                    disabled={sending}
+                    onClick={() => {
+                      void sendToPrinter();
+                    }}
+                  >
+                    {sending ? t('print.sending') : t('print.sendToPrinter')}
+                  </button>
+                  <button
+                    type="button"
+                    className="no-print mt-3 w-full text-center text-sm font-medium text-brand-700 hover:underline"
+                    onClick={printHere}
+                  >
+                    {t('print.printHere')}
+                  </button>
+                </>
+              )}
+              <p className="no-print mt-2 text-xs text-ink-muted">
+                4 × 4 in (102 × 102 mm), one to a page. Reprinting is allowed.
+              </p>
+            </div>
+
             <div className="label-sheets">
               {labels.data.map((label) => (
                 <LabelSheet key={label.barcode} label={label} onReady={markReady} />
               ))}
             </div>
-
-            {error !== null && (
-              <p
-                role="alert"
-                className="no-print mb-4 rounded-control border border-s-4 border-bad/30 border-s-bad bg-bad-soft px-4 py-3 text-sm font-medium text-bad"
-              >
-                {error}
-              </p>
-            )}
-
-            {direct ? (
-              <button
-                type="button"
-                className="no-print btn-primary"
-                disabled={!allReady}
-                onClick={printHere}
-              >
-                {many
-                  ? `Print all ${String(labels.data.length)} labels`
-                  : t('labels.printThis')}
-              </button>
-            ) : sent ? (
-              <div className="no-print">
-                <p className="mb-3 rounded-control border border-s-4 border-ok/30 border-s-ok bg-ok-soft px-4 py-3 text-sm font-medium text-ok">
-                  {t('print.sent')}
-                </p>
-                <button type="button" className="btn-primary" onClick={onClose}>
-                  {t('common.close')}
-                </button>
-              </div>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  className="no-print btn-primary"
-                  disabled={sending}
-                  onClick={() => {
-                    void sendToPrinter();
-                  }}
-                >
-                  {sending ? t('print.sending') : t('print.sendToPrinter')}
-                </button>
-                <button
-                  type="button"
-                  className="no-print mt-3 w-full text-center text-sm font-medium text-brand-700 hover:underline"
-                  onClick={printHere}
-                >
-                  {t('print.printHere')}
-                </button>
-              </>
-            )}
-            <p className="no-print mt-2 text-xs text-ink-muted">
-              4 × 4 in (102 × 102 mm), one to a page. Reprinting is allowed.
-            </p>
           </>
         )}
       </div>
