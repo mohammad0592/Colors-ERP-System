@@ -1820,7 +1820,7 @@ The operators do **not** get this screen. Each of them gets a small screen showi
 
 ## 19. The next round
 
-Fifty-eight changes, from watching the factory use the system. They are written here rather
+Fifty-nine changes, from watching the factory use the system. They are written here rather
 than kept in a message so none of them is lost, and so the decisions behind them are
 recorded next to the rules they change.
 
@@ -3597,6 +3597,28 @@ The file now has **two sheets**:
 Times are written in the factory's clock, taken from the browser that asks for the file, as
 the extruder's export does.
 
+
+### 19.59 A ticket is started with the materials it will issue
+
+**Built.** The store keeps far more materials than a shift takes — every colourant, every
+agent, every bag size — and a draft ticket (19.53) listed all of them, so the storekeeper
+scrolled past rows he never fills to find the two he was weighing. Now the **Issue
+material** window asks, after the kind of ticket and the line, **which materials are going
+out**: the materials of that kind, each with what is in store, to tick. **Start the ticket**
+waits until at least one is ticked.
+
+The ticket opens on the page with **those materials only**. On it:
+
+- **Add a material** — one forgotten when the ticket was started, from the rest of that kind.
+- **×** beside a material takes it off the ticket, and what was typed for it with it.
+- **Save** keeps every material on the ticket, weighed or not, so a draft opened again the
+  next morning still lists what was picked. **Issue** sends only those with a figure, as
+  before; one left empty goes out of nothing and leaves the ticket.
+
+Raw material on a raw ticket and packing on a packing ticket, as ever — the server refuses
+a material of the other kind when the ticket is started, as it does when it is saved. A
+draft started before this change opens with no material on it, and the materials are added
+from **Add a material**.
 
 ---
 

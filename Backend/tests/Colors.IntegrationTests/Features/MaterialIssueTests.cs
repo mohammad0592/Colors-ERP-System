@@ -557,4 +557,45 @@ public class MaterialIssueTests(DatabaseFixture fixture)
         Assert.True(closed.IsSuccess, closed.Message);
         Assert.False(await db.MaterialIssueTickets.AnyAsync(t => t.Id == draft.Id));
     }
+
+    [Fact]
+    public async Task A_ticket_starts_with_the_materials_picked_and_keeps_them_until_issued()
+    {
+        // The store keeps far more than a shift takes; the storekeeper picks what is going out
+        // as he starts the ticket, and only those are on it (section 19.59).
+        await using var db = fixture.CreateContext();
+        var ids = await FactoryData.CreateAsync(db, "DRF4");
+        await StockUp(db, ids.GppsId, ids.UserId, 500m);
+        await StockUp(db, ids.TalcId, ids.UserId, 50m);
+        var service = NewService(db);
+
+        // Only the ticket's own kind: bags have no place on a raw ticket.
+        var wrongKind = await service.StartAsync(
+            new StartIssueTicketRequest(ids.ShiftLineId, IsPacking: false, MaterialIds: [ids.GppsId, ids.LargeBagsId]), ids.UserId);
+        Assert.Equal("issue.draftIsRaw", wrongKind.MessageCode);
+
+        var started = await service.StartAsync(
+            new StartIssueTicketRequest(ids.ShiftLineId, IsPacking: false, MaterialIds: [ids.GppsId, ids.TalcId, ids.GppsId]), ids.UserId);
+        Assert.True(started.IsSuccess, started.Message);
+        Assert.Equal(
+            new[] { ids.GppsId, ids.TalcId }.Order(),
+            started.Value!.DraftLines!.Select(l => l.MaterialId).Order());
+        Assert.All(started.Value.DraftLines!, l => Assert.Equal(0m, l.Quantity));
+
+        // Saved with only one weighed: the other stays on the draft, still to be filled.
+        var saved = await service.SaveDraftAsync(
+            started.Value.Id,
+            new SaveIssueDraftRequest(null, [new IssueLineRequest(ids.GppsId, 120m), new IssueLineRequest(ids.TalcId, 0m)]));
+        Assert.True(saved.IsSuccess, saved.Message);
+        Assert.Equal(2, saved.Value!.DraftLines!.Count);
+
+        // Issued: only what has a figure goes out.
+        var issued = await service.IssueDraftAsync(
+            started.Value.Id,
+            new SaveIssueDraftRequest(null, [new IssueLineRequest(ids.GppsId, 120m), new IssueLineRequest(ids.TalcId, 0m)]),
+            ids.UserId);
+        Assert.True(issued.IsSuccess, issued.Message);
+        Assert.Equal(ids.GppsId, issued.Value!.Lines.Single().MaterialId);
+        Assert.Equal(50m, await Balance(db, ids.TalcId));
+    }
 }

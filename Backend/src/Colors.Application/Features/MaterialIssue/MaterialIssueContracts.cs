@@ -95,9 +95,20 @@ public sealed record IssueDraftLineDto(
 /// Starts a ticket (section 19.53): its kind and its line only. It is given its number, and
 /// nothing leaves the store until it is filled and issued.
 /// </summary>
-public sealed record StartIssueTicketRequest(int ShiftLineId, bool IsPacking, string? Notes = null);
+// MaterialIds: the materials the storekeeper is going to issue, picked as the ticket is
+// started (section 19.59) — the store keeps far more than a shift ever takes, and a ticket
+// listing all of them is mostly empty rows. Each starts on the draft with nothing typed.
+public sealed record StartIssueTicketRequest(
+    int ShiftLineId,
+    bool IsPacking,
+    string? Notes = null,
+    IReadOnlyList<int>? MaterialIds = null);
 
-/// <summary>What is on a draft ticket — kept as typed, or issued.</summary>
+/// <summary>
+/// What is on a draft ticket — kept as typed, or issued. Saved, a material with nothing typed
+/// yet stays on the draft, so the materials picked for it are still there tomorrow; issued,
+/// only those with a figure go out.
+/// </summary>
 public sealed record SaveIssueDraftRequest(string? Notes, IReadOnlyList<IssueLineRequest> Lines);
 
 /// <summary>Cancels a ticket issued by mistake, with why (section 19.27).</summary>

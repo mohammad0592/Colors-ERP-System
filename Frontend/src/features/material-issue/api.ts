@@ -137,7 +137,12 @@ export const materialIssueApi = {
     apiRequest<IssueTicketDto>('/api/material-issue', { method: 'POST', body }),
 
   /** Starts an empty ticket — its kind and line only; numbered now (section 19.53). */
-  start: (body: { shiftLineId: number; isPacking: boolean }): Promise<IssueTicketDto> =>
+  start: (body: {
+    shiftLineId: number;
+    isPacking: boolean;
+    /** The materials picked to issue; each starts on the draft empty (section 19.59). */
+    materialIds: number[];
+  }): Promise<IssueTicketDto> =>
     apiRequest<IssueTicketDto>('/api/material-issue/start', { method: 'POST', body }),
 
   /** Keeps what is typed on a draft, without touching the store. */

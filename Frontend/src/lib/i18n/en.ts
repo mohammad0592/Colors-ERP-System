@@ -723,7 +723,14 @@ export const en = {
   'issue.whichMix': 'Which mix it is for…',
   'issue.startTicket': 'Start the ticket',
   'issue.startExplain':
-    'The ticket is given its number and opens on the page, empty. Fill in what is going out, then issue it — nothing leaves the store until then.',
+    'The ticket is given its number and opens on the page with the materials ticked here. Fill in what is going out, then issue it — nothing leaves the store until then.',
+  'issue.chooseMaterials': 'Materials to issue',
+  'issue.noMaterialsOfKind': 'There is no material of this kind in the store.',
+  'issue.inStore': 'in store',
+  'issue.addMaterial': 'Add a material',
+  'issue.removeMaterial': 'Take off the ticket',
+  'issue.noMaterialsOnTicket':
+    'No material on this ticket yet. Add the ones going out below.',
   'issue.draft': 'Draft',
   'issue.fillIn': 'Fill in',
   'issue.draftEmpty': 'This ticket is empty. Fill in what is going out, then issue it.',

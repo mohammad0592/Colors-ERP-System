@@ -22,6 +22,9 @@ interface DraftTicketPanelProps {
 /**
  * A ticket started but not yet issued, filled in on the page (specification section 19.53).
  *
+ * It lists the materials picked when it was started (section 19.59), not the whole store; a
+ * material forgotten then can be added here, and one not needed after all taken off.
+ *
  * It already has its number, its kind and its line. The storekeeper types what is going
  * out — raw material weighed, packing counted and weighed (section 19.39), recycled
  * material scanned container by container (section 19.48) — and can save it as he goes:
@@ -39,8 +42,14 @@ export function DraftTicketPanel({
 }: DraftTicketPanelProps): ReactElement {
   const { t } = useTranslation();
   const packing = ticket.isPacking;
-  const materials = stock.filter((material) => material.issuedOnTickets !== packing);
+  const ofKind = stock.filter((material) => material.issuedOnTickets !== packing);
   const drafted = ticket.draftLines ?? [];
+  // The materials on this ticket, kept in the store's own order.
+  const [chosen, setChosen] = useState<number[]>(() =>
+    drafted.map((line) => line.materialId),
+  );
+  const materials = ofKind.filter((material) => chosen.includes(material.materialId));
+  const addable = ofKind.filter((material) => !chosen.includes(material.materialId));
   const byMaterial = new Map(drafted.map((line) => [line.materialId, line]));
 
   const typed = (value: number | null | undefined): string =>
@@ -90,37 +99,54 @@ export function DraftTicketPanel({
     };
   }, [savedKey]);
 
-  const lines: MeasuredLine[] = packing
-    ? materials
-        .map((material) => ({
-          materialId: material.materialId,
-          quantity: 0,
-          count: figure(counts[material.materialId]),
-          weight: figure(weights[material.materialId]),
-        }))
-        .filter((line) => line.count !== null || line.weight !== null)
-    : materials
-        .map((material) =>
-          material.isRecycled
-            ? {
-                materialId: material.materialId,
-                quantity: picked.reduce((sum, p) => sum + (Number(p.weight) || 0), 0),
-                containers: picked.map((p) => ({
-                  containerId: p.container.id,
-                  weight: Number(p.weight) || 0,
-                })),
-              }
-            : {
-                materialId: material.materialId,
-                quantity: figure(quantities[material.materialId]) ?? 0,
-              },
-        )
-        .filter((line) => line.quantity > 0);
+  // Every material on the ticket, typed or not: saved as it stands, so one picked but not
+  // yet weighed is still on the draft when it is opened again.
+  const onTicket: MeasuredLine[] = packing
+    ? materials.map((material) => ({
+        materialId: material.materialId,
+        quantity: 0,
+        count: figure(counts[material.materialId]),
+        weight: figure(weights[material.materialId]),
+      }))
+    : materials.map((material) =>
+        material.isRecycled
+          ? {
+              materialId: material.materialId,
+              quantity: picked.reduce((sum, p) => sum + (Number(p.weight) || 0), 0),
+              containers: picked.map((p) => ({
+                containerId: p.container.id,
+                weight: Number(p.weight) || 0,
+              })),
+            }
+          : {
+              materialId: material.materialId,
+              quantity: figure(quantities[material.materialId]) ?? 0,
+            },
+      );
+  // What goes out when it is issued: only the materials with a figure.
+  const lines = onTicket.filter((line) =>
+    packing ? line.count !== null || line.weight !== null : line.quantity > 0,
+  );
 
-  const body = (): { notes: string | null; lines: MeasuredLine[] } => ({
+  const body = (all: boolean): { notes: string | null; lines: MeasuredLine[] } => ({
     notes: notes.trim() === '' ? null : notes.trim(),
-    lines,
+    lines: all ? onTicket : lines,
   });
+
+  /** Off the ticket, and what was typed for it with it. */
+  function remove(materialId: number, isRecycled: boolean): void {
+    setChosen((current) => current.filter((id) => id !== materialId));
+    const without = (current: Record<number, string>): Record<number, string> =>
+      Object.fromEntries(
+        Object.entries(current).filter(([id]) => Number(id) !== materialId),
+      );
+    setQuantities(without);
+    setCounts(without);
+    setWeights(without);
+    if (isRecycled) {
+      setPicked([]);
+    }
+  }
 
   async function run(action: () => Promise<void>): Promise<void> {
     setError(null);
@@ -203,9 +229,22 @@ export function DraftTicketPanel({
                   className="px-3 py-2"
                   colSpan={!packing && material.isRecycled ? 2 : 1}
                 >
+                  <button
+                    type="button"
+                    aria-label={`${t('issue.removeMaterial')} ${material.name}`}
+                    title={t('issue.removeMaterial')}
+                    className="me-2 rounded px-1.5 text-ink-muted hover:bg-bad-soft hover:text-bad"
+                    disabled={saving}
+                    onClick={() => {
+                      remove(material.materialId, material.isRecycled);
+                    }}
+                  >
+                    ×
+                  </button>
                   <span className="font-medium text-ink">{material.name}</span>
                   <span className="ms-2 text-xs text-ink-muted">
-                    {material.currentQuantity} {material.baseUnitSymbol} in store
+                    {material.currentQuantity} {material.baseUnitSymbol}{' '}
+                    {t('issue.inStore')}
                     {packing &&
                       ` · ${material.weighedWhenIssued ? t('issue.byWeight') : t('issue.byCount')}`}
                     {!packing && material.isRecycled && ` · ${t('issue.byContainer')}`}
@@ -283,9 +322,45 @@ export function DraftTicketPanel({
                 )}
               </tr>
             ))}
+            {materials.length === 0 && (
+              <tr>
+                <td colSpan={3} className="px-3 py-4 text-center text-sm text-ink-muted">
+                  {t('issue.noMaterialsOnTicket')}
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
       </div>
+
+      {/* A material forgotten when the ticket was started (section 19.59). */}
+      {addable.length > 0 && (
+        <div className="mb-4 max-w-xl">
+          <label className="field-label" htmlFor={`ticket-add-${String(ticket.id)}`}>
+            {t('issue.addMaterial')}
+          </label>
+          <select
+            id={`ticket-add-${String(ticket.id)}`}
+            className="field-input"
+            value=""
+            disabled={saving}
+            onChange={(event) => {
+              const id = Number(event.target.value);
+              if (id > 0) {
+                setChosen((current) => [...current, id]);
+              }
+            }}
+          >
+            <option value="">{t('action.choose')}</option>
+            {addable.map((material) => (
+              <option key={material.materialId} value={material.materialId}>
+                {material.name} — {material.currentQuantity} {material.baseUnitSymbol}{' '}
+                {t('issue.inStore')}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
 
       <div className="mb-4 max-w-xl">
         <label className="field-label" htmlFor={`ticket-notes-${String(ticket.id)}`}>
@@ -326,7 +401,7 @@ export function DraftTicketPanel({
               tone: 'primary',
               onConfirm: () => {
                 void run(async () => {
-                  onChanged(await materialIssueApi.issue(ticket.id, body()));
+                  onChanged(await materialIssueApi.issue(ticket.id, body(false)));
                 });
               },
             });
@@ -340,7 +415,7 @@ export function DraftTicketPanel({
           disabled={saving}
           onClick={() => {
             void run(async () => {
-              onChanged(await materialIssueApi.saveDraft(ticket.id, body()));
+              onChanged(await materialIssueApi.saveDraft(ticket.id, body(true)));
             });
           }}
         >

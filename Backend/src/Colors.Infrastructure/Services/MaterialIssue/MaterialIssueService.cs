@@ -75,7 +75,7 @@ public class MaterialIssueService(
                 t.Status.ToString(),
                 t.Status == IssueTicketStatus.Open,
                 names.GetValueOrDefault(t.IssuedByUserId, "—"),
-                // A draft has issued nothing; what is typed on it so far is its count.
+                // A draft has issued nothing; the materials on it so far are its count.
                 t.Status == IssueTicketStatus.Draft ? t.DraftLines.Count : t.Lines.Count,
                 t.Lines.Sum(l => l.IssuedQuantity),
                 t.Lines.Sum(l => l.ReturnedQuantity),
@@ -364,6 +364,22 @@ public class MaterialIssueService(
                 + "Choose the extruder line.", "issue.lineTakesNoRaw", shiftLine.ProductionLine.Name);
         }
 
+        // The materials picked to issue (section 19.59): each once, active, and of the
+        // ticket's own kind — raw on a raw ticket, packing on a packing one.
+        var chosen = (request.MaterialIds ?? []).Distinct().ToList();
+        if (chosen.Count > 0)
+        {
+            var fitting = await db.Materials
+                .Where(m => chosen.Contains(m.Id) && m.IsActive && m.Category.IssuedOnTickets == !request.IsPacking)
+                .CountAsync(cancellationToken);
+            if (fitting != chosen.Count)
+            {
+                return request.IsPacking
+                    ? Invalid("This ticket is for packing. Raw material goes on a ticket of its own.", "issue.draftIsPacking")
+                    : Invalid("This ticket is for raw material. Packing goes on a ticket of its own.", "issue.draftIsRaw");
+            }
+        }
+
         // Numbered now, so the paper ticket can be written while the material is weighed.
         var ticket = new MaterialIssueTicket
         {
@@ -374,6 +390,7 @@ public class MaterialIssueService(
             IsPacking = request.IsPacking,
             CreatedAt = timeProvider.GetUtcNow(),
             Notes = Trimmed(request.Notes),
+            DraftLines = chosen.Select(materialId => new MaterialIssueDraftLine { MaterialId = materialId }).ToList(),
         };
 
         db.MaterialIssueTickets.Add(ticket);
@@ -395,7 +412,9 @@ public class MaterialIssueService(
         }
 
         var ticket = draft.Value!;
-        var lines = (request.Lines ?? []).Where(Given).ToList();
+        // Every material on the draft, typed or not: one picked but not yet weighed stays
+        // on it (section 19.59). Only issuing leaves out what has no figure.
+        var lines = (request.Lines ?? []).ToList();
 
         if (lines.Select(l => l.MaterialId).Distinct().Count() != lines.Count)
         {

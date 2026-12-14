@@ -2,6 +2,7 @@ import { useState, type ReactElement } from 'react';
 import { useTranslation } from '../../hooks/useTranslation';
 import { Modal } from '../../components/ui/Modal';
 import { ApiError } from '../../lib/apiClient';
+import type { MaterialStockDto } from '../inventory/api';
 import type { ShiftReportSummaryDto } from '../shifts/api';
 import { formatDate } from '../shifts/shiftFormat';
 import { materialIssueApi, type IssueTicketDto } from './api';
@@ -19,6 +20,8 @@ interface NewTicketDialogProps {
   linesLoading: boolean;
   linesFailed: boolean;
   shifts: ShiftReportSummaryDto[];
+  /** The store's materials, to pick the ones this ticket will issue (section 19.59). */
+  stock: MaterialStockDto[];
   /** Which kinds of ticket this person may issue (section 19.38). */
   canRaw: boolean;
   canPacking: boolean;
@@ -27,9 +30,11 @@ interface NewTicketDialogProps {
 }
 
 /**
- * Starting a ticket (specification sections 7, 19.38 and 19.53): which kind, and which line
- * it is for — nothing more. The ticket is given its number and opens on the page, empty, to
- * be filled in and issued; nothing leaves the store until it is.
+ * Starting a ticket (specification sections 7, 19.38, 19.53 and 19.59): which kind, which
+ * line it is for, and which materials are going out. The ticket is given its number and
+ * opens on the page with those materials only, empty, to be filled in and issued; nothing
+ * leaves the store until it is. The store keeps far more than a shift takes, and a ticket
+ * listing every one of them was mostly rows to scroll past.
  *
  * One kind a ticket: raw material to a line that mixes it, or packing to any line. A
  * storekeeper holding both roles picks which; one holding one gets his own.
@@ -39,6 +44,7 @@ export function NewTicketDialog({
   linesLoading,
   linesFailed,
   shifts,
+  stock,
   canRaw,
   canPacking,
   onClose,
@@ -58,6 +64,13 @@ export function NewTicketDialog({
   const shiftLineId = lineChoices.some((line) => line.shiftLineId === chosenLineId)
     ? chosenLineId
     : (lineChoices[0]?.shiftLineId ?? 0);
+  // The materials of this kind, and the ones ticked. Switching kind keeps the ticks of the
+  // other kind out of sight rather than sending them: only this kind's are sent.
+  const materials = stock.filter((material) => material.issuedOnTickets !== packing);
+  const [ticked, setTicked] = useState<Set<number>>(() => new Set());
+  const materialIds = materials
+    .filter((material) => ticked.has(material.materialId))
+    .map((material) => material.materialId);
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
@@ -65,7 +78,11 @@ export function NewTicketDialog({
     setError(null);
     setIsSaving(true);
     try {
-      const ticket = await materialIssueApi.start({ shiftLineId, isPacking: packing });
+      const ticket = await materialIssueApi.start({
+        shiftLineId,
+        isPacking: packing,
+        materialIds,
+      });
       onCreated(ticket);
       onClose();
     } catch (caught) {
@@ -184,6 +201,47 @@ export function NewTicketDialog({
           </select>
         </div>
 
+        <fieldset className="mb-4">
+          <legend className="field-label">{t('issue.chooseMaterials')}</legend>
+          {materials.length === 0 ? (
+            <p className="text-sm text-ink-muted">{t('issue.noMaterialsOfKind')}</p>
+          ) : (
+            <ul className="max-h-64 divide-y divide-line overflow-y-auto rounded-control border border-line">
+              {materials.map((material) => (
+                <li key={material.materialId}>
+                  <label className="flex min-h-touch cursor-pointer items-center gap-3 px-3 py-2 hover:bg-canvas">
+                    <input
+                      type="checkbox"
+                      className="h-4 w-4"
+                      checked={ticked.has(material.materialId)}
+                      disabled={isSaving}
+                      onChange={(event) => {
+                        const on = event.target.checked;
+                        setTicked((current) => {
+                          const next = new Set(current);
+                          if (on) {
+                            next.add(material.materialId);
+                          } else {
+                            next.delete(material.materialId);
+                          }
+                          return next;
+                        });
+                      }}
+                    />
+                    <span className="flex-1 text-sm font-medium text-ink">
+                      {material.name}
+                    </span>
+                    <span className="text-xs whitespace-nowrap text-ink-muted">
+                      {material.currentQuantity} {material.baseUnitSymbol}{' '}
+                      {t('issue.inStore')}
+                    </span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+          )}
+        </fieldset>
+
         <p className="mb-4 text-sm text-ink-muted">{t('issue.startExplain')}</p>
 
         {error !== null && (
@@ -198,7 +256,7 @@ export function NewTicketDialog({
         <button
           type="submit"
           className="btn-primary"
-          disabled={isSaving || shiftLineId === 0}
+          disabled={isSaving || shiftLineId === 0 || materialIds.length === 0}
         >
           {isSaving ? 'Starting…' : t('issue.startTicket')}
         </button>

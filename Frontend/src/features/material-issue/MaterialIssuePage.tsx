@@ -305,6 +305,7 @@ export function MaterialIssuePage(): ReactElement {
       {creating && (
         <NewTicketDialog
           openLines={openLines}
+          stock={stock.data}
           linesLoading={openShifts.isFetching}
           linesFailed={openShifts.isError}
           shifts={shifts.data}

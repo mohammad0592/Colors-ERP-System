@@ -718,7 +718,14 @@ export const ar: Record<TranslationKey, string> = {
   'issue.whichMix': 'لأي خلطة…',
   'issue.startTicket': 'ابدأ التذكرة',
   'issue.startExplain':
-    'تُعطى التذكرة رقمها وتُفتح في الصفحة فارغة. املأ ما سيخرج، ثم اصرفها — لا يخرج شيء من المخزن قبل ذلك.',
+    'تُعطى التذكرة رقمها وتُفتح في الصفحة بالمواد المختارة هنا. املأ ما سيخرج، ثم اصرفها — لا يخرج شيء من المخزن قبل ذلك.',
+  'issue.chooseMaterials': 'المواد المراد صرفها',
+  'issue.noMaterialsOfKind': 'لا توجد مادة من هذا النوع في المخزن.',
+  'issue.inStore': 'في المخزن',
+  'issue.addMaterial': 'أضف مادة',
+  'issue.removeMaterial': 'أزلها من التذكرة',
+  'issue.noMaterialsOnTicket':
+    'لا توجد مادة على هذه التذكرة بعد. أضف المواد المصروفة أدناه.',
   'issue.draft': 'مسودة',
   'issue.fillIn': 'املأ',
   'issue.draftEmpty': 'هذه التذكرة فارغة. املأ ما سيخرج، ثم اصرفها.',
