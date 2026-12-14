@@ -64,7 +64,7 @@ export function Sidebar({
         </div>
 
         <nav className="flex-1 overflow-y-auto px-3 pb-4">
-          {navigation.map((group) => {
+          {navigation.map((group, groupIndex) => {
             // A sub-section with nothing this man may open is left out, heading and all,
             // and so is a group left with none.
             const sections = group.sections
@@ -75,9 +75,19 @@ export function Sidebar({
             }
 
             return (
-              <div key={t(group.heading)} className="mb-5">
+              <div
+                key={t(group.heading)}
+                // Each section after the first starts below a rule, so the sidebar reads as
+                // a few clear blocks rather than one long list.
+                className={
+                  groupIndex > 0 ? 'mt-4 border-t border-sidebar-hover pt-4' : 'pt-2'
+                }
+              >
+                {/* The section is what the eye finds first: bright, bold, with a mark of
+                    the brand colour beside it. */}
                 {!isCollapsed && (
-                  <p className="mb-2 px-3 text-[11px] font-semibold tracking-wider text-sidebar-heading uppercase">
+                  <p className="mb-2 flex items-center gap-2 px-3 text-xs font-bold tracking-[0.12em] text-white uppercase">
+                    <span className="h-3.5 w-1 rounded-full bg-brand-500" />
                     {t(group.heading)}
                   </p>
                 )}
@@ -92,8 +102,11 @@ export function Sidebar({
                         // Narrow: no room for words, so a rule marks where a line starts.
                         index > 0 && <hr className="mx-3 mb-2 border-sidebar-hover" />
                       ) : (
-                        <p className="mb-1 flex items-center gap-2 px-3 text-xs font-semibold text-sidebar-text">
-                          <span className="size-1.5 rounded-full bg-brand-500" />
+                        // A line inside the section, kept quiet: small, dim, and set in
+                        // under the section's heading, so it labels its screens without
+                        // competing with the section for attention.
+                        <p className="mb-1 flex items-center gap-2 ps-5 pe-3 text-[11px] font-medium text-sidebar-heading">
+                          <span className="h-px w-2.5 bg-sidebar-heading" />
                           {t(section.heading)}
                         </p>
                       ))}
