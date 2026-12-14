@@ -173,7 +173,9 @@ export function DashboardPage(): ReactElement {
                 key={item.path}
                 to={item.path}
                 icon={item.icon}
-                label={item.label}
+                // The menu's own name for the screen, in the reader's language. Passed
+                // as it stood, the card showed the translation key — "nav.inventory".
+                label={t(item.label)}
               />
             ))}
           </div>
