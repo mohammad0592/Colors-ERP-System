@@ -197,7 +197,6 @@ describe('who may open what', () => {
       '/production/thermo',
       '/production/thermo-tests',
       '/production/pallets',
-      '/production/packaging',
       '/production/shift-config/thermo',
       // Packing to his own line (section 19.60).
       '/inventory/issue',
@@ -298,7 +297,6 @@ describe('the menu', () => {
         '/production/thermo',
         '/production/thermo-tests',
         '/production/pallets',
-        '/production/packaging',
         '/production/shift-config/thermo',
       ],
       ['/quality'],

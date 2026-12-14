@@ -1820,7 +1820,7 @@ The operators do **not** get this screen. Each of them gets a small screen showi
 
 ## 19. The next round
 
-Sixty changes, from watching the factory use the system. They are written here rather
+Sixty-one changes, from watching the factory use the system. They are written here rather
 than kept in a message so none of them is lost, and so the decisions behind them are
 recorded next to the rules they change.
 
@@ -3645,6 +3645,19 @@ His list of tickets is his line's tickets only.
 set on Thermo for this shift* — and so is raw material from the thermo operator, whatever
 the screen sent. The storekeepers issue as before, their own kind to any line; the
 administrator issues anything anywhere; the supervisor still sees every ticket.
+
+
+### 19.61 The thermo's Packaging screen is gone
+
+**Built.** The *Packaging* screen under Thermoforming showed, read only, the packing the line
+had been given on the running shift — out, back and used. Since the thermo operator issues
+his own packing (19.60), he sees the same tickets on **Material Issue**, where he can also
+count the leftover back in, so the screen only repeated them. It is removed, with its menu
+entry and the server's `api/packaging` endpoint that only it used.
+
+What the line used of its packing is still on the **thermoforming report** (19.38) and its
+Excel file (19.58), from the same tickets.
+
 
 ---
 

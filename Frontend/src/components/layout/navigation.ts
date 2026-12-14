@@ -91,7 +91,6 @@ const layout: {
           { label: 'nav.thermo', path: '/production/thermo', icon: 'thermo' },
           { label: 'nav.thermoTests', path: '/production/thermo-tests', icon: 'test' },
           { label: 'nav.pallets', path: '/production/pallets', icon: 'pallet' },
-          { label: 'nav.packaging', path: '/production/packaging', icon: 'packaging' },
           {
             label: 'shiftCfg.thermo',
             path: '/production/shift-config/thermo',

@@ -13,7 +13,6 @@ import { MaterialIssuePage } from './features/material-issue/MaterialIssuePage';
 import { RollProductionPage } from './features/production/RollProductionPage';
 import { RollTestsPage } from './features/production/RollTestsPage';
 import { MasterDataPage } from './features/master-data/MasterDataPage';
-import { PackagingPage } from './features/packaging/PackagingPage';
 import { PalletsPage } from './features/pallets/PalletsPage';
 import { RecipesPage } from './features/recipes/RecipesPage';
 import { PrintQueuePage } from './features/printing/PrintQueuePage';
@@ -68,7 +67,6 @@ const screens: { path: ScreenPath; element: ReactElement }[] = [
   { path: '/production/thermo', element: <ThermoProductionPage /> },
   { path: '/production/thermo-tests', element: <ThermoTestsPage /> },
   { path: '/production/pallets', element: <PalletsPage /> },
-  { path: '/production/packaging', element: <PackagingPage /> },
   { path: '/production/dispatch', element: <DispatchPage /> },
   { path: '/quality', element: <QualityPage /> },
   { path: '/production/recycler', element: <RecyclerPage /> },

@@ -4,7 +4,6 @@ using Colors.Domain.Constants;
 using Colors.Infrastructure.Persistence;
 using Colors.Infrastructure.Services.Inventory;
 using Colors.Infrastructure.Services.MaterialIssue;
-using Colors.Infrastructure.Services.Packaging;
 using Colors.Infrastructure.Services.Reports;
 using Colors.IntegrationTests.Common;
 using Microsoft.EntityFrameworkCore;
@@ -16,8 +15,9 @@ namespace Colors.IntegrationTests.Features;
 /// only sees what it was given (specification section 19.38).
 ///
 /// It used to be worked out from production and recorded by the thermo operator at the end
-/// of the shift. Now the store issues it, takes the leftover back, and the line's Packaging
-/// screen and its shift report show issued, returned and used.
+/// of the shift. Now the store issues it, takes the leftover back, and the line's shift
+/// report shows issued, returned and used. (The thermo's own Packaging screen showed the
+/// same and is gone — section 19.61.)
 /// </summary>
 [Collection(DatabaseCollection.Name)]
 public class PackagingTests(DatabaseFixture fixture)
@@ -101,16 +101,7 @@ public class PackagingTests(DatabaseFixture fixture)
             MaterialScope.PackingOnly);
         Assert.True(back.IsSuccess, back.Message);
 
-        // The thermo's Packaging screen: the running shift's packing line.
-        var current = await new PackagingService(db).GetCurrentAsync();
-        var thermo = current.Single(l => l.ShiftLineId == ids.ThermoShiftLineId);
-        var bags = thermo.Materials.Single(m => m.MaterialId == ids.LargeBagsId);
-        Assert.Equal(20m, bags.Issued);
-        Assert.Equal(5m, bags.Returned);
-        Assert.Equal(15m, bags.Used);
-        Assert.Single(thermo.Tickets);
-
-        // The thermoforming report shows the same, where the recorded packaging used to be.
+        // The thermoforming report shows it, where the recorded packaging used to be.
         var report = (await new ThermoShiftReportService(db).GetAsync(ids.ShiftReportId)).Value!;
         Assert.True(report.PackingIssued);
         var row = report.Packaging.Single();
@@ -171,9 +162,8 @@ public class PackagingTests(DatabaseFixture fixture)
             MaterialScope.PackingOnly);
         Assert.True(back.IsSuccess, back.Message);
 
-        var shown = (await new PackagingService(db).GetCurrentAsync())
-            .Single(l => l.ShiftLineId == ids.ThermoShiftLineId)
-            .Materials.Single();
+        var shown = (await new ThermoShiftReportService(db).GetAsync(ids.ShiftReportId)).Value!
+            .Packaging.Single();
         Assert.Equal((5m, 1.5m), (shown.UsedCount!.Value, shown.UsedWeight!.Value));
     }
 

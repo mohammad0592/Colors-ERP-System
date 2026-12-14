@@ -80,7 +80,6 @@ export const screenAccess = {
   // Packing. The supervisor is here because he answers for what is still part-built at
   // the end of his shift, and he is the one who takes a wrongly scanned bag back off.
   '/production/pallets': [Administrator, Supervisor, ThermoOperator],
-  '/production/packaging': [Administrator, Supervisor, ThermoOperator],
 
   // Sending a finished pallet out is not floor work. It takes the pallet out of the
   // factory's stock for good, so it sits with the supervisor — the same fence as taking
