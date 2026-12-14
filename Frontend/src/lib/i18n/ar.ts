@@ -843,7 +843,11 @@ export const ar: Record<TranslationKey, string> = {
   'stock.label': 'ملصق',
 
   // Words that live inside a JSX expression.
-  'stock.changeMeasure': 'تعديل القياسات',
+  'stock.edit': 'تعديل',
+  'stock.measurements': 'القياسات',
+  'stock.figuresSaved': 'تم الحفظ. عدّل التبويب الآخر أيضاً، أو أغلق.',
+  'stock.testLocked':
+    'دخل هذا الرول الثيرمو وأُخرج غير مكتمل. اختباره جزء من ذلك التشغيل ويبقى كما هو؛ ويمكن إدخال وزنه وطوله.',
   'status.pallet.empty': 'فارغة',
   'status.pallet.building': 'قيد التجهيز',
   'status.pallet.full': 'ممتلئة',

@@ -109,11 +109,7 @@ export interface RollSummaryDto {
 
 export interface RollDto extends Omit<
   RollSummaryDto,
-  | 'averageThickness'
-  | 'thicknessInSpec'
-  | 'isAbsorbent'
-  | 'absorbencyPercentage'
-  | 'absorbencyWetDueAt'
+  'averageThickness' | 'thicknessInSpec' | 'absorbencyPercentage' | 'absorbencyWetDueAt'
 > {
   measuredByName: string | null;
   measuredAt: string | null;

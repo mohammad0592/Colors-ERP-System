@@ -122,7 +122,10 @@ public sealed record RollDto(
     string? RemovedByName = null,
     string? RemovalReason = null,
     // The factory's general code for the kind of roll (section 19.55). Never on the label.
-    string? GeneralCode = null);
+    string? GeneralCode = null,
+    // Its recipe is absorbent, so its test has the absorbency in it (section 19.14) — for a
+    // screen that opens the test from the roll alone, as Inventory does (section 19.63).
+    bool IsAbsorbent = false);
 
 /// <summary>
 /// Cancels a roll logged by mistake, or scraps a bad one (specification section 19.27).

@@ -69,7 +69,8 @@ function shown(value: number | null | undefined): string {
   return value === null || value === undefined ? '' : String(value);
 }
 
-function RollTestForm({
+/** The test's boxes alone, for a window that holds more than the test (section 19.63). */
+export function RollTestForm({
   roll,
   isAbsorbent,
   onClose,

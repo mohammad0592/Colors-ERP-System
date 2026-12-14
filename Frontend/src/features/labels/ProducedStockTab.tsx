@@ -8,7 +8,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { usePagedList } from '../../hooks/usePagedList';
 import { RoleNames } from '../../lib/roles';
-import { MeasureRollDialog } from '../production/MeasureRollDialog';
+import { EditRollFiguresDialog } from '../production/EditRollFiguresDialog';
 import { thermoApi } from '../thermo/api';
 import { formatDate } from '../shifts/shiftFormat';
 import { producedStockApi, type ProducedKind, type ProducedStockItemDto } from './api';
@@ -60,8 +60,9 @@ export function ProducedStockTab({
   const [defective, setDefective] = useState<{ id: number; barcode: string } | null>(
     null,
   );
-  // The administrator weighs a roll from here, or puts its figures right (section 19.62) —
-  // until it goes into the thermo, whose scrap is worked out from that weight.
+  // The administrator puts a roll's figures right from here — its weight and length, and
+  // its roll test (sections 19.62 and 19.63) — until it goes into the thermo, whose run
+  // was made from them.
   const canMeasure = hasRole(RoleNames.Administrator);
   const [measuring, setMeasuring] = useState<ProducedStockItemDto | null>(null);
 
@@ -230,9 +231,7 @@ export function ProducedStockTab({
                               setMeasuring(item);
                             }}
                           >
-                            {item.weight === null
-                              ? t('rolls.measure')
-                              : t('stock.changeMeasure')}
+                            {t('stock.edit')}
                           </button>
                         )}
                       {/* A bag waiting for a pallet. One on a pallet is taken off first. */}
@@ -283,22 +282,11 @@ export function ProducedStockTab({
       />
 
       {measuring !== null && (
-        <MeasureRollDialog
-          roll={{
-            id: measuring.id,
-            rollCode: measuring.code,
-            // "Normal · White", as the list writes it.
-            recipeFamilyName: measuring.description.split(' · ')[0] ?? '',
-            colorName: measuring.description.split(' · ')[1] ?? '',
-            weight: measuring.weight,
-            length: measuring.length,
-          }}
+        <EditRollFiguresDialog
+          rollId={measuring.id}
+          rollCode={measuring.code}
           onClose={() => {
             setMeasuring(null);
-          }}
-          onSaved={() => {
-            void queryClient.invalidateQueries({ queryKey: ['produced-stock'] });
-            void queryClient.invalidateQueries({ queryKey: ['rolls'] });
           }}
         />
       )}

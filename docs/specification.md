@@ -1820,7 +1820,7 @@ The operators do **not** get this screen. Each of them gets a small screen showi
 
 ## 19. The next round
 
-Sixty-two changes, from watching the factory use the system. They are written here rather
+Sixty-three changes, from watching the factory use the system. They are written here rather
 than kept in a message so none of them is lost, and so the decisions behind them are
 recorded next to the rules they change.
 
@@ -3673,6 +3673,28 @@ the thermo report works its run's scrap out from that weight. Cancelled and scra
 are finished with. The server holds to the same rule whoever asks.
 
 Weighed and with its test finished, a roll becomes *Available*, as from Roll Production.
+
+
+### 19.63 The roll's Edit window in Inventory has its test too
+
+**Built.** The administrator's button on a roll in Inventory (19.62) is now **Edit**, and
+the window it opens has two tabs:
+
+- **Measurements** — the weight and length, as before.
+- **Roll test** — the same form as the Roll Tests screen: the plate weight, the four
+  thickness readings with their average, the note, and on an absorbent roll the absorbency
+  with its ten-minute soak (19.14, 19.15).
+
+Each tab saves on its own and the window stays open, so both can be put right in one visit;
+it says when a tab has been saved.
+
+**Which rolls.** The button is on rolls not yet in the thermo (19.62). The test is the
+thermo's to keep once the roll has been in it: on a roll taken out unfinished (*Not
+completed*) the measurements can still be set, but the **Roll test** tab says the test is
+part of that run and stays as it is — the rule the server has always held.
+
+A roll whose test is finished and weight entered becomes *Available*, as from the extruder's
+screens.
 
 ---
 

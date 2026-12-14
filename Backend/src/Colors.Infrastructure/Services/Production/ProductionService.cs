@@ -1094,7 +1094,8 @@ public class ProductionService(
             roll.RemovedAt,
             roll.RemovedByUserId is null ? null : names.GetValueOrDefault(roll.RemovedByUserId.Value),
             roll.RemovalReason,
-            roll.GeneralCode);
+            roll.GeneralCode,
+            roll.RecipeVersion.Family.IsAbsorbent);
     }
 
     private static string? Trimmed(string? value) =>
