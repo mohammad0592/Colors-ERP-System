@@ -20,6 +20,8 @@ interface NewTicketDialogProps {
   linesLoading: boolean;
   linesFailed: boolean;
   shifts: ShiftReportSummaryDto[];
+  /** An operator, issuing to the line he is set on only (section 19.60). */
+  operatorOnly: boolean;
   /** The store's materials, to pick the ones this ticket will issue (section 19.59). */
   stock: MaterialStockDto[];
   /** Which kinds of ticket this person may issue (section 19.38). */
@@ -44,6 +46,7 @@ export function NewTicketDialog({
   linesLoading,
   linesFailed,
   shifts,
+  operatorOnly,
   stock,
   canRaw,
   canPacking,
@@ -105,6 +108,12 @@ export function NewTicketDialog({
     }
     if (linesFailed) {
       return <p className="text-sm text-bad">{t('issue.shiftNotLoaded')}</p>;
+    }
+    // An operator not set on any line of the open shift has nowhere to issue to.
+    if (operatorOnly && openLines.length === 0 && shifts[0]?.status === 'Open') {
+      return (
+        <p className="text-sm leading-relaxed text-ink-soft">{t('issue.notOnALine')}</p>
+      );
     }
     if (openLines.length > 0) {
       // Open, with lines, but none that takes raw material.

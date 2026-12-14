@@ -598,4 +598,91 @@ public class MaterialIssueTests(DatabaseFixture fixture)
         Assert.Equal(ids.GppsId, issued.Value!.Lines.Single().MaterialId);
         Assert.Equal(50m, await Balance(db, ids.TalcId));
     }
+
+    // ---------- the line operators issue to their own line (section 19.60) ----------
+
+    [Fact]
+    public async Task The_thermo_operator_issues_packing_to_his_own_line_only()
+    {
+        await using var db = fixture.CreateContext();
+        var ids = await FactoryData.CreateAsync(db, "OPI1");
+        await StockUp(db, ids.LargeBagsId, ids.UserId, 500m);
+        var service = NewService(db);
+
+        // He is set on the thermo line; nobody is on the extruder.
+        var thermo = await db.ShiftLines.SingleAsync(l => l.Id == ids.ThermoShiftLineId);
+        thermo.OperatorUserId = ids.UserId;
+        await db.SaveChangesAsync();
+        var thermoOperator = new IssueScope(MaterialScope.PackingOnly, ids.UserId);
+
+        var packing = await service.StartAsync(
+            new StartIssueTicketRequest(ids.ThermoShiftLineId, IsPacking: true, MaterialIds: [ids.LargeBagsId]), ids.UserId, thermoOperator);
+        Assert.True(packing.IsSuccess, packing.Message);
+
+        // Not the extruder, and not raw material.
+        var extruder = await service.StartAsync(
+            new StartIssueTicketRequest(ids.ShiftLineId, IsPacking: true), ids.UserId, thermoOperator);
+        Assert.Equal("issue.notYourLine", extruder.MessageCode);
+        var raw = await service.StartAsync(
+            new StartIssueTicketRequest(ids.ShiftLineId, IsPacking: false), ids.UserId, thermoOperator);
+        Assert.Equal("issue.operatorPackingOnly", raw.MessageCode);
+
+        // Issued in one go to his line, it is his to count back and close.
+        var issued = await service.CreateAsync(
+            new CreateIssueTicketRequest(ids.ThermoShiftLineId, null, [new IssueLineRequest(ids.LargeBagsId, 0m, Count: 20m)]),
+            ids.UserId,
+            thermoOperator);
+        Assert.True(issued.IsSuccess, issued.Message);
+
+        // Moved to the extruder, the thermo's tickets are no longer his. Written straight to
+        // the table: issuing has let go of what this context was tracking.
+        await db.ShiftLines.Where(l => l.Id == ids.ThermoShiftLineId)
+            .ExecuteUpdateAsync(u => u.SetProperty(l => l.OperatorUserId, (int?)null));
+        await db.ShiftLines.Where(l => l.Id == ids.ShiftLineId)
+            .ExecuteUpdateAsync(u => u.SetProperty(l => l.OperatorUserId, ids.UserId));
+        db.ChangeTracker.Clear();
+
+        var closed = await service.CloseAsync(issued.Value!.Id, ids.UserId, thermoOperator);
+        Assert.Equal("issue.notYourLine", closed.MessageCode);
+        var seen = await service.GetAllAsync(ids.ShiftReportId, scope: thermoOperator);
+        Assert.DoesNotContain(seen.Items, t => t.Id == issued.Value.Id);
+    }
+
+    [Fact]
+    public async Task The_extruder_operator_issues_raw_material_and_packing_to_the_extruder_only()
+    {
+        await using var db = fixture.CreateContext();
+        var ids = await FactoryData.CreateAsync(db, "OPI2");
+        await StockUp(db, ids.GppsId, ids.UserId, 500m);
+        var service = NewService(db);
+
+        var extruder = await db.ShiftLines.SingleAsync(l => l.Id == ids.ShiftLineId);
+        extruder.OperatorUserId = ids.UserId;
+        await db.SaveChangesAsync();
+        var extruderOperator = new IssueScope(MaterialScope.All, ids.UserId);
+
+        var raw = await service.CreateAsync(
+            new CreateIssueTicketRequest(ids.ShiftLineId, null, [new IssueLineRequest(ids.GppsId, 50m)]),
+            ids.UserId,
+            extruderOperator);
+        Assert.True(raw.IsSuccess, raw.Message);
+        var packing = await service.StartAsync(
+            new StartIssueTicketRequest(ids.ShiftLineId, IsPacking: true), ids.UserId, extruderOperator);
+        Assert.True(packing.IsSuccess, packing.Message);
+
+        // The thermo is not his line.
+        var thermo = await service.StartAsync(
+            new StartIssueTicketRequest(ids.ThermoShiftLineId, IsPacking: true), ids.UserId, extruderOperator);
+        Assert.Equal("issue.notYourLine", thermo.MessageCode);
+
+        // A storekeeper issues to any line, as before.
+        var storekeeper = await service.StartAsync(
+            new StartIssueTicketRequest(ids.ThermoShiftLineId, IsPacking: true), ids.UserId, MaterialScope.PackingOnly);
+        Assert.True(storekeeper.IsSuccess, storekeeper.Message);
+
+        // His list is his own line's tickets.
+        var seen = await service.GetAllAsync(ids.ShiftReportId, scope: extruderOperator);
+        Assert.Equal(2, seen.Items.Count);
+        Assert.DoesNotContain(seen.Items, t => t.Id == storekeeper.Value!.Id);
+    }
 }

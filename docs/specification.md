@@ -1820,7 +1820,7 @@ The operators do **not** get this screen. Each of them gets a small screen showi
 
 ## 19. The next round
 
-Fifty-nine changes, from watching the factory use the system. They are written here rather
+Sixty changes, from watching the factory use the system. They are written here rather
 than kept in a message so none of them is lost, and so the decisions behind them are
 recorded next to the rules they change.
 
@@ -3619,6 +3619,32 @@ Raw material on a raw ticket and packing on a packing ticket, as ever — the se
 a material of the other kind when the ticket is started, as it does when it is saved. A
 draft started before this change opens with no material on it, and the materials are added
 from **Add a material**.
+
+
+### 19.60 The line operators issue material to their own line
+
+**Built.** The store had been the storekeepers' alone (19.31). Now the two line operators
+issue material too, to their own line only:
+
+| Who | Kinds | To which line |
+|---|---|---|
+| **Extruder operator** | raw material and packing | the extruder |
+| **Thermo operator** | packing only | the thermoforming line |
+
+**Their own line** is the line they are **set on for the open shift** — the operator chosen
+for it in the shift window. The **Going to** list in the *Issue material* window shows that
+line and no other: the thermo operator never sees the extruder. An operator set on no line
+of the open shift is told so, and to ask the supervisor to set him on it. The thermo
+operator is not offered raw material at all.
+
+**The rest of the ticket** is his too, on his own line's tickets: filling in and issuing a
+draft, counting the leftover back in, closing it, and cancelling his own mistake (19.27).
+His list of tickets is his line's tickets only.
+
+**The server checks it.** A ticket for another line is refused — *you are not the operator
+set on Thermo for this shift* — and so is raw material from the thermo operator, whatever
+the screen sent. The storekeepers issue as before, their own kind to any line; the
+administrator issues anything anywhere; the supervisor still sees every ticket.
 
 ---
 

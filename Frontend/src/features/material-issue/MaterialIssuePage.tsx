@@ -32,11 +32,28 @@ import { NewTicketDialog } from './NewTicketDialog';
 export function MaterialIssuePage(): ReactElement {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const { hasRole } = useAuth();
+  const { hasRole, user } = useAuth();
   // Raw tickets are the raw storekeeper's, packing tickets the packing storekeeper's
   // (sections 19.37 and 19.38). Each may also cancel his own mistake (section 19.27).
-  const canRaw = hasRole(RoleNames.Administrator, RoleNames.InventoryManagerR);
-  const canPacking = hasRole(RoleNames.Administrator, RoleNames.InventoryManagerP);
+  // The line operators issue too, to their own line only (section 19.60): the extruder
+  // operator raw material and packing, the thermo operator packing.
+  const storekeeper = hasRole(
+    RoleNames.Administrator,
+    RoleNames.InventoryManagerR,
+    RoleNames.InventoryManagerP,
+  );
+  const canRaw = hasRole(
+    RoleNames.Administrator,
+    RoleNames.InventoryManagerR,
+    RoleNames.ExtruderOperator,
+  );
+  const canPacking = hasRole(
+    RoleNames.Administrator,
+    RoleNames.InventoryManagerP,
+    RoleNames.ExtruderOperator,
+    RoleNames.ThermoOperator,
+  );
+  const operatorOnly = !storekeeper;
   const canIssue = canRaw || canPacking;
   const scope: TicketScope =
     canRaw && canPacking ? 'All' : canRaw ? 'RawOnly' : 'PackingOnly';
@@ -81,12 +98,17 @@ export function MaterialIssuePage(): ReactElement {
   // Every line of the open shift. Raw material goes only to the lines that take it —
   // a tick box in Master Data, not a rule about a line's name (section 4); packing may go
   // to any line. The dialog keeps to the right ones for the kind being issued.
+  //
+  // An operator sees only the line he is set on for the shift — the thermo operator never
+  // sees the extruder (section 19.60). The server refuses any other line anyway.
   const openLines = (openShifts.data ?? []).flatMap((shift) =>
-    shift.lines.map((line) => ({
-      shiftLineId: line.id,
-      takesRawMaterial: line.takesRawMaterial,
-      label: `${line.productionLineName} — shift ${shift.shiftName}, ${formatDate(shift.productionDate)}`,
-    })),
+    shift.lines
+      .filter((line) => !operatorOnly || line.operatorUserId === user?.id)
+      .map((line) => ({
+        shiftLineId: line.id,
+        takesRawMaterial: line.takesRawMaterial,
+        label: `${line.productionLineName} — shift ${shift.shiftName}, ${formatDate(shift.productionDate)}`,
+      })),
   );
 
   function invalidate(): void {
@@ -305,6 +327,7 @@ export function MaterialIssuePage(): ReactElement {
       {creating && (
         <NewTicketDialog
           openLines={openLines}
+          operatorOnly={operatorOnly}
           stock={stock.data}
           linesLoading={openShifts.isFetching}
           linesFailed={openShifts.isError}

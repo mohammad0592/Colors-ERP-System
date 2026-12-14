@@ -158,6 +158,19 @@ public sealed record ReturnLineRequest(
 public sealed record RecordReturnsRequest(IReadOnlyList<ReturnLineRequest> Lines, int UtcOffsetMinutes = 0);
 
 /// <summary>
+/// Who may handle a ticket: the kinds of material, and for an operator the line (section
+/// 19.60). A storekeeper issues his kind to any line. An operator issues to his own line
+/// only — the one he is set on for its shift — so <see cref="OperatorUserId"/> names him;
+/// null for everyone else. A <see cref="MaterialScope"/> alone is a storekeeper's scope.
+/// </summary>
+public sealed record IssueScope(MaterialScope Kinds, int? OperatorUserId = null)
+{
+    public static readonly IssueScope All = new(MaterialScope.All);
+
+    public static implicit operator IssueScope(MaterialScope kinds) => new(kinds);
+}
+
+/// <summary>
 /// Material issue and return (specification section 7).
 ///
 /// Declared here, implemented in Infrastructure.
@@ -171,7 +184,7 @@ public interface IMaterialIssueService
     Task<Page<IssueTicketSummaryDto>> GetAllAsync(
         int? shiftReportId = null,
         bool openOnly = false,
-        MaterialScope scope = MaterialScope.All,
+        IssueScope? scope = null,
         PageRequest? page = null,
         CancellationToken cancellationToken = default);
 
@@ -185,21 +198,21 @@ public interface IMaterialIssueService
     Task<Result<IssueTicketDto>> CreateAsync(
         CreateIssueTicketRequest request,
         int userId,
-        MaterialScope scope = MaterialScope.All,
+        IssueScope? scope = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>Starts an empty draft ticket, with its number (section 19.53).</summary>
     Task<Result<IssueTicketDto>> StartAsync(
         StartIssueTicketRequest request,
         int userId,
-        MaterialScope scope = MaterialScope.All,
+        IssueScope? scope = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>Keeps what is typed on a draft, without touching the store.</summary>
     Task<Result<IssueTicketDto>> SaveDraftAsync(
         int id,
         SaveIssueDraftRequest request,
-        MaterialScope scope = MaterialScope.All,
+        IssueScope? scope = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>Issues a draft: every check of issuing, and the material leaves the store.</summary>
@@ -207,13 +220,13 @@ public interface IMaterialIssueService
         int id,
         SaveIssueDraftRequest request,
         int userId,
-        MaterialScope scope = MaterialScope.All,
+        IssueScope? scope = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>Deletes a draft nobody needs. It took nothing, so nothing is put back.</summary>
     Task<Result<bool>> DeleteDraftAsync(
         int id,
-        MaterialScope scope = MaterialScope.All,
+        IssueScope? scope = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>Takes the leftover back in. May be done more than once as it comes back.</summary>
@@ -221,7 +234,7 @@ public interface IMaterialIssueService
         int id,
         RecordReturnsRequest request,
         int userId,
-        MaterialScope scope = MaterialScope.All,
+        IssueScope? scope = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -232,13 +245,13 @@ public interface IMaterialIssueService
         int id,
         CancelTicketRequest request,
         int userId,
-        MaterialScope scope = MaterialScope.All,
+        IssueScope? scope = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>Closes the ticket. What is not returned by now counts as used.</summary>
     Task<Result<IssueTicketDto>> CloseAsync(
         int id,
         int userId,
-        MaterialScope scope = MaterialScope.All,
+        IssueScope? scope = null,
         CancellationToken cancellationToken = default);
 }

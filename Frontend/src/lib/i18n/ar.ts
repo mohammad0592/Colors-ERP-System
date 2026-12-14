@@ -713,6 +713,8 @@ export const ar: Record<TranslationKey, string> = {
   'issue.openTickets': 'التذاكر المفتوحة',
   'issue.allTickets': 'كل التذاكر',
   'issue.noShift': 'لا توجد وردية مفتوحة، فلا جهة لصرف المواد إليها.',
+  'issue.notOnALine':
+    'لست مُعيّناً كمشغّل لأي خط في الوردية المفتوحة، فلا يوجد خط تصرف له المواد. اطلب من المشرف تعيينك على خطك.',
   'issue.goingOutWeighed': 'ما يخرج، موزوناً',
   'issue.rawOnly': 'مواد خام فقط.',
   'issue.whichMix': 'لأي خلطة…',
@@ -1189,6 +1191,10 @@ export const ar: Record<TranslationKey, string> = {
   'refusal.shift.closedIsKept': 'الوردية المغلقة جزء من السجل وتُحفظ دائماً.',
   'refusal.shift.closedReopenFirst':
     'هذه الوردية مغلقة. على المدير إعادة فتحها قبل تغيير أي شيء.',
+  'refusal.issue.notYourLine':
+    'لست المشغّل المعيّن على {0} في هذه الوردية. يصرف المشغّل المواد لخطه فقط.',
+  'refusal.issue.operatorPackingOnly':
+    'مشغّل الثيرمو يصرف مواد التغليف فقط. المواد الخام تذهب إلى الإكسترودر.',
   'refusal.shift.rollsNeedTest':
     '{0} رول من إنتاج هذه الوردية ما زال يحتاج الاختبار أو الوزن: {1}. أكملها في تبويب اختبارات الرولات قبل تعليم الإكسترودر كمنتهٍ.',
   'refusal.shift.startingShiftOpenOnly':

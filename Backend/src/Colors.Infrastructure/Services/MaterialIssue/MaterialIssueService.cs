@@ -5,6 +5,7 @@ using Colors.Domain.Constants;
 using Colors.Domain.Entities.Inventory;
 using Colors.Domain.Entities.MasterData;
 using Colors.Domain.Entities.Production;
+using Colors.Domain.Entities.Shifts;
 using Colors.Domain.Common;
 using Colors.Domain.Enums;
 using Colors.Infrastructure.Identity;
@@ -38,17 +39,21 @@ public class MaterialIssueService(
     public async Task<Page<IssueTicketSummaryDto>> GetAllAsync(
         int? shiftReportId = null,
         bool openOnly = false,
-        MaterialScope scope = MaterialScope.All,
+        IssueScope? scope = null,
         PageRequest? page = null,
         CancellationToken cancellationToken = default)
     {
         page ??= new PageRequest();
+        var kinds = scope?.Kinds ?? MaterialScope.All;
+        var operatorId = scope?.OperatorUserId;
 
         var matching = Query()
             .Where(t => shiftReportId == null || t.ShiftLine.ShiftReportId == shiftReportId)
             // A draft is still to be done (section 19.53), so "open" shows it too.
             .Where(t => !openOnly || t.Status == IssueTicketStatus.Open || t.Status == IssueTicketStatus.Draft)
-            .Where(t => scope == MaterialScope.All || t.IsPacking == (scope == MaterialScope.PackingOnly));
+            .Where(t => kinds == MaterialScope.All || t.IsPacking == (kinds == MaterialScope.PackingOnly))
+            // An operator sees the tickets of his own line only (section 19.60).
+            .Where(t => operatorId == null || t.ShiftLine.OperatorUserId == operatorId);
 
         var total = await matching.CountAsync(cancellationToken);
 
@@ -101,7 +106,7 @@ public class MaterialIssueService(
     public Task<Result<IssueTicketDto>> CreateAsync(
         CreateIssueTicketRequest request,
         int userId,
-        MaterialScope scope = MaterialScope.All,
+        IssueScope? scope = null,
         CancellationToken cancellationToken = default) =>
         IssueAsync(null, request.ShiftLineId, request.Notes, request.Lines, userId, scope, cancellationToken);
 
@@ -117,7 +122,7 @@ public class MaterialIssueService(
         string? notes,
         IReadOnlyList<IssueLineRequest> lines,
         int userId,
-        MaterialScope scope,
+        IssueScope? scope,
         CancellationToken cancellationToken)
     {
         if (lines.Count == 0)
@@ -145,6 +150,11 @@ public class MaterialIssueService(
         if (!ShiftWork.AcceptsWork(shiftLine.ShiftReport.Status))
         {
             return Invalid(ShiftWork.RefusalFor(shiftLine.ShiftReport));
+        }
+
+        if (LineRefusal(shiftLine, scope) is { } notHisLine)
+        {
+            return notHisLine;
         }
 
         var materialIds = lines.Select(l => l.MaterialId).ToList();
@@ -333,7 +343,7 @@ public class MaterialIssueService(
     public async Task<Result<IssueTicketDto>> StartAsync(
         StartIssueTicketRequest request,
         int userId,
-        MaterialScope scope = MaterialScope.All,
+        IssueScope? scope = null,
         CancellationToken cancellationToken = default)
     {
         if (KindRefusal(!request.IsPacking, scope) is { } notYours)
@@ -354,6 +364,11 @@ public class MaterialIssueService(
         if (!ShiftWork.AcceptsWork(shiftLine.ShiftReport.Status))
         {
             return Invalid(ShiftWork.RefusalFor(shiftLine.ShiftReport));
+        }
+
+        if (LineRefusal(shiftLine, scope) is { } notHisLine)
+        {
+            return notHisLine;
         }
 
         // Raw material goes to the line that mixes it (specification section 4).
@@ -402,7 +417,7 @@ public class MaterialIssueService(
     public async Task<Result<IssueTicketDto>> SaveDraftAsync(
         int id,
         SaveIssueDraftRequest request,
-        MaterialScope scope = MaterialScope.All,
+        IssueScope? scope = null,
         CancellationToken cancellationToken = default)
     {
         var draft = await DraftAsync(id, scope, cancellationToken);
@@ -459,7 +474,7 @@ public class MaterialIssueService(
         int id,
         SaveIssueDraftRequest request,
         int userId,
-        MaterialScope scope = MaterialScope.All,
+        IssueScope? scope = null,
         CancellationToken cancellationToken = default)
     {
         var draft = await DraftAsync(id, scope, cancellationToken);
@@ -475,7 +490,7 @@ public class MaterialIssueService(
 
     public async Task<Result<bool>> DeleteDraftAsync(
         int id,
-        MaterialScope scope = MaterialScope.All,
+        IssueScope? scope = null,
         CancellationToken cancellationToken = default)
     {
         var draft = await DraftAsync(id, scope, cancellationToken);
@@ -494,11 +509,12 @@ public class MaterialIssueService(
     /// <summary>A draft ticket of the person's own kind, tracked, with what is typed on it.</summary>
     private async Task<Result<MaterialIssueTicket>> DraftAsync(
         int id,
-        MaterialScope scope,
+        IssueScope? scope,
         CancellationToken cancellationToken)
     {
         var ticket = await db.MaterialIssueTickets
             .Include(t => t.DraftLines)
+            .Include(t => t.ShiftLine).ThenInclude(l => l.ProductionLine)
             .FirstOrDefaultAsync(t => t.Id == id, cancellationToken);
 
         if (ticket is null)
@@ -506,7 +522,7 @@ public class MaterialIssueService(
             return Result<MaterialIssueTicket>.Failure(ErrorCode.NotFound, "This ticket does not exist.", "issue.notFound");
         }
 
-        if (KindRefusal(!ticket.IsPacking, scope) is { } notYours)
+        if ((KindRefusal(!ticket.IsPacking, scope) ?? LineRefusal(ticket.ShiftLine, scope)) is { } notYours)
         {
             return Result<MaterialIssueTicket>.Failure(
                 ErrorCode.ValidationFailed, notYours.Message!, notYours.MessageCode!, [.. notYours.MessageArgs ?? []]);
@@ -531,7 +547,7 @@ public class MaterialIssueService(
         int id,
         RecordReturnsRequest request,
         int userId,
-        MaterialScope scope = MaterialScope.All,
+        IssueScope? scope = null,
         CancellationToken cancellationToken = default)
     {
         var ticket = await Query().FirstOrDefaultAsync(t => t.Id == id, cancellationToken);
@@ -540,7 +556,7 @@ public class MaterialIssueService(
             return NotFound();
         }
 
-        if (KindRefusal(!IsPacking(ticket), scope) is { } notYours)
+        if ((KindRefusal(!IsPacking(ticket), scope) ?? LineRefusal(ticket.ShiftLine, scope)) is { } notYours)
         {
             return notYours;
         }
@@ -676,7 +692,7 @@ public class MaterialIssueService(
     public async Task<Result<IssueTicketDto>> CloseAsync(
         int id,
         int userId,
-        MaterialScope scope = MaterialScope.All,
+        IssueScope? scope = null,
         CancellationToken cancellationToken = default)
     {
         var ticket = await Query().FirstOrDefaultAsync(t => t.Id == id, cancellationToken);
@@ -685,7 +701,7 @@ public class MaterialIssueService(
             return NotFound();
         }
 
-        if (KindRefusal(!IsPacking(ticket), scope) is { } notYours)
+        if ((KindRefusal(!IsPacking(ticket), scope) ?? LineRefusal(ticket.ShiftLine, scope)) is { } notYours)
         {
             return notYours;
         }
@@ -710,7 +726,7 @@ public class MaterialIssueService(
         int id,
         CancelTicketRequest request,
         int userId,
-        MaterialScope scope = MaterialScope.All,
+        IssueScope? scope = null,
         CancellationToken cancellationToken = default)
     {
         var ticket = await Query().FirstOrDefaultAsync(t => t.Id == id, cancellationToken);
@@ -719,7 +735,7 @@ public class MaterialIssueService(
             return NotFound();
         }
 
-        if (KindRefusal(!IsPacking(ticket), scope) is { } notYours)
+        if ((KindRefusal(!IsPacking(ticket), scope) ?? LineRefusal(ticket.ShiftLine, scope)) is { } notYours)
         {
             return notYours;
         }
@@ -954,15 +970,32 @@ public class MaterialIssueService(
     /// Refuses a storekeeper the other's kind of ticket: raw material is Inventory Manager
     /// - R's, packing Inventory Manager - P's, and one holding both may do either.
     /// </summary>
-    private static Result<IssueTicketDto>? KindRefusal(bool isRaw, MaterialScope scope) =>
-        (isRaw, scope) switch
+    private static Result<IssueTicketDto>? KindRefusal(bool isRaw, IssueScope? scope) =>
+        (isRaw, scope?.Kinds ?? MaterialScope.All) switch
         {
+            // An operator's own kinds (section 19.60): the thermo operator issues packing.
+            (true, MaterialScope.PackingOnly) when scope?.OperatorUserId is not null => Invalid(
+                "The thermo operator issues packing only. Raw material goes to the extruder.", "issue.operatorPackingOnly"),
             (true, MaterialScope.PackingOnly) => Invalid(
                 "This is raw material. Inventory Manager - R issues it.", "issue.rawIsR"),
             (false, MaterialScope.RawOnly) => Invalid(
                 "This is packing. Inventory Manager - P issues it.", "issue.packingIsP"),
             _ => null,
         };
+
+    /// <summary>
+    /// Refuses an operator a line that is not his (section 19.60): he issues to the line he
+    /// is set on for its shift, and handles that line's tickets only. A storekeeper and the
+    /// administrator issue to any line.
+    /// </summary>
+    private static Result<IssueTicketDto>? LineRefusal(ShiftLine line, IssueScope? scope) =>
+        scope?.OperatorUserId is { } operatorId && line.OperatorUserId != operatorId
+            ? Invalid(
+                $"You are not the operator set on {line.ProductionLine.Name} for this shift. "
+                + "An operator issues material to his own line only.",
+                "issue.notYourLine",
+                line.ProductionLine.Name)
+            : null;
 
     /// <summary>
     /// A sequence, for the same reason recipe numbers use one: a ticket the worker

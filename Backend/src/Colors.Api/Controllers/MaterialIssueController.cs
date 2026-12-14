@@ -21,9 +21,12 @@ namespace Colors.Api.Controllers;
 public class MaterialIssueController(IMaterialIssueService tickets) : ApiControllerBase
 {
     // Raw tickets are the raw storekeeper's, packing tickets the packing storekeeper's
-    // (sections 19.37 and 19.38). Which kind each may touch is checked on the ticket.
+    // (sections 19.37 and 19.38). The line operators issue to their own line too (19.60):
+    // the extruder operator raw material and packing, the thermo operator packing. Which
+    // kind and which line each may touch is checked on the ticket.
     private const string CanIssue =
-        $"{RoleNames.Administrator},{RoleNames.InventoryManagerR},{RoleNames.InventoryManagerP}";
+        $"{RoleNames.Administrator},{RoleNames.InventoryManagerR},{RoleNames.InventoryManagerP},"
+        + $"{RoleNames.ExtruderOperator},{RoleNames.ThermoOperator}";
 
     // The storekeeper who issued it may cancel his own mistake (19.27). The supervisor once
     // could too; the store is the storekeeper's alone now (19.31).
@@ -38,8 +41,11 @@ public class MaterialIssueController(IMaterialIssueService tickets) : ApiControl
         [FromQuery] int size = PageRequest.DefaultSize,
         CancellationToken cancellationToken = default)
     {
+        // An operator's list is his own line's tickets, whatever kind is asked for (19.60).
+        // The supervisor sees every ticket, even one who also works a line.
+        var operatorId = User.IsInRole(RoleNames.Supervisor) ? null : Scope().OperatorUserId;
         return Ok(await tickets.GetAllAsync(
-            shiftReportId, openOnly, scope, new PageRequest(after, size), cancellationToken));
+            shiftReportId, openOnly, new IssueScope(scope, operatorId), new PageRequest(after, size), cancellationToken));
     }
 
     [HttpGet("{id:int}")]
@@ -137,20 +143,34 @@ public class MaterialIssueController(IMaterialIssueService tickets) : ApiControl
         int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : 0;
 
     /// <summary>
-    /// The kind of ticket this person may handle: the administrator either, each
-    /// storekeeper his own, one holding both roles either (section 19.38).
+    /// The tickets this person may handle: the administrator any, each storekeeper his own
+    /// kind to any line, one holding both roles either (section 19.38). An operator who is
+    /// not a storekeeper issues to his own line only (section 19.60) — the extruder operator
+    /// raw material and packing, the thermo operator packing.
     /// </summary>
-    private MaterialScope Scope()
+    private IssueScope Scope()
     {
         if (User.IsInRole(RoleNames.Administrator))
         {
-            return MaterialScope.All;
+            return IssueScope.All;
         }
 
         var raw = User.IsInRole(RoleNames.InventoryManagerR);
         var packing = User.IsInRole(RoleNames.InventoryManagerP);
-        return raw && packing ? MaterialScope.All
-            : raw ? MaterialScope.RawOnly
-            : MaterialScope.PackingOnly;
+        if (raw || packing)
+        {
+            return raw && packing ? MaterialScope.All
+                : raw ? MaterialScope.RawOnly
+                : MaterialScope.PackingOnly;
+        }
+
+        var extruder = User.IsInRole(RoleNames.ExtruderOperator);
+        if (extruder || User.IsInRole(RoleNames.ThermoOperator))
+        {
+            return new IssueScope(extruder ? MaterialScope.All : MaterialScope.PackingOnly, CurrentUserId());
+        }
+
+        // Anyone else may only read the list — the issuing endpoints refuse them by role.
+        return IssueScope.All;
     }
 }

@@ -718,6 +718,8 @@ export const en = {
   'issue.openTickets': 'Open tickets',
   'issue.allTickets': 'All tickets',
   'issue.noShift': 'No shift is open, so there is nothing to issue material to.',
+  'issue.notOnALine':
+    'You are not set as the operator of a line on the open shift, so there is no line to issue material to. Ask the supervisor to set you on your line.',
   'issue.goingOutWeighed': 'What is going out, weighed',
   'issue.rawOnly': 'Raw material only.',
   'issue.whichMix': 'Which mix it is for…',
@@ -1217,6 +1219,10 @@ export const en = {
     'A closed shift is part of the record and is kept for ever.',
   'refusal.shift.closedReopenFirst':
     'This shift is closed. An administrator must reopen it before anything can change.',
+  'refusal.issue.notYourLine':
+    'You are not the operator set on {0} for this shift. An operator issues material to his own line only.',
+  'refusal.issue.operatorPackingOnly':
+    'The thermo operator issues packing only. Raw material goes to the extruder.',
   'refusal.shift.rollsNeedTest':
     '{0} roll(s) made this shift still need their test or weight: {1}. Finish them on the Roll Tests tab before marking the extruder done.',
   'refusal.shift.startingShiftOpenOnly':

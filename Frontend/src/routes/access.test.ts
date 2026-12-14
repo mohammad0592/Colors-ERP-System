@@ -199,10 +199,11 @@ describe('who may open what', () => {
       '/production/pallets',
       '/production/packaging',
       '/production/shift-config/thermo',
+      // Packing to his own line (section 19.60).
+      '/inventory/issue',
     ] as const;
     const notHis = [
       '/inventory/receive',
-      '/inventory/issue',
       '/production/rolls',
       '/production/roll-tests',
       '/production/dispatch',
@@ -230,6 +231,17 @@ describe('who may open what', () => {
     expect((rawMaterialRoles as readonly string[]).includes(extruder)).toBe(true);
     expect((packingMaterialRoles as readonly string[]).includes(extruder)).toBe(true);
     expect((bagAndPalletRoles as readonly string[]).includes(extruder)).toBe(false);
+  });
+
+  it('lets both line operators issue material to their own line', () => {
+    // Section 19.60: the extruder operator raw material and packing, the thermo operator
+    // packing; which line is checked on the ticket. The recycler operator does not.
+    const issue = menuItems.find((item) => item.path === '/inventory/issue');
+    for (const role of [RoleNames.ExtruderOperator, RoleNames.ThermoOperator]) {
+      expect(guardAllows('/inventory/issue', role)).toBe(true);
+      expect(menuShows(issue?.roles, role)).toBe(true);
+    }
+    expect(guardAllows('/inventory/issue', RoleNames.RecyclerOperator)).toBe(false);
   });
 });
 
