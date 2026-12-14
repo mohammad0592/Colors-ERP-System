@@ -1820,7 +1820,7 @@ The operators do **not** get this screen. Each of them gets a small screen showi
 
 ## 19. The next round
 
-Sixty-five changes, from watching the factory use the system. They are written here rather
+Sixty-six changes, from watching the factory use the system. They are written here rather
 than kept in a message so none of them is lost, and so the decisions behind them are
 recorded next to the rules they change.
 
@@ -3714,6 +3714,66 @@ in the thermo but works for none of the lines. It now has a section of its own, 
 after Production and before Analytics, holding *Quality Control*. Production keeps its three
 lines — extruder, thermoforming, recycle — in the order the material goes. Who may open the
 screen is unchanged.
+
+
+### 19.66 Stocktaking: counting the rolls, bags and pallets
+
+**Why.** While the system was being tried out, the floor and the records drifted apart:
+pallets sent out with nobody dispatching them, bags never scanned onto a pallet that then
+left, rolls formed without being put into the thermo. A **stocktake** puts it right by
+counting what is really in the warehouse.
+
+**Three steps, and only the last changes anything.**
+
+1. **Count.** The administrator opens a stocktake on the **Stocktaking** screen (under
+   Operations). Everyone counting scans every roll, loose bag and pallet in the warehouse,
+   with the scanner or the camera, or types the code off a torn label. A label scanned twice
+   counts once; a scan made by mistake is taken back with ×. Several people can count at
+   once, each seeing the others' scans arrive.
+2. **Review.** The administrator presses **Review differences**. The system compares the
+   count with what it says is in the warehouse — rolls that *need their test*, are
+   *available* or *not completed*; bags loose or on a pallet still in the factory; pallets
+   not shipped, cancelled or written off — and lists what differs, in groups:
+
+   | Group | What it means | Applying it |
+   |---|---|---|
+   | **Missing** | in stock in the system, not found | **written off** |
+   | **Found** | scanned, though the system said formed, sent out or written off | back in stock — a roll *available* (or *needs test* if its test or weight is missing), a pallet as it was before it was sent out |
+   | **Moved** | a bag found loose that the system has on a pallet, or a recount that changed a pallet | taken off, or put on |
+   | **To look at** | scanned, but cancelled, scrapped, in the thermo, on a pallet of another product, or scanned loose while its pallet was counted whole | nothing — someone looks |
+   | **Unknown labels** | no roll, bag or pallet has the label | nothing |
+
+   Every line that can be applied has a tick, on by default; untick what looks wrong — a
+   corner nobody counted — and it stays as it is. The review exports to **Excel**.
+3. **Apply.** All the ticked changes are made at once, and the stocktake closes. Its list
+   of changes is kept, read only, to look back on.
+
+**A pallet and its bags.** A pallet scanned is there **with the bags recorded on it**:
+wrapped, they cannot be scanned one by one. When what is on it is in doubt, **Recount a
+pallet**: scan the pallet, then each bag on it, then *Finish recount*. Applied, the bags
+counted are what is on it — recorded bags not counted come off it (and are written off if
+not found elsewhere), and bags counted that were not recorded go on it. A recounted pallet
+that reaches its product's bags per pallet is full; one that falls short after being full is
+*closed not full*. A loose bag found during the count stays loose: it goes onto a pallet the
+usual way, on the Pallets screen.
+
+**Written off** is a status of its own for rolls, bags and pallets — not *formed* or
+*dispatched*, so no thermo run or dispatch is pretended. It records which stocktake, who
+applied it and when ("Not found at Stocktake 3"), and the item leaves every stock list. A
+written-off roll cannot be measured, tested or formed. Should it turn up later, the next
+stocktake finds it and puts it back.
+
+**Between shifts.** A stocktake opens only when **no shift is open**, and while it is
+counting **no shift opens** — by hand, or by the schedule, which waits as it does for a
+shift still being finished. So nothing is made or moved under the count. Cancelling a
+stocktake changes nothing and lets shifts open again.
+
+**Who.** A new role, **Stocktaker**, scans in an open stocktake and nothing else; scanning
+changes nothing in stock. The **administrator** opens, reviews, applies and cancels.
+
+**Tables added:** `Stocktakes`, `StocktakeScans`, `StocktakeChanges`. **Columns added:**
+`WoodenPallets.WrittenOffAt`, `WrittenOffByUserId`, `WrittenOffReason`. **Role added:**
+Stocktaker.
 
 ---
 

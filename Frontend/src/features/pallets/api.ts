@@ -16,7 +16,9 @@ export type PalletStatus =
   /** Some of its bags sent out on their own, the rest still on it (section 19.47). */
   | 'PartlyDispatched'
   | 'Shipped'
-  | 'Cancelled';
+  | 'Cancelled'
+  /** Not found when the warehouse was counted (section 19.66). */
+  | 'WrittenOff';
 
 export interface PalletSummaryDto {
   id: number;

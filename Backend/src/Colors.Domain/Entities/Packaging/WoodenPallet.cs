@@ -100,6 +100,15 @@ public class WoodenPallet
 
     public string? Notes { get; set; }
 
+    // ---- written off at a stocktake (section 19.66) -------------------------
+    // Not found when the warehouse was counted. Who applied it, when, and which count —
+    // all three or none, as with cancelling.
+    public DateTimeOffset? WrittenOffAt { get; set; }
+
+    public int? WrittenOffByUserId { get; set; }
+
+    public string? WrittenOffReason { get; set; }
+
     public List<BagPalletAssignment> Assignments { get; set; } = [];
 
     /// <summary>
@@ -119,6 +128,12 @@ public class WoodenPallet
             if (CancelledAt is not null)
             {
                 return PalletStatus.Cancelled;
+            }
+
+            // Not found at a stocktake (section 19.66): gone, whatever its dates said.
+            if (WrittenOffAt is not null)
+            {
+                return PalletStatus.WrittenOff;
             }
 
             if (ShippedAt is not null)

@@ -1,0 +1,141 @@
+using Colors.Application.Common.Models;
+
+namespace Colors.Application.Features.Stocktaking;
+
+// Counting the warehouse's rolls, bags and pallets (specification section 19.66): the
+// warehouse is scanned, the differences reviewed, then applied at once.
+
+/// <summary>A stocktake in the list.</summary>
+public sealed record StocktakeSummaryDto(
+    int Id,
+    int Number,
+    // "Counting", "Applied", "Cancelled"
+    string Status,
+    string OpenedByName,
+    DateTimeOffset OpenedAt,
+    string? AppliedByName,
+    DateTimeOffset? AppliedAt,
+    int ScanCount);
+
+/// <summary>One label scanned, as the counter sees it come up.</summary>
+public sealed record StocktakeScanDto(
+    int Id,
+    string Value,
+    // "Roll", "Bag", "Pallet"; null for a label the system does not know.
+    string? Kind,
+    // The roll code, or the label; and what it is.
+    string Code,
+    string Description,
+    // A pallet being recounted, or the pallet a bag was recounted onto.
+    bool IsRecount,
+    string? RecountOfPallet,
+    string ScannedByName,
+    DateTimeOffset ScannedAt);
+
+/// <summary>A stocktake with its running counts and its latest scans.</summary>
+public sealed record StocktakeDto(
+    int Id,
+    int Number,
+    string Status,
+    string OpenedByName,
+    DateTimeOffset OpenedAt,
+    string? AppliedByName,
+    DateTimeOffset? AppliedAt,
+    int RollsScanned,
+    int BagsScanned,
+    int PalletsScanned,
+    int UnknownScanned,
+    // The last scans, newest first, so the counter sees each one land.
+    IReadOnlyList<StocktakeScanDto> RecentScans,
+    // Pallets whose bags are being counted one by one, with how many so far.
+    IReadOnlyList<StocktakeRecountDto> Recounts,
+    // Once applied: what it changed.
+    IReadOnlyList<StocktakeChangeDto> Changes);
+
+public sealed record StocktakeRecountDto(int PalletId, string PalletCode, int BagsScanned, int BagsRecorded);
+
+/// <summary>What was scanned or typed. A bag with a pallet named is counted onto that pallet.</summary>
+public sealed record StocktakeScanRequest(string Value, int? RecountPalletId = null);
+
+/// <summary>
+/// One difference the review found (section 19.66). <c>Key</c> names it when applying, to
+/// leave it out. A line that cannot be applied — a cancelled roll that was scanned, an
+/// unknown label — is shown for someone to look into, and changes nothing.
+/// </summary>
+public sealed record StocktakeReviewLineDto(
+    string Key,
+    // "Missing", "Found", "Moved", "Attention", "Unknown"
+    string Group,
+    string Kind,
+    string Code,
+    string Description,
+    string Was,
+    string Now,
+    bool CanApply);
+
+public sealed record StocktakeReviewDto(
+    int StocktakeId,
+    int Number,
+    // What the system expected in the warehouse, and what was scanned.
+    int RollsExpected,
+    int BagsExpected,
+    int PalletsExpected,
+    int RollsScanned,
+    int BagsScanned,
+    int PalletsScanned,
+    IReadOnlyList<StocktakeReviewLineDto> Lines);
+
+/// <summary>Applies the review, less the lines left out by key.</summary>
+public sealed record ApplyStocktakeRequest(IReadOnlyList<string>? Excluded);
+
+/// <summary>One change an applied stocktake made.</summary>
+public sealed record StocktakeChangeDto(
+    string Group,
+    string Kind,
+    string Code,
+    string Description,
+    string Was,
+    string Now);
+
+public interface IStocktakeService
+{
+    Task<IReadOnlyList<StocktakeSummaryDto>> GetAllAsync(CancellationToken cancellationToken = default);
+
+    Task<Result<StocktakeDto>> GetAsync(int id, CancellationToken cancellationToken = default);
+
+    /// <summary>Opens a count. Only between shifts, and only one at a time.</summary>
+    Task<Result<StocktakeDto>> StartAsync(int userId, CancellationToken cancellationToken = default);
+
+    /// <summary>Counts one label. Changes nothing in stock.</summary>
+    Task<Result<StocktakeScanDto>> ScanAsync(
+        int id,
+        StocktakeScanRequest request,
+        int userId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Counts a pallet and starts counting its bags one by one.</summary>
+    Task<Result<StocktakeRecountDto>> StartRecountAsync(
+        int id,
+        StocktakeScanRequest request,
+        int userId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Takes back a scan made by mistake.</summary>
+    Task<Result<bool>> RemoveScanAsync(int id, int scanId, CancellationToken cancellationToken = default);
+
+    /// <summary>The differences between the count and the system, worked out now.</summary>
+    Task<Result<StocktakeReviewDto>> ReviewAsync(int id, CancellationToken cancellationToken = default);
+
+    /// <summary>Applies the differences, all at once, and closes the count.</summary>
+    Task<Result<StocktakeDto>> ApplyAsync(
+        int id,
+        ApplyStocktakeRequest request,
+        int userId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Gives up the count. Nothing changes.</summary>
+    Task<Result<StocktakeDto>> CancelAsync(int id, int userId, CancellationToken cancellationToken = default);
+
+    /// <summary>The review — or, once applied, its changes — as an Excel file.</summary>
+    Task<Result<byte[]>> ExcelAsync(int id, CancellationToken cancellationToken = default);
+}

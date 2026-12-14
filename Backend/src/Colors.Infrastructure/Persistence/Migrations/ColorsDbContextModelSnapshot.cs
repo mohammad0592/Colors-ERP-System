@@ -1109,6 +1109,16 @@ namespace Colors.Infrastructure.Persistence.Migrations
                     b.Property<int?>("ShippingReversedByUserId")
                         .HasColumnType("integer");
 
+                    b.Property<DateTimeOffset?>("WrittenOffAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("WrittenOffByUserId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("WrittenOffReason")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
                     b.HasKey("Id");
 
                     b.HasIndex("CancelledByUserId");
@@ -1148,6 +1158,8 @@ namespace Colors.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_pallets_shipped_together", "(\"ShippedAt\" IS NULL) = (\"ShippedByUserId\" IS NULL)");
 
                             t.HasCheckConstraint("ck_pallets_shipping_reversal_complete", "(\"ShippingReversedAt\" IS NULL) = (\"ShippingReversedByUserId\" IS NULL) AND (\"ShippingReversedAt\" IS NULL) = (\"ShippingReversalReason\" IS NULL) AND (\"ShippingReversedAt\" IS NULL OR \"ShippedAt\" IS NULL)");
+
+                            t.HasCheckConstraint("ck_pallets_written_off_together", "(\"WrittenOffAt\" IS NULL) = (\"WrittenOffByUserId\" IS NULL) AND (\"WrittenOffAt\" IS NULL) = (\"WrittenOffReason\" IS NULL) AND (\"WrittenOffAt\" IS NULL OR \"ShippedAt\" IS NULL)");
                         });
                 });
 
@@ -2453,6 +2465,149 @@ namespace Colors.Infrastructure.Persistence.Migrations
                     b.ToTable("StaffMembers", (string)null);
                 });
 
+            modelBuilder.Entity("Colors.Domain.Entities.Stocktaking.Stocktake", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTimeOffset?>("AppliedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("AppliedByUserId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("CancelledAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("CancelledByUserId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("OpenedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("OpenedByUserId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Number")
+                        .IsUnique()
+                        .HasDatabaseName("ux_stocktakes_number");
+
+                    b.HasIndex("Status")
+                        .IsUnique()
+                        .HasDatabaseName("ux_stocktakes_one_counting")
+                        .HasFilter("\"Status\" = 'Counting'");
+
+                    b.ToTable("Stocktakes", (string)null);
+                });
+
+            modelBuilder.Entity("Colors.Domain.Entities.Stocktaking.StocktakeChange", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("Now")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<int>("ObjectId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ObjectType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<int>("StocktakeId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Was")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StocktakeId");
+
+                    b.ToTable("StocktakeChanges", (string)null);
+                });
+
+            modelBuilder.Entity("Colors.Domain.Entities.Stocktaking.StocktakeScan", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("IsRecount")
+                        .HasColumnType("boolean");
+
+                    b.Property<int?>("ObjectId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ObjectType")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<int?>("RecountOfPalletId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("ScannedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("ScannedByUserId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("StocktakeId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Value")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StocktakeId", "Value")
+                        .IsUnique()
+                        .HasDatabaseName("ux_stocktake_scans_value");
+
+                    b.ToTable("StocktakeScans", (string)null);
+                });
+
             modelBuilder.Entity("Colors.Domain.Entities.System.AuditEntry", b =>
                 {
                     b.Property<int>("Id")
@@ -3686,6 +3841,28 @@ namespace Colors.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Colors.Domain.Entities.Stocktaking.StocktakeChange", b =>
+                {
+                    b.HasOne("Colors.Domain.Entities.Stocktaking.Stocktake", "Stocktake")
+                        .WithMany("Changes")
+                        .HasForeignKey("StocktakeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Stocktake");
+                });
+
+            modelBuilder.Entity("Colors.Domain.Entities.Stocktaking.StocktakeScan", b =>
+                {
+                    b.HasOne("Colors.Domain.Entities.Stocktaking.Stocktake", "Stocktake")
+                        .WithMany("Scans")
+                        .HasForeignKey("StocktakeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Stocktake");
+                });
+
             modelBuilder.Entity("Colors.Infrastructure.Identity.RefreshToken", b =>
                 {
                     b.HasOne("Colors.Infrastructure.Identity.ApplicationUser", null)
@@ -3835,6 +4012,13 @@ namespace Colors.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("Colors.Domain.Entities.Shifts.ShiftWorker", b =>
                 {
                     b.Navigation("Roles");
+                });
+
+            modelBuilder.Entity("Colors.Domain.Entities.Stocktaking.Stocktake", b =>
+                {
+                    b.Navigation("Changes");
+
+                    b.Navigation("Scans");
                 });
 #pragma warning restore 612, 618
         }

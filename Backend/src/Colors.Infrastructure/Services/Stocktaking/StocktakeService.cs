@@ -1,0 +1,1039 @@
+using System.Globalization;
+using Colors.Application.Common.Models;
+using Colors.Application.Features.Stocktaking;
+using Colors.Domain.Common;
+using Colors.Domain.Entities.Packaging;
+using Colors.Domain.Entities.Production;
+using Colors.Domain.Entities.Stocktaking;
+using Colors.Domain.Enums;
+using Colors.Infrastructure.Identity;
+using Colors.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+
+namespace Colors.Infrastructure.Services.Stocktaking;
+
+/// <summary>
+/// Counting the warehouse's rolls, bags and pallets (specification section 19.66).
+///
+/// Three steps, and only the last changes anything. The warehouse is scanned into an open
+/// count; the review compares what was scanned with what the system says is in the
+/// warehouse; and the differences are applied at once, less any the administrator leaves
+/// out — a corner nobody counted is not written off by mistake.
+///
+/// What the system says is in the warehouse: rolls that need their test, are available or
+/// came out of the thermo unfinished; bags loose or on a pallet still in the factory; and
+/// pallets not shipped, cancelled or written off. A pallet scanned is there with the bags
+/// recorded on it, unless its bags were counted one by one — the recount — when those
+/// bags are what is on it.
+/// </summary>
+public class StocktakeService(
+    ColorsDbContext db,
+    TimeProvider timeProvider,
+    ILogger<StocktakeService> logger) : IStocktakeService
+{
+    private const int RecentScans = 25;
+
+    private static readonly RollStatus[] RollsInStock =
+        [RollStatus.NeedsTest, RollStatus.Available, RollStatus.NotCompleted];
+
+    // ---------- reading ----------
+
+    public async Task<IReadOnlyList<StocktakeSummaryDto>> GetAllAsync(CancellationToken cancellationToken = default)
+    {
+        var counts = await db.Stocktakes
+            .OrderByDescending(s => s.Number)
+            .Select(s => new { Stocktake = s, Scans = s.Scans.Count })
+            .ToListAsync(cancellationToken);
+
+        var names = await UserNamesAsync(
+            counts.SelectMany(c => new[] { c.Stocktake.OpenedByUserId, c.Stocktake.AppliedByUserId ?? 0 }),
+            cancellationToken);
+
+        return counts
+            .Select(c => new StocktakeSummaryDto(
+                c.Stocktake.Id,
+                c.Stocktake.Number,
+                c.Stocktake.Status.ToString(),
+                names.GetValueOrDefault(c.Stocktake.OpenedByUserId, "—"),
+                c.Stocktake.OpenedAt,
+                c.Stocktake.AppliedByUserId is { } by ? names.GetValueOrDefault(by, "—") : null,
+                c.Stocktake.AppliedAt,
+                c.Scans))
+            .ToList();
+    }
+
+    public async Task<Result<StocktakeDto>> GetAsync(int id, CancellationToken cancellationToken = default)
+    {
+        var stocktake = await db.Stocktakes.AsNoTracking().FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
+        return stocktake is null
+            ? NotFound<StocktakeDto>()
+            : Result<StocktakeDto>.Success(await ToDtoAsync(stocktake, cancellationToken));
+    }
+
+    // ---------- counting ----------
+
+    public async Task<Result<StocktakeDto>> StartAsync(int userId, CancellationToken cancellationToken = default)
+    {
+        // Between shifts (section 19.66): while a shift runs, rolls come off the extruder and
+        // bags onto pallets under the counter's feet, and the count is wrong before it ends.
+        if (await db.ShiftReports.AnyAsync(r => r.Status == ShiftReportStatus.Open, cancellationToken))
+        {
+            return Invalid<StocktakeDto>(
+                "A shift is open. Count the warehouse between shifts, once it has closed.",
+                "stocktake.shiftOpen");
+        }
+
+        if (await db.Stocktakes.AnyAsync(s => s.Status == StocktakeStatus.Counting, cancellationToken))
+        {
+            return Invalid<StocktakeDto>(
+                "A stocktake is already being counted. Finish or cancel it first.",
+                "stocktake.alreadyCounting");
+        }
+
+        var number = (await db.Stocktakes.MaxAsync(s => (int?)s.Number, cancellationToken) ?? 0) + 1;
+        var stocktake = new Stocktake
+        {
+            Number = number,
+            Status = StocktakeStatus.Counting,
+            OpenedByUserId = userId,
+            OpenedAt = timeProvider.GetUtcNow(),
+        };
+
+        db.Stocktakes.Add(stocktake);
+        await db.SaveChangesAsync(cancellationToken);
+
+        logger.LogInformation("Stocktake {Number} opened by user {UserId}", number, userId);
+        return Result<StocktakeDto>.Success(await ToDtoAsync(stocktake, cancellationToken));
+    }
+
+    public async Task<Result<StocktakeScanDto>> ScanAsync(
+        int id,
+        StocktakeScanRequest request,
+        int userId,
+        CancellationToken cancellationToken = default)
+    {
+        var counting = await CountingAsync(id, cancellationToken);
+        if (!counting.IsSuccess)
+        {
+            return Refused<StocktakeScanDto>(counting);
+        }
+
+        var value = RollCode.AsBarcode(request.Value ?? string.Empty);
+        if (value.Length == 0)
+        {
+            return Invalid<StocktakeScanDto>("Scan a label, or type its code.", "stocktake.scanEmpty");
+        }
+
+        var label = await LabelAsync(value, cancellationToken);
+        if (label is { ObjectType: BarcodeObjectType.Container })
+        {
+            return Invalid<StocktakeScanDto>(
+                "That is a container of recycled material. The stocktake counts rolls, bags and pallets.",
+                "stocktake.containerNotCounted");
+        }
+
+        // Counted onto a pallet being recounted: only a bag goes on a pallet.
+        int? recountOf = null;
+        if (request.RecountPalletId is { } palletId)
+        {
+            var recounting = await db.StocktakeScans.AnyAsync(
+                s => s.StocktakeId == id && s.ObjectType == BarcodeObjectType.Pallet
+                     && s.ObjectId == palletId && s.IsRecount,
+                cancellationToken);
+            if (!recounting)
+            {
+                return Invalid<StocktakeScanDto>("That pallet is not being recounted.", "stocktake.notRecounting");
+            }
+
+            if (label?.ObjectType != BarcodeObjectType.Bag)
+            {
+                return Invalid<StocktakeScanDto>(
+                    "Only bags are counted onto a pallet. Finish the recount to scan anything else.",
+                    "stocktake.onlyBagsOnPallet");
+            }
+
+            recountOf = palletId;
+        }
+
+        // Scanned before: the same label, counted once. Scanned again into a recount, it
+        // moves onto that pallet — the later scan is where it was found.
+        var scan = await db.StocktakeScans.FirstOrDefaultAsync(
+            s => s.StocktakeId == id && s.Value == value, cancellationToken);
+        if (scan is null)
+        {
+            scan = new StocktakeScan
+            {
+                StocktakeId = id,
+                Value = value,
+                ObjectType = label?.ObjectType,
+                ObjectId = label?.ObjectId,
+                RecountOfPalletId = recountOf,
+                ScannedByUserId = userId,
+                ScannedAt = timeProvider.GetUtcNow(),
+            };
+            db.StocktakeScans.Add(scan);
+        }
+        else if (recountOf is not null)
+        {
+            scan.RecountOfPalletId = recountOf;
+            scan.ScannedByUserId = userId;
+            scan.ScannedAt = timeProvider.GetUtcNow();
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+        return Result<StocktakeScanDto>.Success((await ScanDtosAsync([scan], cancellationToken))[0]);
+    }
+
+    public async Task<Result<StocktakeRecountDto>> StartRecountAsync(
+        int id,
+        StocktakeScanRequest request,
+        int userId,
+        CancellationToken cancellationToken = default)
+    {
+        var counting = await CountingAsync(id, cancellationToken);
+        if (!counting.IsSuccess)
+        {
+            return Refused<StocktakeRecountDto>(counting);
+        }
+
+        var value = RollCode.AsBarcode(request.Value ?? string.Empty);
+        var label = value.Length == 0 ? null : await LabelAsync(value, cancellationToken);
+        if (label is not { ObjectType: BarcodeObjectType.Pallet })
+        {
+            return Invalid<StocktakeRecountDto>("Scan the pallet's label to recount it.", "stocktake.recountNeedsPallet");
+        }
+
+        var scan = await db.StocktakeScans.FirstOrDefaultAsync(
+            s => s.StocktakeId == id && s.Value == value, cancellationToken);
+        if (scan is null)
+        {
+            scan = new StocktakeScan
+            {
+                StocktakeId = id,
+                Value = value,
+                ObjectType = BarcodeObjectType.Pallet,
+                ObjectId = label.ObjectId,
+                ScannedByUserId = userId,
+                ScannedAt = timeProvider.GetUtcNow(),
+            };
+            db.StocktakeScans.Add(scan);
+        }
+
+        scan.IsRecount = true;
+        await db.SaveChangesAsync(cancellationToken);
+
+        return Result<StocktakeRecountDto>.Success(
+            (await RecountsAsync(id, cancellationToken)).Single(r => r.PalletId == label.ObjectId));
+    }
+
+    public async Task<Result<bool>> RemoveScanAsync(int id, int scanId, CancellationToken cancellationToken = default)
+    {
+        var counting = await CountingAsync(id, cancellationToken);
+        if (!counting.IsSuccess)
+        {
+            return Refused<bool>(counting);
+        }
+
+        var scan = await db.StocktakeScans.FirstOrDefaultAsync(s => s.Id == scanId && s.StocktakeId == id, cancellationToken);
+        if (scan is null)
+        {
+            return Result<bool>.Failure(ErrorCode.NotFound, "That scan is not in this stocktake.", "stocktake.scanNotFound");
+        }
+
+        // A pallet taken back takes its recount with it: the bags counted onto it stand as
+        // scanned loose, which is where they were found if not on this pallet.
+        if (scan is { ObjectType: BarcodeObjectType.Pallet, ObjectId: { } palletId })
+        {
+            await db.StocktakeScans
+                .Where(s => s.StocktakeId == id && s.RecountOfPalletId == palletId)
+                .ExecuteUpdateAsync(u => u.SetProperty(s => s.RecountOfPalletId, (int?)null), cancellationToken);
+        }
+
+        db.StocktakeScans.Remove(scan);
+        await db.SaveChangesAsync(cancellationToken);
+        return Result<bool>.Success(true);
+    }
+
+    // ---------- review and apply ----------
+
+    public async Task<Result<StocktakeReviewDto>> ReviewAsync(int id, CancellationToken cancellationToken = default)
+    {
+        var stocktake = await db.Stocktakes.AsNoTracking().FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
+        if (stocktake is null)
+        {
+            return NotFound<StocktakeReviewDto>();
+        }
+
+        if (stocktake.Status != StocktakeStatus.Counting)
+        {
+            return Invalid<StocktakeReviewDto>(
+                "This stocktake is closed. Its changes are on its page.", "stocktake.notCounting");
+        }
+
+        var plan = await PlanAsync(id, cancellationToken);
+        return Result<StocktakeReviewDto>.Success(new StocktakeReviewDto(
+            stocktake.Id,
+            stocktake.Number,
+            plan.RollsExpected,
+            plan.BagsExpected,
+            plan.PalletsExpected,
+            plan.RollsScanned,
+            plan.BagsScanned,
+            plan.PalletsScanned,
+            plan.Lines.Select(l => l.ToDto()).ToList()));
+    }
+
+    public async Task<Result<StocktakeDto>> ApplyAsync(
+        int id,
+        ApplyStocktakeRequest request,
+        int userId,
+        CancellationToken cancellationToken = default)
+    {
+        var counting = await CountingAsync(id, cancellationToken);
+        if (!counting.IsSuccess)
+        {
+            return Refused<StocktakeDto>(counting);
+        }
+
+        var stocktake = await db.Stocktakes.FirstAsync(s => s.Id == id, cancellationToken);
+        var excluded = (request.Excluded ?? []).ToHashSet(StringComparer.Ordinal);
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
+        // Worked out again now, from the same scans, on rows this context will write.
+        var plan = await PlanAsync(id, cancellationToken);
+        var applying = plan.Lines.Where(l => l.CanApply && !excluded.Contains(l.Key)).ToList();
+        var context = new ApplyContext(
+            timeProvider.GetUtcNow(),
+            userId,
+            $"Stocktake {stocktake.Number.ToString(CultureInfo.InvariantCulture)}");
+
+        // Pallets first, so a bag knows whether the pallet it stands on is being written off
+        // with it; then what comes off a pallet, saved before anything goes onto one — a bag
+        // is on one pallet at a time, and the database checks it row by row.
+        foreach (var line in applying.OrderBy(l => l.Order))
+        {
+            line.Apply!(context);
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+
+        foreach (var put in context.PutOn)
+        {
+            db.BagPalletAssignments.Add(put);
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+
+        // A recounted pallet is as full as the bags now on it.
+        foreach (var pallet in plan.Recounted)
+        {
+            FitToBags(pallet, context);
+        }
+
+        db.StocktakeChanges.AddRange(applying.Select(l => new StocktakeChange
+        {
+            StocktakeId = id,
+            Kind = Enum.Parse<StocktakeChangeKind>(l.Group),
+            ObjectType = l.ObjectType,
+            ObjectId = l.ObjectId,
+            Code = Cut(l.Code, 60),
+            Description = Cut(l.Description, 200),
+            Was = Cut(l.Was, 200),
+            Now = Cut(l.Now, 200),
+        }));
+
+        stocktake.Status = StocktakeStatus.Applied;
+        stocktake.AppliedByUserId = userId;
+        stocktake.AppliedAt = context.Now;
+
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        logger.LogInformation(
+            "Stocktake {Number} applied by user {UserId}: {Count} changes, {Left} left out",
+            stocktake.Number, userId, applying.Count, plan.Lines.Count(l => l.CanApply) - applying.Count);
+
+        db.ChangeTracker.Clear();
+        return await GetAsync(id, cancellationToken);
+    }
+
+    public async Task<Result<StocktakeDto>> CancelAsync(int id, int userId, CancellationToken cancellationToken = default)
+    {
+        var counting = await CountingAsync(id, cancellationToken);
+        if (!counting.IsSuccess)
+        {
+            return Refused<StocktakeDto>(counting);
+        }
+
+        var stocktake = await db.Stocktakes.FirstAsync(s => s.Id == id, cancellationToken);
+        stocktake.Status = StocktakeStatus.Cancelled;
+        stocktake.CancelledByUserId = userId;
+        stocktake.CancelledAt = timeProvider.GetUtcNow();
+        await db.SaveChangesAsync(cancellationToken);
+
+        return Result<StocktakeDto>.Success(await ToDtoAsync(stocktake, cancellationToken));
+    }
+
+    public async Task<Result<byte[]>> ExcelAsync(int id, CancellationToken cancellationToken = default)
+    {
+        var stocktake = await db.Stocktakes.AsNoTracking().FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
+        if (stocktake is null)
+        {
+            return NotFound<byte[]>();
+        }
+
+        IReadOnlyList<StocktakeReviewLineDto> lines;
+        if (stocktake.Status == StocktakeStatus.Counting)
+        {
+            lines = (await PlanAsync(id, cancellationToken)).Lines.Select(l => l.ToDto()).ToList();
+        }
+        else
+        {
+            lines = (await db.StocktakeChanges.AsNoTracking()
+                    .Where(c => c.StocktakeId == id)
+                    .OrderBy(c => c.Id)
+                    .ToListAsync(cancellationToken))
+                .Select(c => new StocktakeReviewLineDto(
+                    string.Empty, c.Kind.ToString(), c.ObjectType.ToString(), c.Code, c.Description, c.Was, c.Now, true))
+                .ToList();
+        }
+
+        return Result<byte[]>.Success(StocktakeExcel.Build(stocktake, lines));
+    }
+
+    // ---------- the plan: what the count says, against what the system says ----------
+
+    private sealed record Plan(
+        List<PlanLine> Lines,
+        List<WoodenPallet> Recounted,
+        int RollsExpected,
+        int BagsExpected,
+        int PalletsExpected,
+        int RollsScanned,
+        int BagsScanned,
+        int PalletsScanned);
+
+    /// <summary>One difference, and what applying it does.</summary>
+    private sealed record PlanLine(
+        string Group,
+        BarcodeObjectType ObjectType,
+        int ObjectId,
+        string Code,
+        string Description,
+        string Was,
+        string Now,
+        Action<ApplyContext>? Apply)
+    {
+        public string Key => $"{ObjectType}-{ObjectId.ToString(CultureInfo.InvariantCulture)}";
+
+        public bool CanApply => Apply is not null;
+
+        /// <summary>Pallets before bags (see <see cref="ApplyAsync"/>), rolls last.</summary>
+        public int Order => ObjectType switch
+        {
+            BarcodeObjectType.Pallet => 0,
+            BarcodeObjectType.Bag => 1,
+            _ => 2,
+        };
+
+        public StocktakeReviewLineDto ToDto() =>
+            new(Key, Group, ObjectId == 0 ? "Label" : ObjectType.ToString(), Code, Description, Was, Now, CanApply);
+    }
+
+    private sealed class ApplyContext(DateTimeOffset now, int userId, string reason)
+    {
+        public DateTimeOffset Now { get; } = now;
+
+        public int UserId { get; } = userId;
+
+        /// <summary>"Stocktake 3" — the reason written on everything it changed.</summary>
+        public string Reason { get; } = reason;
+
+        /// <summary>Bags going onto a pallet, added once every bag coming off one is saved.</summary>
+        public List<BagPalletAssignment> PutOn { get; } = [];
+    }
+
+    private async Task<Plan> PlanAsync(int stocktakeId, CancellationToken cancellationToken)
+    {
+        var scans = await db.StocktakeScans.Where(s => s.StocktakeId == stocktakeId).ToListAsync(cancellationToken);
+        var lines = new List<PlanLine>();
+
+        // Labels nobody knows: shown to be looked into, nothing to apply.
+        lines.AddRange(scans.Where(s => s.ObjectType is null).Select(s => new PlanLine(
+            "Unknown", BarcodeObjectType.Bag, 0, s.Value, "No roll, bag or pallet has this label", "—", "—", null)));
+
+        var scannedRolls = IdsOf(scans, BarcodeObjectType.Roll);
+        var scannedBags = IdsOf(scans, BarcodeObjectType.Bag);
+        var scannedPallets = IdsOf(scans, BarcodeObjectType.Pallet);
+        var recountedIds = scans
+            .Where(s => s is { ObjectType: BarcodeObjectType.Pallet, IsRecount: true, ObjectId: not null })
+            .Select(s => s.ObjectId!.Value)
+            .ToHashSet();
+        var bagRecountedOnto = scans
+            .Where(s => s is { ObjectType: BarcodeObjectType.Bag, ObjectId: not null, RecountOfPalletId: not null })
+            .ToDictionary(s => s.ObjectId!.Value, s => s.RecountOfPalletId!.Value);
+
+        // ---- pallets ----
+        var pallets = await db.WoodenPallets
+            .Include(p => p.Product)
+            .Include(p => p.Color)
+            .Include(p => p.Assignments).ThenInclude(a => a.ProducedBag)
+            .Where(p => (p.CancelledAt == null && p.WrittenOffAt == null && p.ShippedAt == null)
+                        || scannedPallets.Contains(p.Id))
+            .AsSplitQuery()
+            .ToListAsync(cancellationToken);
+        var palletById = pallets.ToDictionary(p => p.Id);
+        var emptiedByDispatch = (await db.PalletDispatches
+                .Where(d => d.EmptiedPallet && d.ReversedAt == null && scannedPallets.Contains(d.WoodenPalletId))
+                .Select(d => d.WoodenPalletId)
+                .ToListAsync(cancellationToken))
+            .ToHashSet();
+
+        var palletCodes = await CodesAsync(BarcodeObjectType.Pallet, pallets.Select(p => p.Id), cancellationToken);
+        string PalletCode(int palletId) =>
+            palletCodes.GetValueOrDefault(palletId)
+            ?? $"Pallet {(palletById.TryGetValue(palletId, out var p) ? p.PalletNumber : palletId).ToString(CultureInfo.InvariantCulture)}";
+        string PalletWhat(WoodenPallet p) =>
+            Words(p.Product?.Name, p.Color?.Name, $"{p.Assignments.Count(a => a.IsOnPallet).ToString(CultureInfo.InvariantCulture)} bags");
+
+        var expectedPallets = pallets.Where(InStock).ToList();
+        var writtenOffPallets = new HashSet<int>();
+        foreach (var pallet in pallets)
+        {
+            var scanned = scannedPallets.Contains(pallet.Id);
+            var status = pallet.Status;
+            if (InStock(pallet) && !scanned)
+            {
+                writtenOffPallets.Add(pallet.Id);
+                lines.Add(new PlanLine("Missing", BarcodeObjectType.Pallet, pallet.Id, PalletCode(pallet.Id), PalletWhat(pallet),
+                    Spaced(status), "Written off", c =>
+                    {
+                        pallet.WrittenOffAt = c.Now;
+                        pallet.WrittenOffByUserId = c.UserId;
+                        pallet.WrittenOffReason = $"Not found at {c.Reason}";
+                    }));
+            }
+            else if (scanned && status == PalletStatus.WrittenOff)
+            {
+                lines.Add(new PlanLine("Found", BarcodeObjectType.Pallet, pallet.Id, PalletCode(pallet.Id), PalletWhat(pallet),
+                    "Written off", "In stock", c =>
+                    {
+                        pallet.WrittenOffAt = null;
+                        pallet.WrittenOffByUserId = null;
+                        pallet.WrittenOffReason = null;
+                    }));
+            }
+            else if (scanned && status == PalletStatus.Shipped && !emptiedByDispatch.Contains(pallet.Id))
+            {
+                lines.Add(new PlanLine("Found", BarcodeObjectType.Pallet, pallet.Id, PalletCode(pallet.Id), PalletWhat(pallet),
+                    "Shipped", "In stock", c =>
+                    {
+                        pallet.ShippedAt = null;
+                        pallet.ShippedByUserId = null;
+                        pallet.ShippingReversedAt = c.Now;
+                        pallet.ShippingReversedByUserId = c.UserId;
+                        pallet.ShippingReversalReason = $"Found at {c.Reason}";
+                    }));
+            }
+            else if (scanned && status is PalletStatus.Cancelled or PalletStatus.Shipped)
+            {
+                lines.Add(new PlanLine("Attention", BarcodeObjectType.Pallet, pallet.Id, PalletCode(pallet.Id), PalletWhat(pallet),
+                    status == PalletStatus.Cancelled ? "Cancelled" : "Sent out bag by bag",
+                    "Not changed — look at it", null));
+            }
+        }
+
+        // ---- bags ----
+        var bags = await db.ProducedBags
+            .Include(b => b.Product)
+            .Include(b => b.Color)
+            .Where(b => b.Status == ProducedBagStatus.Available || b.Status == ProducedBagStatus.Assigned
+                        || scannedBags.Contains(b.Id))
+            .ToListAsync(cancellationToken);
+        var bagIds = bags.Select(b => b.Id).ToList();
+        // A bag's live assignment, whether it stands on its pallet or left with a dispatch.
+        var activeOf = pallets
+            .SelectMany(p => p.Assignments)
+            .Concat(await db.BagPalletAssignments
+                .Include(a => a.WoodenPallet)
+                .Where(a => a.ReversedAt == null && bagIds.Contains(a.ProducedBagId))
+                .ToListAsync(cancellationToken))
+            .Where(a => a.ReversedAt == null)
+            .GroupBy(a => a.ProducedBagId)
+            .ToDictionary(g => g.Key, g => g.First());
+        var bagCodes = await CodesAsync(BarcodeObjectType.Bag, bagIds, cancellationToken);
+
+        var bagsExpected = 0;
+        foreach (var bag in bags)
+        {
+            var code = bagCodes.GetValueOrDefault(bag.Id, $"Bag {bag.Id.ToString(CultureInfo.InvariantCulture)}");
+            var what = Words(bag.Product?.Name, bag.Color?.Name);
+            activeOf.TryGetValue(bag.Id, out var on);
+            var onPallet = on is { IsOnPallet: true } ? on : null;
+            var standsOn = onPallet is null ? null : palletById.GetValueOrDefault(onPallet.WoodenPalletId);
+            var expected = bag.Status == ProducedBagStatus.Available
+                           || (bag.Status == ProducedBagStatus.Assigned && standsOn is not null && InStock(standsOn));
+            if (expected)
+            {
+                bagsExpected++;
+            }
+
+            var was = WhereBagIs(bag, on, PalletCode);
+
+            if (bag.Status is ProducedBagStatus.Defective or ProducedBagStatus.Cancelled)
+            {
+                if (scannedBags.Contains(bag.Id))
+                {
+                    lines.Add(new PlanLine("Attention", BarcodeObjectType.Bag, bag.Id, code, what, was,
+                        "Not changed — look at it", null));
+                }
+
+                continue;
+            }
+
+            // Where the count found it: on a pallet it was recounted onto, loose, on a pallet
+            // counted whole that it is recorded on — or nowhere.
+            int? foundOn = bagRecountedOnto.TryGetValue(bag.Id, out var recountPallet) ? recountPallet : null;
+            var foundLoose = foundOn is null && scannedBags.Contains(bag.Id);
+            var foundWithPallet = foundOn is null && !foundLoose && standsOn is not null
+                                  && scannedPallets.Contains(standsOn.Id) && !recountedIds.Contains(standsOn.Id);
+
+            if (foundOn is { } target)
+            {
+                if (onPallet?.WoodenPalletId == target && bag.Status == ProducedBagStatus.Assigned)
+                {
+                    continue;
+                }
+
+                var pallet = palletById.GetValueOrDefault(target);
+                if (pallet is null || (pallet.ProductId is { } product && (product != bag.ProductId || pallet.ColorId != bag.ColorId)))
+                {
+                    lines.Add(new PlanLine("Attention", BarcodeObjectType.Bag, bag.Id, code, what, was,
+                        $"Counted on {PalletCode(target)}, which holds another product or colour — not changed", null));
+                    continue;
+                }
+
+                lines.Add(new PlanLine(
+                    bag.Status is ProducedBagStatus.Dispatched or ProducedBagStatus.WrittenOff ? "Found" : "Moved",
+                    BarcodeObjectType.Bag, bag.Id, code, what, was, $"On {PalletCode(target)}", c =>
+                    {
+                        TakeOff(on, c);
+                        ClearWriteOff(bag);
+                        bag.Status = ProducedBagStatus.Assigned;
+                        // The first bag on an empty pallet gives it its product and colour.
+                        if (pallet.ProductId is null)
+                        {
+                            pallet.ProductId = bag.ProductId;
+                            pallet.ColorId = bag.ColorId;
+                        }
+
+                        c.PutOn.Add(new BagPalletAssignment
+                        {
+                            ProducedBagId = bag.Id,
+                            WoodenPalletId = pallet.Id,
+                            AssignedByUserId = c.UserId,
+                            AssignedAt = c.Now,
+                            ShiftLineId = pallet.ShiftLineId,
+                        });
+                    }));
+            }
+            else if (foundLoose)
+            {
+                if (bag.Status == ProducedBagStatus.Available)
+                {
+                    continue;
+                }
+
+                // Scanned on its own, but its pallet was counted whole too: most likely it was
+                // scanned on the pallet by mistake. Left there, for someone to look at.
+                if (standsOn is not null && scannedPallets.Contains(standsOn.Id) && !recountedIds.Contains(standsOn.Id))
+                {
+                    lines.Add(new PlanLine("Attention", BarcodeObjectType.Bag, bag.Id, code, what, was,
+                        $"Scanned on its own, and {PalletCode(standsOn.Id)} was counted whole — left on it", null));
+                    continue;
+                }
+
+                lines.Add(new PlanLine(
+                    bag.Status is ProducedBagStatus.Dispatched or ProducedBagStatus.WrittenOff ? "Found" : "Moved",
+                    BarcodeObjectType.Bag, bag.Id, code, what, was, "Loose — to go on a pallet", c =>
+                    {
+                        TakeOff(on, c);
+                        ClearWriteOff(bag);
+                        bag.Status = ProducedBagStatus.Available;
+                    }));
+            }
+            else if (expected && !foundWithPallet)
+            {
+                lines.Add(new PlanLine("Missing", BarcodeObjectType.Bag, bag.Id, code, what, was, "Written off", c =>
+                {
+                    // Written off with its pallet, it stays on it as the pallet's record; written
+                    // off from a pallet that stays, it comes off it.
+                    if (onPallet is not null && onPallet.WoodenPallet?.WrittenOffAt is null
+                        && palletById.GetValueOrDefault(onPallet.WoodenPalletId)?.WrittenOffAt is null)
+                    {
+                        TakeOff(onPallet, c);
+                    }
+
+                    bag.Status = ProducedBagStatus.WrittenOff;
+                    bag.RemovedAt = c.Now;
+                    bag.RemovedByUserId = c.UserId;
+                    bag.RemovalReason = $"Not found at {c.Reason}";
+                }));
+            }
+        }
+
+        // ---- rolls ----
+        var rolls = await db.Rolls
+            .Include(r => r.RecipeVersion).ThenInclude(v => v.Family)
+            .Include(r => r.Color)
+            .Include(r => r.TestReport)
+            .Where(r => RollsInStock.Contains(r.Status) || scannedRolls.Contains(r.Id))
+            .ToListAsync(cancellationToken);
+        var rollsExpected = 0;
+        foreach (var roll in rolls)
+        {
+            var what = Words(roll.RecipeVersion.Family.Name, roll.Color.Name, roll.GeneralCode);
+            var inStock = RollsInStock.Contains(roll.Status);
+            var scanned = scannedRolls.Contains(roll.Id);
+            if (inStock)
+            {
+                rollsExpected++;
+            }
+
+            if (inStock && !scanned)
+            {
+                lines.Add(new PlanLine("Missing", BarcodeObjectType.Roll, roll.Id, roll.RollCode, what,
+                    Spaced(roll.Status.ToString()), "Written off", c =>
+                    {
+                        roll.Status = RollStatus.WrittenOff;
+                        roll.RemovedAt = c.Now;
+                        roll.RemovedByUserId = c.UserId;
+                        roll.RemovalReason = $"Not found at {c.Reason}";
+                    }));
+            }
+            else if (scanned && roll.Status is RollStatus.Processed or RollStatus.WrittenOff)
+            {
+                var ready = roll.Weight is not null
+                            && roll.TestReport?.IsComplete(roll.RecipeVersion.Family.IsAbsorbent) == true;
+                lines.Add(new PlanLine("Found", BarcodeObjectType.Roll, roll.Id, roll.RollCode, what,
+                    roll.Status == RollStatus.Processed ? "Formed" : "Written off",
+                    ready ? "Available" : "Needs test", c =>
+                    {
+                        roll.Status = ready ? RollStatus.Available : RollStatus.NeedsTest;
+                        roll.RemovedAt = null;
+                        roll.RemovedByUserId = null;
+                        roll.RemovalReason = null;
+                    }));
+            }
+            else if (scanned && !inStock)
+            {
+                // In the thermo, cancelled or scrapped: a decision somebody made, or a run
+                // still open. Shown, not undone.
+                lines.Add(new PlanLine("Attention", BarcodeObjectType.Roll, roll.Id, roll.RollCode, what,
+                    Spaced(roll.Status.ToString()), "Not changed — look at it", null));
+            }
+        }
+
+        return new Plan(
+            lines
+                .OrderBy(l => GroupOrder(l.Group))
+                .ThenBy(l => l.Order)
+                .ThenBy(l => l.Code, StringComparer.Ordinal)
+                .ToList(),
+            pallets.Where(p => recountedIds.Contains(p.Id)).ToList(),
+            rollsExpected,
+            bagsExpected,
+            expectedPallets.Count,
+            scannedRolls.Count,
+            scannedBags.Count,
+            scannedPallets.Count);
+    }
+
+    /// <summary>Not shipped, cancelled or written off: in the warehouse, as far as the system knows.</summary>
+    private static bool InStock(WoodenPallet pallet) =>
+        pallet.Status is PalletStatus.Empty or PalletStatus.Opened or PalletStatus.Completed
+            or PalletStatus.ClosedNotFull or PalletStatus.PartlyDispatched;
+
+    private static string WhereBagIs(ProducedBag bag, BagPalletAssignment? on, Func<int, string> palletCode) =>
+        bag.Status switch
+        {
+            ProducedBagStatus.Available => "Loose",
+            ProducedBagStatus.Assigned when on is not null => $"On {palletCode(on.WoodenPalletId)}",
+            ProducedBagStatus.Dispatched => "Sent out on its own",
+            ProducedBagStatus.WrittenOff => "Written off",
+            _ => Spaced(bag.Status.ToString()),
+        };
+
+    /// <summary>Off the pallet it was recorded on, with the stocktake as the reason.</summary>
+    private void TakeOff(BagPalletAssignment? assignment, ApplyContext context)
+    {
+        if (assignment is null || assignment.ReversedAt is not null)
+        {
+            return;
+        }
+
+        if (db.Entry(assignment).State == EntityState.Detached)
+        {
+            db.BagPalletAssignments.Attach(assignment);
+        }
+
+        assignment.ReversedAt = context.Now;
+        assignment.ReversedByUserId = context.UserId;
+        assignment.ReversalReason = $"Moved at {context.Reason}";
+    }
+
+    private static void ClearWriteOff(ProducedBag bag)
+    {
+        if (bag.Status != ProducedBagStatus.WrittenOff)
+        {
+            return;
+        }
+
+        bag.RemovedAt = null;
+        bag.RemovedByUserId = null;
+        bag.RemovalReason = null;
+    }
+
+    /// <summary>
+    /// A recounted pallet is full when its bags reach the product's bags per pallet, and
+    /// closed not full when they fall short of it once it had been finished.
+    /// </summary>
+    private void FitToBags(WoodenPallet pallet, ApplyContext context)
+    {
+        if (pallet.Status is PalletStatus.WrittenOff or PalletStatus.Cancelled or PalletStatus.Shipped)
+        {
+            return;
+        }
+
+        var onIt = db.BagPalletAssignments.Local.Count(a => a.WoodenPalletId == pallet.Id && a.IsOnPallet);
+        var full = pallet.Product is { BagsPerPallet: > 0 } product && onIt >= product.BagsPerPallet;
+        if (full && pallet.CompletedAt is null)
+        {
+            pallet.CompletedAt = context.Now;
+            pallet.ClosedAt = null;
+            pallet.ClosedByUserId = null;
+        }
+        else if (!full && pallet.CompletedAt is not null && onIt > 0)
+        {
+            pallet.CompletedAt = null;
+            pallet.ClosedAt = context.Now;
+            pallet.ClosedByUserId = context.UserId;
+        }
+    }
+
+    private static int GroupOrder(string group) => group switch
+    {
+        "Missing" => 0,
+        "Found" => 1,
+        "Moved" => 2,
+        "Attention" => 3,
+        _ => 4,
+    };
+
+    // ---------- helpers ----------
+
+    private static HashSet<int> IdsOf(List<StocktakeScan> scans, BarcodeObjectType type) =>
+        scans.Where(s => s.ObjectType == type && s.ObjectId is not null).Select(s => s.ObjectId!.Value).ToHashSet();
+
+    private sealed record Label(BarcodeObjectType ObjectType, int ObjectId);
+
+    /// <summary>What a label names — a replaced one too: it is still that roll, bag or pallet.</summary>
+    private async Task<Label?> LabelAsync(string value, CancellationToken cancellationToken)
+    {
+        var barcode = await db.Barcodes.AsNoTracking()
+            .Where(b => b.Value == value)
+            .OrderByDescending(b => b.IsActive)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (barcode is not null)
+        {
+            return new Label(barcode.ObjectType, barcode.ObjectId);
+        }
+
+        // A roll by its code, typed off the roll when its label is torn.
+        var rollId = await db.Rolls.Where(r => r.RollCode.ToUpper() == value).Select(r => (int?)r.Id)
+            .FirstOrDefaultAsync(cancellationToken);
+        return rollId is null ? null : new Label(BarcodeObjectType.Roll, rollId.Value);
+    }
+
+    private async Task<Dictionary<int, string>> CodesAsync(
+        BarcodeObjectType type,
+        IEnumerable<int> ids,
+        CancellationToken cancellationToken)
+    {
+        var wanted = ids.Distinct().ToList();
+        return (await db.Barcodes.AsNoTracking()
+                .Where(b => b.ObjectType == type && b.IsActive && wanted.Contains(b.ObjectId))
+                .Select(b => new { b.ObjectId, b.Value })
+                .ToListAsync(cancellationToken))
+            .GroupBy(b => b.ObjectId)
+            .ToDictionary(g => g.Key, g => g.First().Value);
+    }
+
+    private async Task<Result<Stocktake>> CountingAsync(int id, CancellationToken cancellationToken)
+    {
+        var stocktake = await db.Stocktakes.AsNoTracking().FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
+        if (stocktake is null)
+        {
+            return Result<Stocktake>.Failure(ErrorCode.NotFound, "This stocktake does not exist.", "stocktake.notFound");
+        }
+
+        return stocktake.Status == StocktakeStatus.Counting
+            ? Result<Stocktake>.Success(stocktake)
+            : Result<Stocktake>.Failure(
+                ErrorCode.ValidationFailed,
+                "This stocktake is closed. Nothing more can be counted on it.",
+                "stocktake.notCounting");
+    }
+
+    private async Task<StocktakeDto> ToDtoAsync(Stocktake stocktake, CancellationToken cancellationToken)
+    {
+        var counts = await db.StocktakeScans
+            .Where(s => s.StocktakeId == stocktake.Id)
+            .GroupBy(s => s.ObjectType)
+            .Select(g => new { Type = g.Key, Count = g.Count() })
+            .ToListAsync(cancellationToken);
+        int Count(BarcodeObjectType? type) => counts.FirstOrDefault(c => c.Type == type)?.Count ?? 0;
+
+        var recent = await db.StocktakeScans
+            .Where(s => s.StocktakeId == stocktake.Id)
+            .OrderByDescending(s => s.ScannedAt).ThenByDescending(s => s.Id)
+            .Take(RecentScans)
+            .ToListAsync(cancellationToken);
+
+        var changes = stocktake.Status == StocktakeStatus.Applied
+            ? (await db.StocktakeChanges.AsNoTracking()
+                    .Where(c => c.StocktakeId == stocktake.Id)
+                    .OrderBy(c => c.Id)
+                    .ToListAsync(cancellationToken))
+                .Select(c => new StocktakeChangeDto(c.Kind.ToString(), c.ObjectType.ToString(), c.Code, c.Description, c.Was, c.Now))
+                .ToList()
+            : [];
+
+        var names = await UserNamesAsync([stocktake.OpenedByUserId, stocktake.AppliedByUserId ?? 0], cancellationToken);
+
+        return new StocktakeDto(
+            stocktake.Id,
+            stocktake.Number,
+            stocktake.Status.ToString(),
+            names.GetValueOrDefault(stocktake.OpenedByUserId, "—"),
+            stocktake.OpenedAt,
+            stocktake.AppliedByUserId is { } by ? names.GetValueOrDefault(by, "—") : null,
+            stocktake.AppliedAt,
+            Count(BarcodeObjectType.Roll),
+            Count(BarcodeObjectType.Bag),
+            Count(BarcodeObjectType.Pallet),
+            Count(null),
+            await ScanDtosAsync(recent, cancellationToken),
+            await RecountsAsync(stocktake.Id, cancellationToken),
+            changes);
+    }
+
+    private async Task<IReadOnlyList<StocktakeRecountDto>> RecountsAsync(int stocktakeId, CancellationToken cancellationToken)
+    {
+        var recounted = await db.StocktakeScans
+            .Where(s => s.StocktakeId == stocktakeId && s.IsRecount && s.ObjectId != null)
+            .Select(s => new { PalletId = s.ObjectId!.Value, s.Value })
+            .ToListAsync(cancellationToken);
+        var ids = recounted.Select(r => r.PalletId).ToList();
+
+        var scanned = await db.StocktakeScans
+            .Where(s => s.StocktakeId == stocktakeId && s.RecountOfPalletId != null && ids.Contains(s.RecountOfPalletId.Value))
+            .GroupBy(s => s.RecountOfPalletId!.Value)
+            .Select(g => new { PalletId = g.Key, Count = g.Count() })
+            .ToListAsync(cancellationToken);
+        var recorded = await db.BagPalletAssignments
+            .Where(a => ids.Contains(a.WoodenPalletId) && a.ReversedAt == null && a.PalletDispatchId == null)
+            .GroupBy(a => a.WoodenPalletId)
+            .Select(g => new { PalletId = g.Key, Count = g.Count() })
+            .ToListAsync(cancellationToken);
+
+        return recounted
+            .Select(r => new StocktakeRecountDto(
+                r.PalletId,
+                r.Value,
+                scanned.FirstOrDefault(s => s.PalletId == r.PalletId)?.Count ?? 0,
+                recorded.FirstOrDefault(s => s.PalletId == r.PalletId)?.Count ?? 0))
+            .ToList();
+    }
+
+    private async Task<List<StocktakeScanDto>> ScanDtosAsync(List<StocktakeScan> scans, CancellationToken cancellationToken)
+    {
+        var rollIds = scans.Where(s => s.ObjectType == BarcodeObjectType.Roll).Select(s => s.ObjectId!.Value).ToList();
+        var bagIds = scans.Where(s => s.ObjectType == BarcodeObjectType.Bag).Select(s => s.ObjectId!.Value).ToList();
+        var palletIds = scans.Where(s => s.ObjectType == BarcodeObjectType.Pallet).Select(s => s.ObjectId!.Value)
+            .Concat(scans.Where(s => s.RecountOfPalletId != null).Select(s => s.RecountOfPalletId!.Value))
+            .ToList();
+
+        var rolls = await db.Rolls.AsNoTracking().Where(r => rollIds.Contains(r.Id))
+            .Select(r => new { r.Id, r.RollCode, Family = r.RecipeVersion.Family.Name, Colour = r.Color.Name, r.Status })
+            .ToDictionaryAsync(r => r.Id, cancellationToken);
+        var bags = await db.ProducedBags.AsNoTracking().Where(b => bagIds.Contains(b.Id))
+            .Select(b => new { b.Id, Product = b.Product.Name, Colour = b.Color.Name, b.Status })
+            .ToDictionaryAsync(b => b.Id, cancellationToken);
+        var pallets = await db.WoodenPallets.AsNoTracking().Where(p => palletIds.Contains(p.Id))
+            .Select(p => new { p.Id, Product = p.Product != null ? p.Product.Name : null, Colour = p.Color != null ? p.Color.Name : null })
+            .ToDictionaryAsync(p => p.Id, cancellationToken);
+        var palletCodes = await CodesAsync(BarcodeObjectType.Pallet, palletIds, cancellationToken);
+        var names = await UserNamesAsync(scans.Select(s => s.ScannedByUserId), cancellationToken);
+
+        return scans.Select(s =>
+        {
+            var (code, description) = s.ObjectType switch
+            {
+                BarcodeObjectType.Roll when rolls.TryGetValue(s.ObjectId!.Value, out var r) =>
+                    (r.RollCode, Words(r.Family, r.Colour, Spaced(r.Status.ToString()))),
+                BarcodeObjectType.Bag when bags.TryGetValue(s.ObjectId!.Value, out var b) =>
+                    (s.Value, Words(b.Product, b.Colour, Spaced(b.Status.ToString()))),
+                BarcodeObjectType.Pallet when pallets.TryGetValue(s.ObjectId!.Value, out var p) =>
+                    (s.Value, Words(p.Product, p.Colour)),
+                null => (s.Value, "Unknown label"),
+                _ => (s.Value, string.Empty),
+            };
+
+            return new StocktakeScanDto(
+                s.Id,
+                s.Value,
+                s.ObjectType?.ToString(),
+                code,
+                description,
+                s.IsRecount,
+                s.RecountOfPalletId is { } on ? palletCodes.GetValueOrDefault(on, $"Pallet {on.ToString(CultureInfo.InvariantCulture)}") : null,
+                names.GetValueOrDefault(s.ScannedByUserId, "—"),
+                s.ScannedAt);
+        }).ToList();
+    }
+
+    private async Task<Dictionary<int, string>> UserNamesAsync(IEnumerable<int> ids, CancellationToken cancellationToken)
+    {
+        var wanted = ids.Where(id => id > 0).Distinct().ToList();
+        if (wanted.Count == 0)
+        {
+            return [];
+        }
+
+        return await db.Set<ApplicationUser>()
+            .Where(u => wanted.Contains(u.Id))
+            .ToDictionaryAsync(u => u.Id, u => u.FullName, cancellationToken);
+    }
+
+    /// <summary>"NeedsTest" as the screens write it: "Needs test".</summary>
+    private static string Spaced(object status) =>
+        string.Concat((status.ToString() ?? string.Empty).Select((c, i) =>
+            i > 0 && char.IsUpper(c) ? " " + char.ToLowerInvariant(c) : c.ToString()));
+
+    private static string Words(params string?[] parts) =>
+        string.Join(" · ", parts.Where(p => !string.IsNullOrWhiteSpace(p)));
+
+    private static string Cut(string text, int max) => text.Length <= max ? text : text[..max];
+
+    private static Result<T> NotFound<T>() =>
+        Result<T>.Failure(ErrorCode.NotFound, "This stocktake does not exist.", "stocktake.notFound");
+
+    private static Result<T> Invalid<T>(string message, string code, params string[] args) =>
+        Result<T>.Failure(ErrorCode.ValidationFailed, message, code, args);
+
+    private static Result<T> Refused<T>(Result<Stocktake> refusal) =>
+        Result<T>.Failure(refusal.ErrorCode, refusal.Message!, refusal.MessageCode!, [.. refusal.MessageArgs ?? []]);
+}

@@ -32,7 +32,7 @@ export type ScreenRoles = readonly string[] | undefined;
 
 const { Administrator, Supervisor, InventoryManagerP, InventoryManagerR } = RoleNames;
 const { ExtruderOperator, ThermoOperator, RecyclerOperator } = RoleNames;
-const { LabelPrinter, QualityController } = RoleNames;
+const { LabelPrinter, QualityController, Stocktaker } = RoleNames;
 
 export const screenAccess = {
   '/': undefined,
@@ -85,6 +85,9 @@ export const screenAccess = {
   // factory's stock for good, so it sits with the supervisor — the same fence as taking
   // a wrongly scanned bag back off (section 10).
   '/production/dispatch': [Administrator, Supervisor],
+  // Counting the warehouse (section 19.66): the stocktaker scans, the administrator opens
+  // the count, reviews it and applies it.
+  '/stocktaking': [Administrator, Stocktaker],
 
   // Quality Control samples the rolls in the thermo (section 19.46). The supervisor and the
   // administrator may sample too, and see what was found.

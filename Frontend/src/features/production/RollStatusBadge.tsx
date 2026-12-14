@@ -15,6 +15,7 @@ const styles: Record<RollStatus, string> = {
   NotCompleted: 'bg-warn-soft text-warn',
   // Logged by mistake (section 19.27). Kept, struck through, so its number is accounted for.
   Cancelled: 'bg-line text-ink-muted line-through',
+  WrittenOff: 'bg-line text-ink-muted line-through',
 };
 
 const labels: Record<RollStatus, TranslationKey> = {
@@ -25,6 +26,7 @@ const labels: Record<RollStatus, TranslationKey> = {
   Scrapped: 'status.roll.scrapped',
   NotCompleted: 'status.roll.notCompleted',
   Cancelled: 'status.roll.cancelled',
+  WrittenOff: 'status.roll.writtenOff',
 };
 
 /**

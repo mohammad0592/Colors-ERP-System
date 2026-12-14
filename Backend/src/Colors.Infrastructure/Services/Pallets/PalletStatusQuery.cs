@@ -17,7 +17,7 @@ internal static class PalletStatusQuery
     /// <summary>Being built: not finished in any way, whether or not a bag is on it yet.</summary>
     public static IQueryable<WoodenPallet> BeingBuilt(this IQueryable<WoodenPallet> pallets) =>
         pallets.Where(p => p.CompletedAt == null && p.ClosedAt == null
-                           && p.ShippedAt == null && p.CancelledAt == null);
+                           && p.ShippedAt == null && p.CancelledAt == null && p.WrittenOffAt == null);
 
     public static IQueryable<WoodenPallet> WithStatus(
         this IQueryable<WoodenPallet> pallets,
@@ -25,6 +25,17 @@ internal static class PalletStatusQuery
         status switch
         {
             PalletStatus.Cancelled => pallets.Where(p => p.CancelledAt != null),
+            // Next after cancelled, as in the status itself (section 19.66).
+            PalletStatus.WrittenOff => pallets.Where(p => p.CancelledAt == null && p.WrittenOffAt != null),
+            _ => pallets.Where(p => p.WrittenOffAt == null).WithLiveStatus(status),
+        };
+
+    /// <summary>The statuses of a pallet not written off, in the status's own order.</summary>
+    private static IQueryable<WoodenPallet> WithLiveStatus(
+        this IQueryable<WoodenPallet> pallets,
+        PalletStatus status) =>
+        status switch
+        {
             PalletStatus.Shipped => pallets.Where(p => p.CancelledAt == null && p.ShippedAt != null),
             PalletStatus.PartlyDispatched => pallets.Where(p => p.CancelledAt == null && p.ShippedAt == null
                                                                 && p.Assignments.Any(a => a.ReversedAt == null

@@ -38,4 +38,9 @@ public enum PalletStatus
     /// stock (specification section 19.47). When the last of them go, it is Shipped.
     /// </summary>
     PartlyDispatched = 7,
+    /// <summary>
+    /// In the warehouse in the system but not found when it was counted (specification
+    /// section 19.66). Not called shipped, so no dispatch is pretended.
+    /// </summary>
+    WrittenOff = 8,
 }

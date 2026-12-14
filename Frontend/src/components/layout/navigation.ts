@@ -66,6 +66,8 @@ const layout: {
       { label: 'nav.issue', path: '/inventory/issue', icon: 'issue' },
       // Sending a pallet out of the factory is a stock movement, not line work.
       { label: 'nav.dispatch', path: '/production/dispatch', icon: 'pallet' },
+      // Counting the rolls, bags and pallets in the warehouse (section 19.66).
+      { label: 'nav.stocktaking', path: '/stocktaking', icon: 'stocktake' },
     ],
   },
   {

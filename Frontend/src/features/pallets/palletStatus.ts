@@ -14,4 +14,5 @@ export const palletStatusLabels: Record<PalletStatus, TranslationKey> = {
   PartlyDispatched: 'status.pallet.partlyDispatched',
   Shipped: 'status.pallet.shipped',
   Cancelled: 'status.pallet.cancelled',
+  WrittenOff: 'status.pallet.writtenOff',
 };

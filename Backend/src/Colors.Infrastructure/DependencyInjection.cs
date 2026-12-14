@@ -18,6 +18,7 @@ using Colors.Application.Features.ShiftSchedule;
 using Colors.Application.Features.Trace;
 using Colors.Application.Features.Users;
 using Colors.Application.Features.Thermo;
+using Colors.Application.Features.Stocktaking;
 using Colors.Infrastructure.Authentication;
 using Colors.Infrastructure.Identity;
 using Colors.Infrastructure.Persistence;
@@ -40,6 +41,7 @@ using Colors.Infrastructure.Services.ShiftReports;
 using Colors.Infrastructure.Services.Trace;
 using Colors.Infrastructure.Services.Users;
 using Colors.Infrastructure.Services.Thermo;
+using Colors.Infrastructure.Services.Stocktaking;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -133,6 +135,7 @@ public static class DependencyInjection
         services.AddScoped<IProductService, ProductService>();
         services.AddScoped<IProductCodeService, ProductCodeService>();
         services.AddScoped<IRollGeneralCodeService, RollGeneralCodeService>();
+        services.AddScoped<IStocktakeService, StocktakeService>();
         services.AddScoped<IProductTypeService, ProductTypeService>();
         services.AddScoped<IMaterialService, MaterialService>();
 

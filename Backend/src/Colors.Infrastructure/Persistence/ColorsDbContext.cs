@@ -6,6 +6,7 @@ using Colors.Domain.Entities.Packaging;
 using Colors.Domain.Entities.Production;
 using Colors.Domain.Entities.Recipes;
 using Colors.Domain.Entities.Shifts;
+using Colors.Domain.Entities.Stocktaking;
 using Colors.Domain.Entities.System;
 using Colors.Domain.Enums;
 using Colors.Infrastructure.Identity;
@@ -82,6 +83,12 @@ public class ColorsDbContext(DbContextOptions<ColorsDbContext> options)
     public DbSet<ThermoRunCarryOver> ThermoRunCarryOvers => Set<ThermoRunCarryOver>();
 
     public DbSet<RollFormula> RollFormulas => Set<RollFormula>();
+
+    public DbSet<Stocktake> Stocktakes => Set<Stocktake>();
+
+    public DbSet<StocktakeScan> StocktakeScans => Set<StocktakeScan>();
+
+    public DbSet<StocktakeChange> StocktakeChanges => Set<StocktakeChange>();
 
     public DbSet<RollGeneralCode> RollGeneralCodes => Set<RollGeneralCode>();
 

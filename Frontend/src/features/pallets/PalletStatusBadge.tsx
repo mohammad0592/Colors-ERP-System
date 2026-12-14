@@ -11,6 +11,7 @@ const tones: Record<PalletStatus, string> = {
   PartlyDispatched: 'bg-brand-50 text-brand-700',
   Shipped: 'bg-canvas text-ink-soft',
   Cancelled: 'bg-bad-soft text-bad',
+  WrittenOff: 'bg-line text-ink-muted line-through',
 };
 
 export function PalletStatusBadge({ status }: { status: PalletStatus }): ReactElement {

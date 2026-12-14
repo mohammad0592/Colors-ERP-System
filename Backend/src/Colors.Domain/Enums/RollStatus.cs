@@ -35,4 +35,11 @@ public enum RollStatus
     /// is never handed out again; left out of every report as if it had not been made.
     /// </summary>
     Cancelled = 7,
+    /// <summary>
+    /// In stock in the system but not found when the warehouse was counted (specification
+    /// section 19.66): it left without being recorded — formed, sent out, thrown away. Not
+    /// called formed, so no thermo run is pretended; the stocktake it was missing from, and
+    /// who applied it, are kept with it.
+    /// </summary>
+    WrittenOff = 8,
 }

@@ -75,7 +75,17 @@ public class WoodenPalletConfiguration : IEntityTypeConfiguration<WoodenPallet>
                 "(\"ShippingReversedAt\" IS NULL) = (\"ShippingReversedByUserId\" IS NULL) "
                 + "AND (\"ShippingReversedAt\" IS NULL) = (\"ShippingReversalReason\" IS NULL) "
                 + "AND (\"ShippingReversedAt\" IS NULL OR \"ShippedAt\" IS NULL)");
+
+            // Written off at a stocktake (section 19.66): who, when and which count, all three
+            // or none — and a pallet written off is not also shipped.
+            t.HasCheckConstraint(
+                "ck_pallets_written_off_together",
+                "(\"WrittenOffAt\" IS NULL) = (\"WrittenOffByUserId\" IS NULL) "
+                + "AND (\"WrittenOffAt\" IS NULL) = (\"WrittenOffReason\" IS NULL) "
+                + "AND (\"WrittenOffAt\" IS NULL OR \"ShippedAt\" IS NULL)");
         });
+
+        builder.Property(e => e.WrittenOffReason).HasMaxLength(300);
 
         builder.Property(e => e.Notes).HasMaxLength(500);
 

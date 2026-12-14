@@ -17,7 +17,11 @@ namespace Colors.Infrastructure.Persistence.Seed;
 /// </summary>
 public static class IdentitySeeder
 {
-    private static readonly Dictionary<string, string> RoleDescriptions = new()
+    /// <summary>
+    /// What each role is for, written on the role as it is created. Every role needs one: a
+    /// role added without it stopped the API at startup, before it served a single screen.
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, string> RoleDescriptions = new Dictionary<string, string>
     {
         [RoleNames.Administrator] = "Users, master data, recipes, system settings, backups, corrections.",
         [RoleNames.Supervisor] = "Opening, closing and planning shifts, inventory adjustments, approving corrections.",
@@ -28,6 +32,7 @@ public static class IdentitySeeder
         [RoleNames.RecyclerOperator] = "Line 3 — records scrap weight and recycled output.",
         [RoleNames.QualityController] = "Quality Control — samples the rolls in the thermo: weight, cut, solid, colour.",
         [RoleNames.LabelPrinter] = "The computer with the label printer — prints the labels the tablets send.",
+        [RoleNames.Stocktaker] = "Counts the warehouse's rolls, bags and pallets in a stocktake. Changes nothing in stock.",
     };
 
     public static async Task SeedAsync(IServiceProvider services, CancellationToken cancellationToken = default)

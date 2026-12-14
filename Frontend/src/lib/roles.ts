@@ -1,7 +1,7 @@
 import { wordFor } from './words';
 
 /**
- * The eight roles, mirroring Colors.Domain.Constants.RoleNames on the server.
+ * The ten roles, mirroring Colors.Domain.Constants.RoleNames on the server.
  *
  * Written as constants, never as loose strings: a typo in a role name would hide a
  * menu item with no error and nothing to search for. The `as const` makes any typo
@@ -21,6 +21,8 @@ export const RoleNames = {
   QualityController: 'QualityController',
   /** The computer with the label printer (section 19.13). */
   LabelPrinter: 'LabelPrinter',
+  /** Counts the warehouse in a stocktake (section 19.66). */
+  Stocktaker: 'Stocktaker',
 } as const;
 
 export type RoleName = (typeof RoleNames)[keyof typeof RoleNames];
@@ -36,6 +38,7 @@ export const roleLabels: Record<RoleName, string> = {
   RecyclerOperator: 'Recycler Operator',
   QualityController: 'Quality Controller',
   LabelPrinter: 'Label Printer',
+  Stocktaker: 'Stocktaker',
 };
 
 /**

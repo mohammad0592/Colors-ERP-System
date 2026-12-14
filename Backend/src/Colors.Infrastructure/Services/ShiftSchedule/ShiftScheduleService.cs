@@ -255,6 +255,13 @@ public class ShiftScheduleService(
         var closed = new List<int>();
         var notOpened = new List<int>();
 
+        // A stocktake being counted holds every shift back (section 19.66): the warehouse is
+        // counted between shifts, so nothing is made or moved under the count.
+        var counting = await db.Stocktakes
+            .Where(s => s.Status == StocktakeStatus.Counting)
+            .Select(s => (int?)s.Number)
+            .FirstOrDefaultAsync(cancellationToken);
+
         // Plans whose day has come. Only today's and earlier can be due: every shift
         // starts on its own date.
         var waiting = await db.ScheduledShifts
@@ -283,10 +290,12 @@ public class ShiftScheduleService(
             // never finished. Opening it now would put work on a shift that ended hours ago.
             if (end <= now)
             {
-                plan.NotOpenedReason = finishing is null
-                    ? $"The system was not running between {start:HH:mm} and {end:HH:mm}, so it never opened."
-                    : $"Shift {finishing.Shift.Name} of {finishing.ProductionDate:dd/MM/yyyy} was still being "
-                      + $"finished until {end:HH:mm}, so this shift never opened.";
+                plan.NotOpenedReason = finishing is not null
+                    ? $"Shift {finishing.Shift.Name} of {finishing.ProductionDate:dd/MM/yyyy} was still being "
+                      + $"finished until {end:HH:mm}, so this shift never opened."
+                    : counting is not null
+                        ? $"Stocktake {counting} was being counted until {end:HH:mm}, so this shift never opened."
+                        : $"The system was not running between {start:HH:mm} and {end:HH:mm}, so it never opened.";
                 await db.SaveChangesAsync(cancellationToken);
                 notOpened.Add(plan.Id);
 
@@ -298,7 +307,7 @@ public class ShiftScheduleService(
                 continue;
             }
 
-            if (finishing is not null)
+            if (finishing is not null || counting is not null)
             {
                 continue;
             }

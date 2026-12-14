@@ -33,4 +33,10 @@ public enum ProducedBagStatus
     /// corrected (section 19.27). Its label no longer scans.
     /// </summary>
     Cancelled = 4,
+    /// <summary>
+    /// In stock in the system but not found when the warehouse was counted (specification
+    /// section 19.66). Not called dispatched, so no dispatch is pretended; the stocktake it
+    /// was missing from is kept with it.
+    /// </summary>
+    WrittenOff = 6,
 }

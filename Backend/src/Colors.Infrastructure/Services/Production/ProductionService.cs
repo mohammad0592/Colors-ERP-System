@@ -541,6 +541,8 @@ public class ProductionService(
             $"Roll {roll.RollCode} was cancelled.", "roll.wasCancelled", roll.RollCode),
         RollStatus.Scrapped => InvalidRoll(
             $"Roll {roll.RollCode} was scrapped.", "roll.wasScrapped", roll.RollCode),
+        RollStatus.WrittenOff => InvalidRoll(
+            $"Roll {roll.RollCode} was written off at a stocktake.", "roll.wasWrittenOff", roll.RollCode),
         _ => null,
     };
 

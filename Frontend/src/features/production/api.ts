@@ -13,7 +13,9 @@ export type RollStatus =
   | 'Processed'
   | 'Scrapped'
   | 'NotCompleted'
-  | 'Cancelled';
+  | 'Cancelled'
+  /** Not found when the warehouse was counted (section 19.66). */
+  | 'WrittenOff';
 
 export interface BatchSummaryDto {
   id: number;

@@ -54,6 +54,12 @@ public static class RoleNames
     /// </summary>
     public const string LabelPrinter = "LabelPrinter";
 
+    /// <summary>
+    /// Counts the warehouse in a stocktake (section 19.66): scans the rolls, bags and pallets
+    /// in an open count. Changes nothing in stock — the administrator reviews and applies.
+    /// </summary>
+    public const string Stocktaker = "Stocktaker";
+
     /// <summary>Every role, in the order they appear in the specification. Used to seed the database.</summary>
     public static readonly IReadOnlyList<string> All =
     [
@@ -66,5 +72,6 @@ public static class RoleNames
         RecyclerOperator,
         QualityController,
         LabelPrinter,
+        Stocktaker,
     ];
 }

@@ -137,6 +137,20 @@ public class ShiftReportService(
         int userId,
         CancellationToken cancellationToken = default)
     {
+        // The warehouse is being counted (section 19.66): it is counted between shifts, so
+        // no shift opens until the stocktake is applied or cancelled.
+        var counting = await db.Stocktakes
+            .Where(s => s.Status == StocktakeStatus.Counting)
+            .Select(s => (int?)s.Number)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (counting is { } number)
+        {
+            return Invalid(
+                $"Stocktake {number} is being counted. Apply or cancel it before opening a shift.",
+                "shift.stocktakeCounting",
+                number.ToString(CultureInfo.InvariantCulture));
+        }
+
         if (!await db.Shifts.AnyAsync(s => s.Id == request.ShiftId && s.IsActive, cancellationToken))
         {
             return Invalid("Choose an active shift.", "shift.chooseActiveShift");

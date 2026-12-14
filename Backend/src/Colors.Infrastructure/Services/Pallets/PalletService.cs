@@ -578,7 +578,8 @@ public class PalletService(
             // can leave.
             .Where(p => (p.CompletedAt != null || p.ClosedAt != null)
                         && p.ShippedAt == null
-                        && p.CancelledAt == null)
+                        && p.CancelledAt == null
+                        && p.WrittenOffAt == null)
             // Oldest first. A pallet that has stood in the factory since March should go
             // before one finished this morning, and the man loading the lorry has no
             // other way of knowing which is which.
