@@ -13,13 +13,7 @@ import { thermoApi } from '../thermo/api';
 import { formatDate } from '../shifts/shiftFormat';
 import { producedStockApi, type ProducedKind, type ProducedStockItemDto } from './api';
 import { LabelPrintScreen } from './LabelPrintScreen';
-
-/**
- * The rolls the administrator may edit (section 19.64): waiting for their test or their
- * weight, or ready for the thermo. Once a roll has been in the thermo — even taken out
- * unfinished — the run was fed on its figures. As the list spells the status.
- */
-const MEASURABLE = ['Needs Test', 'Available'];
+import { canEditRoll } from './rollEdit';
 
 /**
  * Rolls, bags and pallets as stock (specification sections 8 to 10).
@@ -222,19 +216,17 @@ export function ProducedStockTab({
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex justify-end gap-2">
-                      {item.kind === 'Roll' &&
-                        canMeasure &&
-                        MEASURABLE.includes(item.status) && (
-                          <button
-                            type="button"
-                            className="min-h-9 rounded-control border border-line px-3 text-sm font-medium whitespace-nowrap text-ink-soft transition-colors hover:border-brand-200 hover:bg-brand-50 hover:text-brand-700"
-                            onClick={() => {
-                              setMeasuring(item);
-                            }}
-                          >
-                            {t('stock.edit')}
-                          </button>
-                        )}
+                      {item.kind === 'Roll' && canMeasure && canEditRoll(item.status) && (
+                        <button
+                          type="button"
+                          className="min-h-9 rounded-control border border-line px-3 text-sm font-medium whitespace-nowrap text-ink-soft transition-colors hover:border-brand-200 hover:bg-brand-50 hover:text-brand-700"
+                          onClick={() => {
+                            setMeasuring(item);
+                          }}
+                        >
+                          {t('stock.edit')}
+                        </button>
+                      )}
                       {/* A bag waiting for a pallet. One on a pallet is taken off first. */}
                       {item.kind === 'Bag' && item.isAvailable && canMarkDefective && (
                         <button
