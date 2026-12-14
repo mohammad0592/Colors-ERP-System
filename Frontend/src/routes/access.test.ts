@@ -278,11 +278,10 @@ describe('the shift configuration, one screen per line', () => {
 describe('the menu', () => {
   const production = navigation.find((group) => group.heading === 'nav.production');
 
-  it("splits Production into the three lines, in the factory's order, with Quality after the thermo", () => {
+  it("splits Production into the three lines, in the factory's order", () => {
     expect(production?.sections.map((section) => section.heading)).toEqual([
       'nav.extruder',
       'nav.thermoforming',
-      'nav.quality',
       'nav.recycle',
     ]);
     expect(
@@ -299,9 +298,18 @@ describe('the menu', () => {
         '/production/pallets',
         '/production/shift-config/thermo',
       ],
-      ['/quality'],
       ['/production/recycler', '/production/shift-config/recycler'],
     ]);
+  });
+
+  it('gives Quality a section of its own, after Production', () => {
+    // Section 19.65: Quality Control is no line's, so it is not under Production.
+    const headings = navigation.map((group) => group.heading);
+    expect(headings.indexOf('nav.quality')).toBe(headings.indexOf('nav.production') + 1);
+    const quality = navigation.find((group) => group.heading === 'nav.quality');
+    expect(quality?.sections).toHaveLength(1);
+    expect(quality?.sections[0]?.heading).toBeNull();
+    expect(quality?.sections[0]?.items.map((item) => item.path)).toEqual(['/quality']);
   });
 
   it('puts Dispatch under Operations', () => {

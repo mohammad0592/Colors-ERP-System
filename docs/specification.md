@@ -1820,7 +1820,7 @@ The operators do **not** get this screen. Each of them gets a small screen showi
 
 ## 19. The next round
 
-Sixty-four changes, from watching the factory use the system. They are written here rather
+Sixty-five changes, from watching the factory use the system. They are written here rather
 than kept in a message so none of them is lost, and so the decisions behind them are
 recorded next to the rules they change.
 
@@ -3704,6 +3704,16 @@ on two statuses only: **Needs test** and **Available**. A roll taken out of the 
 unfinished (*Not completed*) no longer has it in Inventory: the thermo was fed on its
 figures, so they are left as they are, like those of any roll that has been in the machine.
 The server already refused a change to such a roll's test.
+
+
+### 19.65 Quality is a section of its own in the menu
+
+**Built.** *Quality Control* (19.46) sat in the menu as a line under **Production**, between
+the thermo and the recycler, as though it were a fourth line. It is not: it samples the rolls
+in the thermo but works for none of the lines. It now has a section of its own, **Quality**,
+after Production and before Analytics, holding *Quality Control*. Production keeps its three
+lines — extruder, thermoforming, recycle — in the order the material goes. Who may open the
+screen is unchanged.
 
 ---
 

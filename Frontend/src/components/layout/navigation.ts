@@ -99,11 +99,6 @@ const layout: {
         ],
       },
       {
-        // Samples of the rolls in the thermo (section 19.46).
-        heading: 'nav.quality',
-        items: [{ label: 'nav.qualityControl', path: '/quality', icon: 'quality' }],
-      },
-      {
         heading: 'nav.recycle',
         items: [
           { label: 'nav.recycler', path: '/production/recycler', icon: 'recycler' },
@@ -115,6 +110,13 @@ const layout: {
         ],
       },
     ],
+  },
+  {
+    // A section of its own rather than a line under Production: Quality Control samples
+    // the rolls in the thermo (section 19.46) but answers to nobody on the lines, so it
+    // stands beside them (section 19.65).
+    heading: 'nav.quality',
+    items: [{ label: 'nav.qualityControl', path: '/quality', icon: 'quality' }],
   },
   {
     heading: 'nav.analytics',
