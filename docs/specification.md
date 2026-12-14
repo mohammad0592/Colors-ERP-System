@@ -1820,7 +1820,7 @@ The operators do **not** get this screen. Each of them gets a small screen showi
 
 ## 19. The next round
 
-Sixty-one changes, from watching the factory use the system. They are written here rather
+Sixty-two changes, from watching the factory use the system. They are written here rather
 than kept in a message so none of them is lost, and so the decisions behind them are
 recorded next to the rules they change.
 
@@ -3658,6 +3658,21 @@ entry and the server's `api/packaging` endpoint that only it used.
 What the line used of its packing is still on the **thermoforming report** (19.38) and its
 Excel file (19.58), from the same tickets.
 
+
+### 19.62 The administrator measures rolls from Inventory
+
+**Built.** On the **Rolls** tab of Inventory, the administrator has a button on each roll
+that can still be measured: **Measure** on a roll with no weight yet, **Change
+measurements** on one already weighed. It opens the same window as Roll Production (19.12)
+— the weight and the length, any figure above nothing (19.44) — so a roll that was never
+weighed, or was weighed wrong, is put right without going to the extruder's screen.
+
+**Which rolls.** Those not yet in the thermo: *Needs test*, *Available*, and *Not
+completed* (taken out unfinished, 19.23). A roll in the thermo or formed keeps its figures:
+the thermo report works its run's scrap out from that weight. Cancelled and scrapped rolls
+are finished with. The server holds to the same rule whoever asks.
+
+Weighed and with its test finished, a roll becomes *Available*, as from Roll Production.
 
 ---
 

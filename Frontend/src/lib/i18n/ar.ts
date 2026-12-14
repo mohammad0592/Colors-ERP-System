@@ -843,6 +843,7 @@ export const ar: Record<TranslationKey, string> = {
   'stock.label': 'ملصق',
 
   // Words that live inside a JSX expression.
+  'stock.changeMeasure': 'تعديل القياسات',
   'status.pallet.empty': 'فارغة',
   'status.pallet.building': 'قيد التجهيز',
   'status.pallet.full': 'ممتلئة',

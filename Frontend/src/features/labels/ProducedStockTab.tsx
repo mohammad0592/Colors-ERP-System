@@ -8,10 +8,17 @@ import { useAuth } from '../../hooks/useAuth';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { usePagedList } from '../../hooks/usePagedList';
 import { RoleNames } from '../../lib/roles';
+import { MeasureRollDialog } from '../production/MeasureRollDialog';
 import { thermoApi } from '../thermo/api';
 import { formatDate } from '../shifts/shiftFormat';
 import { producedStockApi, type ProducedKind, type ProducedStockItemDto } from './api';
 import { LabelPrintScreen } from './LabelPrintScreen';
+
+/**
+ * The rolls whose weight and length may still be set or put right: not yet in the thermo,
+ * not cancelled, not scrapped. As the list spells the status.
+ */
+const MEASURABLE = ['Needs Test', 'Available', 'Not Completed'];
 
 /**
  * Rolls, bags and pallets as stock (specification sections 8 to 10).
@@ -53,6 +60,10 @@ export function ProducedStockTab({
   const [defective, setDefective] = useState<{ id: number; barcode: string } | null>(
     null,
   );
+  // The administrator weighs a roll from here, or puts its figures right (section 19.62) —
+  // until it goes into the thermo, whose scrap is worked out from that weight.
+  const canMeasure = hasRole(RoleNames.Administrator);
+  const [measuring, setMeasuring] = useState<ProducedStockItemDto | null>(null);
 
   const typed = useDebouncedValue(search.trim());
   const items = usePagedList<ProducedStockItemDto>(
@@ -209,6 +220,21 @@ export function ProducedStockTab({
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex justify-end gap-2">
+                      {item.kind === 'Roll' &&
+                        canMeasure &&
+                        MEASURABLE.includes(item.status) && (
+                          <button
+                            type="button"
+                            className="min-h-9 rounded-control border border-line px-3 text-sm font-medium whitespace-nowrap text-ink-soft transition-colors hover:border-brand-200 hover:bg-brand-50 hover:text-brand-700"
+                            onClick={() => {
+                              setMeasuring(item);
+                            }}
+                          >
+                            {item.weight === null
+                              ? t('rolls.measure')
+                              : t('stock.changeMeasure')}
+                          </button>
+                        )}
                       {/* A bag waiting for a pallet. One on a pallet is taken off first. */}
                       {item.kind === 'Bag' && item.isAvailable && canMarkDefective && (
                         <button
@@ -255,6 +281,27 @@ export function ProducedStockTab({
         shown={items.items.length}
         total={items.total}
       />
+
+      {measuring !== null && (
+        <MeasureRollDialog
+          roll={{
+            id: measuring.id,
+            rollCode: measuring.code,
+            // "Normal · White", as the list writes it.
+            recipeFamilyName: measuring.description.split(' · ')[0] ?? '',
+            colorName: measuring.description.split(' · ')[1] ?? '',
+            weight: measuring.weight,
+            length: measuring.length,
+          }}
+          onClose={() => {
+            setMeasuring(null);
+          }}
+          onSaved={() => {
+            void queryClient.invalidateQueries({ queryKey: ['produced-stock'] });
+            void queryClient.invalidateQueries({ queryKey: ['rolls'] });
+          }}
+        />
+      )}
 
       {labelFor !== null && (
         <LabelPrintScreen
