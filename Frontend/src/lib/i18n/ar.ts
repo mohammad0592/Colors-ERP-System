@@ -1182,6 +1182,8 @@ export const ar: Record<TranslationKey, string> = {
   'refusal.shift.closedIsKept': 'الوردية المغلقة جزء من السجل وتُحفظ دائماً.',
   'refusal.shift.closedReopenFirst':
     'هذه الوردية مغلقة. على المدير إعادة فتحها قبل تغيير أي شيء.',
+  'refusal.shift.rollsNeedTest':
+    '{0} رول من إنتاج هذه الوردية ما زال يحتاج الاختبار أو الوزن: {1}. أكملها في تبويب اختبارات الرولات قبل تعليم الإكسترودر كمنتهٍ.',
   'refusal.shift.startingShiftOpenOnly':
     'الوردية الجارية فقط يمكن جعلها وردية بداية أو إلغاء ذلك.',
   'refusal.shift.startingShiftNeedsExtruder':

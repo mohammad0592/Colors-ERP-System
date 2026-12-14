@@ -1,7 +1,12 @@
+using Colors.Application.Features.Production;
 using Colors.Application.Features.ShiftReports;
 using Colors.Domain.Constants;
+using Colors.Domain.Entities.Recipes;
+using Colors.Domain.Enums;
 using Colors.Infrastructure.Identity;
 using Colors.Infrastructure.Persistence;
+using Colors.Infrastructure.Services.Barcodes;
+using Colors.Infrastructure.Services.Production;
 using Colors.Infrastructure.Services.ShiftReports;
 using Colors.IntegrationTests.Common;
 using Microsoft.AspNetCore.Identity;
@@ -157,5 +162,60 @@ public class ShiftConfigurationTests(DatabaseFixture fixture)
         var corrected = await service.RecordElectricityAsync(
             ids.ShiftReportId, new RecordElectricityRequest(1010m, 1450m), new ShiftActor(thermoMan, false));
         Assert.Equal("Operator CFG4T", corrected.Value!.ElectricityStartRecordedBy);
+    }
+
+    [Fact]
+    public async Task The_extruder_operator_cannot_mark_done_while_a_roll_of_his_shift_needs_its_test()
+    {
+        await using var db = fixture.CreateContext();
+        var ids = await FactoryData.CreateAsync(db, "CFG9");
+        var assigned = await PersonWithJobAsync(db, "CFG9A", RoleNames.ExtruderOperator);
+        var service = NewService(db);
+        await service.SetLineOperatorAsync(
+            ids.ShiftReportId, ids.ShiftLineId, new SetLineOperatorRequest(assigned));
+
+        var family = new RecipeFamily
+        {
+            Name = "Family CFG9",
+            Code = "CFQ",
+            Versions =
+            [
+                new RecipeVersion
+                {
+                    RecipeNumber = TestSequences.NextRecipeNumber(),
+                    VersionNumber = 1,
+                    Status = RecipeVersionStatus.Current,
+                    CreatedByUserId = ids.UserId,
+                    CreatedAt = DateTimeOffset.UtcNow,
+                },
+            ],
+        };
+        db.RecipeFamilies.Add(family);
+        await db.SaveChangesAsync();
+        var colour = await TestSequences.ColourAsync(db);
+        var production = new ProductionService(db, new BarcodeService(db, TimeProvider.System), TimeProvider.System);
+        var roll = await production.CreateRollAsync(
+            new CreateRollRequest(ids.ShiftLineId, family.Versions[0].Id, colour.Id, null, null, null),
+            ids.UserId);
+        Assert.True(roll.IsSuccess, roll.Message);
+
+        // Untested and unweighed: the operator is not finished.
+        var refused = await service.SetLineDoneAsync(
+            ids.ShiftReportId, ids.ShiftLineId, true, new ShiftActor(assigned, false));
+        Assert.Equal("shift.rollsNeedTest", refused.MessageCode);
+        Assert.Equal(["1", roll.Value!.RollCode], refused.MessageArgs);
+
+        // The supervisor may still mark it done for him — a roll that cannot be tested.
+        var bySupervisor = await service.SetLineDoneAsync(ids.ShiftReportId, ids.ShiftLineId, true, Supervisor);
+        Assert.True(bySupervisor.IsSuccess, bySupervisor.Message);
+        await service.SetLineDoneAsync(ids.ShiftReportId, ids.ShiftLineId, false, Supervisor);
+
+        // Tested and weighed, and he may.
+        var saved = await db.Rolls.SingleAsync(r => r.Id == roll.Value.Id);
+        saved.Status = RollStatus.Available;
+        await db.SaveChangesAsync();
+        var allowed = await service.SetLineDoneAsync(
+            ids.ShiftReportId, ids.ShiftLineId, true, new ShiftActor(assigned, false));
+        Assert.True(allowed.IsSuccess, allowed.Message);
     }
 }

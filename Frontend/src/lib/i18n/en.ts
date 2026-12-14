@@ -1210,6 +1210,8 @@ export const en = {
     'A closed shift is part of the record and is kept for ever.',
   'refusal.shift.closedReopenFirst':
     'This shift is closed. An administrator must reopen it before anything can change.',
+  'refusal.shift.rollsNeedTest':
+    '{0} roll(s) made this shift still need their test or weight: {1}. Finish them on the Roll Tests tab before marking the extruder done.',
   'refusal.shift.startingShiftOpenOnly':
     'Only the shift being worked can be made a starting shift or stop being one.',
   'refusal.shift.startingShiftNeedsExtruder':

@@ -1820,7 +1820,7 @@ The operators do **not** get this screen. Each of them gets a small screen showi
 
 ## 19. The next round
 
-Fifty-six changes, from watching the factory use the system. They are written here rather
+Fifty-seven changes, from watching the factory use the system. They are written here rather
 than kept in a message so none of them is lost, and so the decisions behind them are
 recorded next to the rules they change.
 
@@ -3553,9 +3553,22 @@ older roll with a separate R-barcode keeps it.
 The roll counter is locked while the rolls are numbered again, so a roll logged on a tablet
 at that moment waits and then takes the next number.
 
----
----
----
+
+### 19.57 The extruder is not done while its rolls wait for their test
+
+**Built.** The extruder operator cannot **Mark as done** (19.45) while a roll **made on that
+shift** is still *Needs test and measuring* — its test on the **Roll Tests** tab not finished,
+or its weight not entered. Once he has gone home nobody remembers the roll, and once it is
+formed at the thermo there is nothing left to measure (section 8). The refusal names the
+rolls, up to five, and says to finish them on the Roll Tests tab.
+
+- **Only rolls of that shift.** A roll an earlier shift left untested does not stop him.
+  Cancelled and scrapped rolls do not count.
+- **Only the operator.** The supervisor and the administrator can still mark the extruder
+  done for him, or close the shift by hand — a roll that cannot be tested, say. Until one of
+  them does, the shift waits, as any shift waits for its lines (19.45).
+
+
 ---
 
 2.1 adds section 19: seven changes the factory asked for after using the

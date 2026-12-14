@@ -347,6 +347,29 @@ public class ShiftReportService(
                 line.ProductionLine.Name);
         }
 
+        // The extruder operator is not finished while a roll he made this shift still waits
+        // for its test or its weight: once he has gone home nobody knows the roll, and once
+        // it is formed there is nothing left to measure (section 19.57). The supervisor may
+        // still mark the line done for him — a roll that cannot be tested, say.
+        if (done && line.DoneAt is null && !actor.IsManager && line.ProductionLine.MakesRolls)
+        {
+            var waiting = await db.Rolls
+                .Where(r => r.Batch.ShiftLineId == line.Id && r.Status == RollStatus.NeedsTest)
+                .OrderBy(r => r.Id)
+                .Select(r => r.RollCode)
+                .ToListAsync(cancellationToken);
+            if (waiting.Count > 0)
+            {
+                var named = string.Join(", ", waiting.Take(5)) + (waiting.Count > 5 ? ", …" : string.Empty);
+                return Invalid(
+                    $"{waiting.Count} roll(s) made this shift still need their test or weight: {named}. "
+                    + "Finish them on the Roll Tests tab before marking the extruder done.",
+                    "shift.rollsNeedTest",
+                    waiting.Count.ToString(CultureInfo.InvariantCulture),
+                    named);
+            }
+        }
+
         if (done && line.DoneAt is null)
         {
             line.DoneAt = timeProvider.GetUtcNow();
