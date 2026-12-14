@@ -854,8 +854,6 @@ export const en = {
   'stock.edit': 'Edit',
   'stock.measurements': 'Measurements',
   'stock.figuresSaved': 'Saved. Change the other tab too, or close.',
-  'stock.testLocked':
-    'This roll went into the thermo and was taken out unfinished. Its test is part of that run and stays as it is; its weight and length can still be set.',
   'status.pallet.empty': 'Empty',
   'status.pallet.building': 'Building',
   'status.pallet.full': 'Full',

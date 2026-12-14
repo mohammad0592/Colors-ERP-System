@@ -21,9 +21,8 @@ interface EditRollFiguresDialogProps {
  * corrected in one place without going to the extruder's screens. Each tab saves on its
  * own and the window stays open, so both can be put right in one go.
  *
- * The test can be changed while the roll waits for it or is available; a roll taken out of
- * the thermo unfinished keeps its test, as the thermo was fed on those figures, though its
- * weight may still be set.
+ * Opened on a roll that waits for its test or weight, or is available (section 19.64) —
+ * the rolls whose figures the server still lets change.
  */
 export function EditRollFiguresDialog({
   rollId,
@@ -98,18 +97,15 @@ export function EditRollFiguresDialog({
             />
           )}
 
-          {tab === 'test' &&
-            (roll.data.status === 'NeedsTest' || roll.data.status === 'Available' ? (
-              <RollTestForm
-                key={`test-${String(roll.dataUpdatedAt)}`}
-                roll={roll.data}
-                isAbsorbent={roll.data.isAbsorbent}
-                onClose={stay}
-                onSaved={refresh}
-              />
-            ) : (
-              <p className="text-sm text-ink-muted">{t('stock.testLocked')}</p>
-            ))}
+          {tab === 'test' && (
+            <RollTestForm
+              key={`test-${String(roll.dataUpdatedAt)}`}
+              roll={roll.data}
+              isAbsorbent={roll.data.isAbsorbent}
+              onClose={stay}
+              onSaved={refresh}
+            />
+          )}
         </>
       )}
     </Modal>

@@ -15,10 +15,11 @@ import { producedStockApi, type ProducedKind, type ProducedStockItemDto } from '
 import { LabelPrintScreen } from './LabelPrintScreen';
 
 /**
- * The rolls whose weight and length may still be set or put right: not yet in the thermo,
- * not cancelled, not scrapped. As the list spells the status.
+ * The rolls the administrator may edit (section 19.64): waiting for their test or their
+ * weight, or ready for the thermo. Once a roll has been in the thermo — even taken out
+ * unfinished — the run was fed on its figures. As the list spells the status.
  */
-const MEASURABLE = ['Needs Test', 'Available', 'Not Completed'];
+const MEASURABLE = ['Needs Test', 'Available'];
 
 /**
  * Rolls, bags and pallets as stock (specification sections 8 to 10).

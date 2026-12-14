@@ -1820,7 +1820,7 @@ The operators do **not** get this screen. Each of them gets a small screen showi
 
 ## 19. The next round
 
-Sixty-three changes, from watching the factory use the system. They are written here rather
+Sixty-four changes, from watching the factory use the system. They are written here rather
 than kept in a message so none of them is lost, and so the decisions behind them are
 recorded next to the rules they change.
 
@@ -3695,6 +3695,15 @@ part of that run and stays as it is — the rule the server has always held.
 
 A roll whose test is finished and weight entered becomes *Available*, as from the extruder's
 screens.
+
+
+### 19.64 Edit is for rolls waiting for their test or available
+
+**Built.** The administrator's **Edit** on a roll in Inventory (19.62, 19.63) is offered
+on two statuses only: **Needs test** and **Available**. A roll taken out of the thermo
+unfinished (*Not completed*) no longer has it in Inventory: the thermo was fed on its
+figures, so they are left as they are, like those of any roll that has been in the machine.
+The server already refused a change to such a roll's test.
 
 ---
 

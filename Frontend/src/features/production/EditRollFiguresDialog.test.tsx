@@ -85,13 +85,4 @@ describe("the administrator's Edit window on a roll (section 19.63)", () => {
     // The test's own boxes, the absorbency with them on an absorbent roll.
     expect(screen.getByLabelText('Piece weight before water (g)')).toBeInTheDocument();
   });
-
-  it('keeps the test of a roll taken out of the thermo unfinished', async () => {
-    roll.mockResolvedValue(aRoll({ status: 'NotCompleted' }));
-    render(shown());
-
-    await userEvent.click(await screen.findByRole('button', { name: 'Roll test' }));
-    expect(screen.getByText(/Its test is part of that run/)).toBeInTheDocument();
-    expect(screen.queryByLabelText('Piece weight before water (g)')).toBeNull();
-  });
 });
