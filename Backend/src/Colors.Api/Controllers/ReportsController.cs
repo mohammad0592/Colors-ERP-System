@@ -44,12 +44,15 @@ public class ReportsController(
     }
 
     /// <summary>
-    /// The same report as the factory's Excel form, ready to print or send on.
+    /// The same report as the factory's Excel form, ready to print or send on, with the
+    /// screen's details on a second sheet. <c>utcOffsetMinutes</c> is the browser's own, so
+    /// the times in it read as the factory's clock.
     /// </summary>
     [HttpGet("thermo-shift/{shiftReportId:int}/excel")]
     public async Task<IActionResult> GetThermoShiftExcel(
         int shiftReportId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        [FromQuery] int utcOffsetMinutes = 0)
     {
         var report = await thermoReports.GetAsync(shiftReportId, cancellationToken);
         if (!report.IsSuccess)
@@ -57,11 +60,13 @@ public class ReportsController(
             return ToResponse(report);
         }
 
+        // No clock on earth is more than fourteen hours from UTC.
+        var offset = TimeSpan.FromMinutes(Math.Clamp(utcOffsetMinutes, -14 * 60, 14 * 60));
         var shift = report.Value!;
         var name = $"Thermo report {shift.ProductionDate:yyyy-MM-dd} shift {shift.ShiftName}.xlsx";
 
         return File(
-            thermoExcel.Build(shift),
+            thermoExcel.Build(shift, offset),
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             name);
     }

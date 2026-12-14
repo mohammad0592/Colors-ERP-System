@@ -32,7 +32,7 @@ public class ThermoShiftReportExcel : IThermoShiftReportExcel
     private static readonly string[] ArabicDays =
         ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
 
-    public byte[] Build(ThermoShiftReportDto report)
+    public byte[] Build(ThermoShiftReportDto report, TimeSpan utcOffset = default)
     {
         using var template = typeof(ThermoShiftReportExcel).Assembly.GetManifestResourceStream(TemplateResource)
             ?? throw new InvalidOperationException($"The report form {TemplateResource} is missing from the build.");
@@ -66,6 +66,12 @@ public class ThermoShiftReportExcel : IThermoShiftReportExcel
         WriteShiftReport(sheet, notesRow, report.Notes);
         WriteYield(sheet, report, yieldFirst, RollFirstRow, rollLast);
         WritePackaging(sheet, report, packagingHeader);
+
+        // Everything the screen shows that the paper has no box for: why a roll was left
+        // unfinished, who closed a pallet short, what packing came back (section 19.58).
+        sheet.Name = "Form · النموذج";
+        ThermoShiftReportDetails.Add(workbook, report, utcOffset);
+        sheet.SetTabActive();
 
         using var output = new MemoryStream();
         workbook.SaveAs(output);
@@ -212,12 +218,35 @@ public class ThermoShiftReportExcel : IThermoShiftReportExcel
             // Marked on the form too: a roll taken out unfinished, the run that finished a
             // roll worked more than once (section 19.23), and a roll formed across two
             // shifts (section 19.51) — whose bags here are this shift's only.
+            // Every mark that applies, not the first: a roll carried in that was then carried
+            // on, or left unfinished on its second run, says both.
+            var marks = new List<string>();
+            if (roll.LeftUnfinished)
+            {
+                marks.Add("not finished");
+            }
+
+            if (roll.WorkedBefore)
+            {
+                marks.Add("worked twice");
+            }
+
+            if (roll.CarriedFromShift is not null)
+            {
+                marks.Add($"carried from {roll.CarriedFromShift}");
+            }
+
+            if (roll.CarriedToShift is not null)
+            {
+                marks.Add($"carried to {roll.CarriedToShift}");
+            }
+            else if (roll.StillForming)
+            {
+                marks.Add("still forming");
+            }
+
             sheet.Cell(row, "A").Value = $"{roll.RollCode}-{roll.ColorName}"
-                + (roll.LeftUnfinished ? " (not finished)"
-                    : roll.CarriedToShift is not null ? $" (carried to {roll.CarriedToShift})"
-                    : roll.CarriedFromShift is not null ? $" (carried from {roll.CarriedFromShift})"
-                    : roll.StillForming ? " (still forming)"
-                    : roll.WorkedBefore ? " (worked twice)" : "");
+                + (marks.Count == 0 ? "" : $" ({string.Join(", ", marks)})");
             sheet.Cell(row, "B").Value = Number(roll.RollWeight);
             sheet.Cell(row, "C").Value = Number(roll.RollLength);
             sheet.Cell(row, "D").Value = Number(roll.AverageThickness);
@@ -280,7 +309,8 @@ public class ThermoShiftReportExcel : IThermoShiftReportExcel
             // between their forms (section 19.51), marked as such.
             sheet.Cell(row, "B").Value = pallet.Barcode
                 + (pallet.CarriedFromShift is not null ? $" (from {pallet.CarriedFromShift})" : "")
-                + (pallet.CarriedToShift is not null ? $" (to {pallet.CarriedToShift})" : "")
+                + (pallet.CarriedToShift is not null ? $" (to {pallet.CarriedToShift})"
+                    : pallet.StillBeingBuilt ? " (still being built)" : "")
                 + (pallet.ClosedNotFull ? " (closed not full)" : "");
             sheet.Cell(row, "C").Value = pallet.BagsThisShift;
             sheet.Cell(row, "D").FormulaA1 = $"=C{row}*{pallet.PiecesPerBag ?? 0}";

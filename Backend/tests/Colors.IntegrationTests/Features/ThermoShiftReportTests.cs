@@ -1,5 +1,6 @@
 using ClosedXML.Excel;
 using Colors.Application.Features.Production;
+using Colors.Application.Features.Reports;
 using Colors.Application.Features.Thermo;
 using Colors.Domain.Entities.Recipes;
 using Colors.Domain.Enums;
@@ -195,5 +196,64 @@ public class ThermoShiftReportTests(DatabaseFixture fixture)
 
         var height = Enumerable.Range(25, 6).Sum(row => sheet.Row(row).Height);
         Assert.True(height >= 12 * 15, $"The box is {height} points tall for twelve lines.");
+    }
+
+    [Fact]
+    public async Task The_excel_carries_everything_the_screen_shows_on_a_second_sheet()
+    {
+        // The form has no box for why a roll was left unfinished, who closed a pallet short,
+        // or what packing came back, and room for six materials. The second sheet has all of
+        // it, as the website shows it (section 19.58).
+        await using var db = fixture.CreateContext();
+        var ids = await FactoryData.CreateAsync(db, "TSR5");
+        await FormedRollAsync(db, ids, "TSR5a");
+
+        var real = (await new ThermoShiftReportService(db).GetAsync(ids.ShiftReportId)).Value!;
+        var closedAt = new DateTimeOffset(2026, 12, 14, 12, 5, 0, TimeSpan.Zero);
+        var report = real with
+        {
+            DowntimeHours = 1.5m,
+            Rolls =
+            [
+                real.Rolls[0] with { CarriedToShift = "B · 14/12/2026", RunBagCount = 30 },
+                real.Rolls[0] with
+                {
+                    RollCode = "07N1412260800-White",
+                    BagCount = null,
+                    LeftUnfinished = true,
+                    UnfinishedReason = "Mould cracked",
+                },
+            ],
+            Pallets =
+            [
+                new ThermoReportPalletDto(
+                    1, "Closed", 12, 500, 6000, "Normal Big Plate", "White", ["07N1412260800-White"],
+                    Barcode: "PL0001", BagsThisShift: 12, PiecesThisShift: 6000,
+                    ClosedNotFull: true, ClosedByName: "Sami", ClosedAt: closedAt),
+            ],
+            PackingIssued = true,
+            Packaging = Enumerable.Range(1, 8)
+                .Select(i => new ThermoReportPackagingDto($"Material {i}", "kg", 10, 2, 8, IssuedCount: 100, ReturnedCount: 20, UsedCount: 80))
+                .ToList(),
+        };
+
+        using var book = new XLWorkbook(new MemoryStream(new ThermoShiftReportExcel().Build(report, TimeSpan.FromHours(3))));
+
+        // The form is still the first sheet, and what opens.
+        Assert.Equal(2, book.Worksheets.Count);
+        Assert.True(book.Worksheet(1).TabActive);
+        var text = string.Join('\n', book.Worksheet(2).CellsUsed().Select(c => c.GetFormattedString()));
+
+        Assert.Contains("Mould cracked", text);
+        Assert.Contains("Carried to · نُقل إلى B · 14/12/2026", text);
+        Assert.Contains("not counted yet", text);
+        Assert.Contains("Closed not full", text);
+        Assert.Contains("Sami", text);
+        // 12:05 UTC on the factory's clock, three hours ahead.
+        Assert.Contains("14/12/2026 15:05", text);
+        // All eight materials, with what came back.
+        Assert.Contains("Material 8", text);
+        Assert.Contains("20 pcs", text);
+        Assert.Contains(report.Products[0].ProductCode, text);
     }
 }

@@ -393,7 +393,8 @@ export const reportsApi = {
   /** The same report as the factory's Excel form, saved by the browser. */
   thermoShiftExcel: (report: ThermoShiftReportDto): Promise<void> =>
     apiDownload(
-      `/api/reports/thermo-shift/${String(report.shiftReportId)}/excel`,
+      `/api/reports/thermo-shift/${String(report.shiftReportId)}/excel` +
+        `?utcOffsetMinutes=${String(-new Date().getTimezoneOffset())}`,
       `Thermo report ${report.productionDate} shift ${report.shiftName}.xlsx`,
     ),
 

@@ -12,7 +12,8 @@ import { reportsApi, type ThermoShiftReportDto } from './api';
  *
  * Laid out for reading on a screen — figures first, then the rolls, the yield, the
  * pallets and the packaging. The Excel export is the factory's own paper form instead,
- * cell for cell, because that is what gets printed and filed.
+ * cell for cell, because that is what gets printed and filed — and on its second sheet
+ * everything shown here that the form has no box for (section 19.58).
  *
  * Work that does not fit inside the shift is said where it shows (section 19.51): a roll
  * still forming at its end, carried on to the next shift or carried in from the last, and

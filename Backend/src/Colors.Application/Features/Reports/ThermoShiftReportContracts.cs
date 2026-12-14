@@ -148,9 +148,13 @@ public interface IThermoShiftReportService
 
 /// <summary>
 /// Writes the report into the factory's own Excel form, so the file looks like the paper
-/// it replaces. Declared here; the spreadsheet library lives in Infrastructure.
+/// it replaces, with a second sheet holding everything the screen shows that the form has
+/// no box for (section 19.58). Declared here; the spreadsheet library lives in Infrastructure.
 /// </summary>
 public interface IThermoShiftReportExcel
 {
-    byte[] Build(ThermoShiftReportDto report);
+    /// <param name="report">The report as the screen shows it.</param>
+    /// <param name="utcOffset">The browser's own, so the times in the file read as the
+    /// factory's clock — the server knows no time zone.</param>
+    byte[] Build(ThermoShiftReportDto report, TimeSpan utcOffset = default);
 }

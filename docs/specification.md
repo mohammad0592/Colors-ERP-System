@@ -1820,7 +1820,7 @@ The operators do **not** get this screen. Each of them gets a small screen showi
 
 ## 19. The next round
 
-Fifty-seven changes, from watching the factory use the system. They are written here rather
+Fifty-eight changes, from watching the factory use the system. They are written here rather
 than kept in a message so none of them is lost, and so the decisions behind them are
 recorded next to the rules they change.
 
@@ -3567,6 +3567,35 @@ rolls, up to five, and says to finish them on the Roll Tests tab.
 - **Only the operator.** The supervisor and the administrator can still mark the extruder
   done for him, or close the shift by hand — a roll that cannot be tested, say. Until one of
   them does, the shift waits, as any shift waits for its lines (19.45).
+
+
+### 19.58 The thermo report's Excel file has everything the screen shows
+
+**Built.** The export of the thermoforming report (section 13) was the factory's paper form
+filled in, and the form has no box for much of what the report on the website now shows.
+The file now has **two sheets**:
+
+1. **Form · النموذج** — the factory's form, as before, and still the sheet that opens. A
+   roll's row now carries every mark that applies to it, not only the first (*not finished,
+   carried from A, carried to B*), and a pallet still being built says so.
+2. **Details · التفاصيل** — the website's report, section by section, in English and Arabic:
+   - **The shift:** operator, production hours, downtime and actual hours, electricity used
+     with both meter readings, speed, feed, cycle, the crew and the trainees.
+   - **Unfinished at the change of shift:** the rolls and pallets carried on or carried in.
+   - **Rolls formed:** all seventeen columns, with each roll's marks — *not finished* with
+     its reason, *worked twice*, carried to or from — the bags of the whole roll, and the
+     scrap of each roll, with the totals.
+   - **Yield by product:** the product's name and code, rolls used, plates, product weight,
+     scrap, and the loss.
+   - **Pallets built:** each pallet's marks, product, colour, bags this shift, plates, bags on
+     the pallet, status and the rolls it came from, with the totals.
+   - **Pallets closed not full:** who closed each, and when.
+   - **Packing issued:** every material — the form has room for six — with what went out,
+     what came back and what was used, as count and weight.
+   - **The line's shift report**, in full.
+
+Times are written in the factory's clock, taken from the browser that asks for the file, as
+the extruder's export does.
 
 
 ---
