@@ -1,7 +1,9 @@
+using ClosedXML.Excel;
 using Colors.Application.Features.Quality;
 using Colors.Application.Features.Thermo;
 using Colors.Domain.Entities.Production;
 using Colors.Infrastructure.Persistence;
+using Colors.Infrastructure.Reports;
 using Colors.Infrastructure.Services.Barcodes;
 using Colors.Infrastructure.Services.Quality;
 using Colors.Infrastructure.Services.Thermo;
@@ -207,5 +209,11 @@ public class QualityTests(DatabaseFixture fixture)
         Assert.Equal(100m, second.Totals.PassRate);
 
         Assert.Equal("shift.notFound", (await quality.GetShiftReportAsync(-1)).MessageCode);
+
+        // The Excel file holds both samples, and what failed the second.
+        using var book = new XLWorkbook(new MemoryStream(new QualityShiftReportExcel().Build(first, TimeSpan.FromHours(3))));
+        var cells = book.Worksheet(1).CellsUsed().Select(c => c.GetFormattedString()).ToList();
+        Assert.Equal(2, cells.Count(c => c == roll.RollCode));
+        Assert.Contains("Failed: bad cut", cells);
     }
 }

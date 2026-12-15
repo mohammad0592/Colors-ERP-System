@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { dayFromNow, isoDay, today } from './dates';
+import { isoDay, today } from './dates';
 
 /**
  * The day helpers, and the night-shift bug they were written to end.
@@ -52,38 +52,5 @@ describe('today', () => {
   it('is still today late in the evening', () => {
     atFactoryTime('2026-08-08T23:45:00');
     expect(today()).toBe('2026-08-08');
-  });
-});
-
-describe('dayFromNow', () => {
-  it('gives tomorrow during the night shift', () => {
-    // The report range ends tomorrow on purpose: a night shift that starts this evening
-    // carries tomorrow's production date. The old UTC version returned 2026-08-08 here
-    // — today — and hid the very shift the reader was looking for.
-    atFactoryTime('2026-08-08T01:00:00');
-
-    expect(dayFromNow(1)).toBe('2026-08-09');
-    expect(dayFromNow(0)).toBe('2026-08-08');
-  });
-
-  it('counts backwards for the start of the range', () => {
-    atFactoryTime('2026-08-08T09:00:00');
-    expect(dayFromNow(-30)).toBe('2026-07-09');
-  });
-
-  it('carries across the end of a month', () => {
-    atFactoryTime('2026-03-01T09:00:00');
-    expect(dayFromNow(-1)).toBe('2026-02-28');
-  });
-
-  it('carries across the end of a year', () => {
-    atFactoryTime('2026-01-01T02:00:00');
-    expect(dayFromNow(-1)).toBe('2025-12-31');
-    expect(dayFromNow(1)).toBe('2026-01-02');
-  });
-
-  it('knows February has 29 days in a leap year', () => {
-    atFactoryTime('2028-03-01T09:00:00');
-    expect(dayFromNow(-1)).toBe('2028-02-29');
   });
 });

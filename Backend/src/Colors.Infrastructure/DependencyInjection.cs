@@ -197,6 +197,11 @@ public static class DependencyInjection
         services.AddScoped<Colors.Application.Features.Printing.IPrintQueueService, Colors.Infrastructure.Services.Printing.PrintQueueService>();
         services.AddSingleton<IThermoShiftReportExcel, Colors.Infrastructure.Reports.ThermoShiftReportExcel>();
         services.AddSingleton<IExtruderShiftReportExcel, Colors.Infrastructure.Reports.ExtruderShiftReportExcel>();
+        services.AddScoped<IRecycleShiftReportService, RecycleShiftReportService>();
+        services.AddSingleton<IRecycleShiftReportExcel, Colors.Infrastructure.Reports.RecycleShiftReportExcel>();
+        services.AddScoped<IMonthlyReportService, MonthlyReportService>();
+        services.AddSingleton<IMonthlyReportExcel, Colors.Infrastructure.Reports.MonthlyReportExcel>();
+        services.AddSingleton<IQualityShiftReportExcel, Colors.Infrastructure.Reports.QualityShiftReportExcel>();
 
         // The home screen. Reads the shift's figures through the reports service, so the
         // two can never tell different stories about the same shift.

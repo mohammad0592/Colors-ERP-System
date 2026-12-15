@@ -1,16 +1,15 @@
-﻿using Colors.Application.Features.MaterialIssue;
+﻿using ClosedXML.Excel;
 using Colors.Application.Features.Pallets;
 using Colors.Application.Features.Production;
 using Colors.Application.Features.Recycler;
 using Colors.Application.Features.Reports;
 using Colors.Application.Features.Thermo;
-using Colors.Domain.Constants;
 using Colors.Domain.Entities.Recipes;
 using Colors.Domain.Enums;
 using Colors.Infrastructure.Persistence;
+using Colors.Infrastructure.Reports;
 using Colors.Infrastructure.Services.Barcodes;
 using Colors.Infrastructure.Services.Inventory;
-using Colors.Infrastructure.Services.MaterialIssue;
 using Colors.Infrastructure.Services.Pallets;
 using Colors.Infrastructure.Services.Production;
 using Colors.Infrastructure.Services.Recycler;
@@ -84,47 +83,6 @@ public class ReportsTests(DatabaseFixture fixture)
         return family.Versions[0];
     }
 
-    /// <summary>Puts material on the shift through a real ticket, issued and returned.</summary>
-    private static async Task IssueAsync(
-        ColorsDbContext db,
-        FactoryData.Ids ids,
-        (int MaterialId, decimal Issued, decimal Returned)[] lines)
-    {
-        var ledger = new StockLedger(db, TimeProvider.System);
-        foreach (var line in lines.DistinctBy(l => l.MaterialId))
-        {
-            await ledger.PostAsync(
-                line.MaterialId, MovementTypeNames.Receive, 10_000m, ids.UserId, "opening");
-        }
-
-        var service = new MaterialIssueService(db, ledger, TimeProvider.System);
-
-        var ticket = await service.CreateAsync(
-            new CreateIssueTicketRequest(
-                ids.ShiftLineId,
-                null,
-                lines.Select(l => new IssueLineRequest(l.MaterialId, l.Issued)).ToList()),
-            ids.UserId);
-
-        Assert.True(ticket.IsSuccess, ticket.Message);
-
-        var returns = lines
-            .Where(l => l.Returned > 0)
-            .Select(l => new ReturnLineRequest(l.MaterialId, l.Returned))
-            .ToList();
-
-        if (returns.Count > 0)
-        {
-            var recorded = await service.RecordReturnsAsync(
-                ticket.Value!.Id, new RecordReturnsRequest(returns), ids.UserId);
-
-            Assert.True(recorded.IsSuccess, recorded.Message);
-        }
-
-        var closed = await service.CloseAsync(ticket.Value!.Id, ids.UserId);
-        Assert.True(closed.IsSuccess, closed.Message);
-    }
-
     /// <summary>A roll made to the given recipe, weighed, formed and counted.</summary>
     private static async Task FormedRollAsync(
         ColorsDbContext db,
@@ -170,93 +128,6 @@ public class ReportsTests(DatabaseFixture fixture)
             ids.UserId);
 
         Assert.True(counted.IsSuccess, counted.Message);
-    }
-
-    [Fact]
-    public async Task The_waste_report_holds_what_was_used_against_the_recipe()
-    {
-        await using var db = fixture.CreateContext();
-        var ids = await FactoryData.CreateAsync(db, "RPT1");
-        var recipe = await RecipeAsync(db, ids, "RPT1");
-
-        // 1,000 kg of GPPS actually used, and 12 kg of talc where 1% of 1,000 is 10.
-        await IssueAsync(db, ids, [
-            (ids.GppsId, 1200m, 200m),
-            (ids.TalcId, 15m, 3m),
-        ]);
-
-        await FormedRollAsync(db, ids, recipe, 95m, 10, 10m);
-
-        var report = await NewService(db).GetMaterialWasteAsync(ids.ShiftReportId);
-        Assert.True(report.IsSuccess, report.Message);
-
-        // One recipe on the shift, so there is a requirement to hold the usage against.
-        Assert.Equal(1, report.Value!.RecipeCount);
-        Assert.Equal(recipe.RecipeNumber, report.Value.RecipeNumber);
-
-        // The base resin is what the percentages are shares of, read off the recipe's
-        // own flag rather than any material's name.
-        Assert.Equal(1000m, report.Value.ResinUsed);
-
-        var gpps = report.Value.Lines.First(l => l.MaterialId == ids.GppsId);
-        Assert.True(gpps.IsBaseResin);
-        Assert.Equal(1200m, gpps.Issued);
-        Assert.Equal(200m, gpps.Returned);
-        Assert.Equal(1000m, gpps.NetUsed);
-
-        var talc = report.Value.Lines.First(l => l.MaterialId == ids.TalcId);
-        Assert.Equal(12m, talc.NetUsed);
-
-        // 1% of the 1,000 kg of resin is 10 kg. Two more went in than the recipe asks.
-        Assert.Equal(10m, talc.Required);
-        Assert.Equal(2m, talc.Difference);
-        Assert.Equal(20m, talc.DifferencePercentage);
-    }
-
-    [Fact]
-    public async Task Two_recipes_in_one_shift_leave_the_requirement_empty()
-    {
-        await using var db = fixture.CreateContext();
-        var ids = await FactoryData.CreateAsync(db, "RPT3");
-        var first = await RecipeAsync(db, ids, "RPT3a");
-        var second = await RecipeAsync(db, ids, "RPT3b");
-
-        await IssueAsync(db, ids, [(ids.GppsId, 1000m, 0m), (ids.TalcId, 10m, 0m)]);
-
-        await FormedRollAsync(db, ids, first, 95m, 10, 10m);
-        await FormedRollAsync(db, ids, second, 95m, 10, 10m);
-
-        var report = await NewService(db).GetMaterialWasteAsync(ids.ShiftReportId);
-
-        // Two sets of percentages and no way to say which the material was for. The
-        // usage is still shown; the requirement is left empty rather than averaged.
-        Assert.Equal(2, report.Value!.RecipeCount);
-        Assert.Null(report.Value.RecipeNumber);
-        Assert.All(report.Value.Lines, l => Assert.Null(l.Required));
-
-        // What was used is a fact either way.
-        Assert.Equal(1000m, report.Value.Lines.First(l => l.MaterialId == ids.GppsId).NetUsed);
-    }
-
-    [Fact]
-    public async Task A_material_the_recipe_asks_for_and_nobody_issued_still_shows()
-    {
-        await using var db = fixture.CreateContext();
-        var ids = await FactoryData.CreateAsync(db, "RPT4");
-        var recipe = await RecipeAsync(db, ids, "RPT4");
-
-        // Only the resin went out. The talc the recipe asks for never left the store.
-        await IssueAsync(db, ids, [(ids.GppsId, 1000m, 0m)]);
-        await FormedRollAsync(db, ids, recipe, 95m, 10, 10m);
-
-        var report = await NewService(db).GetMaterialWasteAsync(ids.ShiftReportId);
-        var talc = report.Value!.Lines.First(l => l.MaterialId == ids.TalcId);
-
-        // A hole is exactly what this report exists to show, so it is a row reading
-        // zero against ten rather than a row that is simply absent.
-        Assert.Equal(0m, talc.NetUsed);
-        Assert.Equal(10m, talc.Required);
-        Assert.Equal(-10m, talc.Difference);
     }
 
     [Fact]
@@ -364,12 +235,7 @@ public class ReportsTests(DatabaseFixture fixture)
         await using var db = fixture.CreateContext();
         var ids = await FactoryData.CreateAsync(db, "RPT8");
 
-        var waste = await NewService(db).GetMaterialWasteAsync(ids.ShiftReportId);
         var summary = await NewService(db).GetShiftSummaryAsync(ids.ShiftReportId);
-
-        Assert.True(waste.IsSuccess, waste.Message);
-        Assert.Empty(waste.Value!.Lines);
-        Assert.Equal(0, waste.Value.RecipeCount);
 
         Assert.True(summary.IsSuccess, summary.Message);
         Assert.Empty(summary.Value!.Products);
@@ -386,274 +252,178 @@ public class ReportsTests(DatabaseFixture fixture)
             .FirstAsync();
 
     [Fact]
-    public async Task Consumption_by_shift_shows_what_that_shift_used()
+    public async Task A_shift_that_does_not_exist_is_not_found()
     {
         await using var db = fixture.CreateContext();
-        var ids = await FactoryData.CreateAsync(db, "RPT9");
-        var recipe = await RecipeAsync(db, ids, "RPT9");
 
-        await IssueAsync(db, ids, [(ids.GppsId, 300m, 100m), (ids.TalcId, 6m, 1m)]);
-        await FormedRollAsync(db, ids, recipe, 100m, 10, 10m);
+        var summary = await NewService(db).GetShiftSummaryAsync(999_999);
 
-        var day = await DayOfAsync(db, ids);
-        var report = await NewService(db).GetConsumptionAsync(
-            day, day, ConsumptionGrouping.Shift);
-
-        Assert.True(report.IsSuccess, report.Message);
-
-        var group = Assert.Single(report.Value!.Groups, g => g.ShiftReportId == ids.ShiftReportId);
-
-        // 200 of GPPS and 5 of talc.
-        Assert.Equal(205m, group.TotalUsed);
-        Assert.Equal(1, group.Shifts);
-        Assert.Equal(1, group.RollsProduced);
-        Assert.Equal(100m, group.RollWeightProduced);
-
-        var gpps = group.Materials.First(m => m.MaterialId == ids.GppsId);
-        Assert.Equal(300m, gpps.Issued);
-        Assert.Equal(100m, gpps.Returned);
-        Assert.Equal(200m, gpps.NetUsed);
-
-        // 200 kg of GPPS across 100 kg of roll is 2 kg per kilogram — the figure that
-        // lets a long shift and a short one be read against each other.
-        Assert.Equal(2m, gpps.PerKilogramOfRoll);
+        Assert.False(summary.IsSuccess);
+        Assert.Equal(Application.Common.Models.ErrorCode.NotFound, summary.ErrorCode);
     }
 
-    [Fact]
-    public async Task Consumption_by_recipe_adds_its_shifts_together()
+    // ---------- the recycle shift report (section 19.68) ----------
+
+    /// <summary>A recycling line on the shift, with the material its output goes into.</summary>
+    private static async Task<int> RecyclerLineAsync(ColorsDbContext db, FactoryData.Ids ids, string suffix)
     {
-        await using var db = fixture.CreateContext();
-
-        var first = await FactoryData.CreateAsync(db, "RPT10a");
-        var recipe = await RecipeAsync(db, first, "RPT10");
-        await IssueAsync(db, first, [(first.GppsId, 300m, 0m)]);
-        await FormedRollAsync(db, first, recipe, 100m, 10, 10m);
-        var dayOne = await DayOfAsync(db, first);
-
-        // A second shift on another day, run to the same recipe.
-        var second = await FactoryData.CreateAsync(db, "RPT10b");
-        await IssueAsync(db, second, [(second.GppsId, 200m, 0m)]);
-        await FormedRollAsync(db, second, recipe, 100m, 10, 10m);
-        var dayTwo = await DayOfAsync(db, second);
-
-        var report = await NewService(db).GetConsumptionAsync(
-            dayOne < dayTwo ? dayOne : dayTwo,
-            dayOne > dayTwo ? dayOne : dayTwo,
-            ConsumptionGrouping.Recipe);
-
-        var group = Assert.Single(
-            report.Value!.Groups, g => g.RecipeNumber == recipe.RecipeNumber);
-
-        // Two shifts, one row: 300 + 200.
-        Assert.Equal(2, group.Shifts);
-        Assert.Equal(500m, group.TotalUsed);
-        Assert.Equal(200m, group.RollWeightProduced);
-    }
-
-    [Fact]
-    public async Task A_shift_that_switched_recipe_is_left_out_of_the_recipe_report()
-    {
-        await using var db = fixture.CreateContext();
-        var ids = await FactoryData.CreateAsync(db, "RPT11");
-        var one = await RecipeAsync(db, ids, "RPT11a");
-        var two = await RecipeAsync(db, ids, "RPT11b");
-
-        await IssueAsync(db, ids, [(ids.GppsId, 400m, 0m)]);
-        await FormedRollAsync(db, ids, one, 100m, 10, 10m);
-        await FormedRollAsync(db, ids, two, 100m, 10, 10m);
-
-        var day = await DayOfAsync(db, ids);
-
-        // By shift it is one plain row — a shift always knows what it used.
-        var byShift = await NewService(db).GetConsumptionAsync(
-            day, day, ConsumptionGrouping.Shift);
-
-        Assert.Contains(byShift.Value!.Groups, g => g.ShiftReportId == ids.ShiftReportId);
-
-        // By recipe it cannot be attributed to either, so it is left out — and counted,
-        // so the reader knows something is missing rather than reading a short total as
-        // the whole truth.
-        var byRecipe = await NewService(db).GetConsumptionAsync(
-            day, day, ConsumptionGrouping.Recipe);
-
-        Assert.DoesNotContain(
-            byRecipe.Value!.Groups, g => g.RecipeNumber == one.RecipeNumber);
-        Assert.DoesNotContain(
-            byRecipe.Value.Groups, g => g.RecipeNumber == two.RecipeNumber);
-        Assert.True(byRecipe.Value.MixedRecipeShifts >= 1);
-
-        // And it is left out rather than swept into a nameless row. Every group on a
-        // by-recipe report names its recipe, or the report is claiming a total for
-        // material it cannot attribute.
-        Assert.All(byRecipe.Value.Groups, g => Assert.NotNull(g.RecipeNumber));
-    }
-
-    [Fact]
-    public async Task Pallet_production_counts_finished_pallets_by_product()
-    {
-        await using var db = fixture.CreateContext();
-        var ids = await FactoryData.CreateAsync(db, "RPT12");
-        var recipe = await RecipeAsync(db, ids, "RPT12");
-
-        // 16 bags: fifteen fill a plate pallet, one is left over.
-        await FormedRollAsync(db, ids, recipe, 100m, 16, 10m);
-
-        var bags = await db.ProducedBags
-            .Where(b => b.ThermoProduction.ShiftLineId == ids.ThermoShiftLineId)
-            .OrderBy(b => b.Id)
-            .ToListAsync();
-
-        var pallets = new PalletService(
-            db,
-            new BarcodeService(db, TimeProvider.System),
-            TimeProvider.System);
-
-        var codes = await db.Barcodes
-            .Where(b => b.ObjectType == BarcodeObjectType.Bag)
-            .ToDictionaryAsync(b => b.ObjectId, b => b.Value);
-
-        // One pallet filled to its fifteen, one started and left half-built, one given
-        // up on. Only the first should reach a product row.
-        var full = await pallets.StartPalletAsync(
-            new StartPalletRequest(ids.ThermoShiftLineId, null), ids.UserId);
-        Assert.True(full.IsSuccess, full.Message);
-
-        foreach (var bag in bags.Take(15))
-        {
-            var scanned = await pallets.ScanBagAsync(
-                full.Value!.Id, new ScanBagRequest(codes[bag.Id], null), ids.UserId);
-            Assert.True(scanned.IsSuccess, scanned.Message);
-        }
-
-        var halfBuilt = await pallets.StartPalletAsync(
-            new StartPalletRequest(ids.ThermoShiftLineId, null), ids.UserId);
-        await pallets.ScanBagAsync(
-            halfBuilt.Value!.Id, new ScanBagRequest(codes[bags[15].Id], null), ids.UserId);
-
-        var givenUp = await pallets.StartPalletAsync(
-            new StartPalletRequest(ids.ThermoShiftLineId, null), ids.UserId);
-        await pallets.CancelPalletAsync(
-            givenUp.Value!.Id, new CancelPalletRequest("Started by mistake"), ids.UserId);
-
-        var day = await DayOfAsync(db, ids);
-        var report = await NewService(db).GetPalletProductionAsync(day, day);
-
-        Assert.True(report.IsSuccess, report.Message);
-        Assert.Equal(3, report.Value!.PalletsStarted);
-        Assert.Equal(1, report.Value.PalletsCompleted);
-        Assert.Equal(1, report.Value.PalletsCancelled);
-        Assert.Equal(1, report.Value.PalletsStillOpen);
-
-        // Only the finished one is under a product: a pallet still being filled could
-        // still change, and one given up on held nothing.
-        var product = Assert.Single(report.Value.Products);
-        Assert.Equal(1, product.PalletsCompleted);
-        Assert.Equal(15, product.Bags);
-        Assert.Equal(7500, product.Pieces);
-        Assert.Equal(15, product.BagsPerPallet);
-    }
-
-    [Fact]
-    public async Task Recycled_material_shows_what_was_made_against_what_was_used()
-    {
-        await using var db = fixture.CreateContext();
-        var ids = await FactoryData.CreateAsync(db, "RPT13");
-
-        // The recycled material is named by a flag, so the report can find it whatever
-        // the row is called.
-        var material = await db.Materials.FirstOrDefaultAsync(m => m.IsRecycledOutput);
-        if (material is null)
+        // Only one material may be the recycled output, and the suite shares a database.
+        if (!await db.Materials.AnyAsync(m => m.IsRecycledOutput))
         {
             var category = await db.MaterialCategories.FirstAsync(c => c.IssuedOnTickets);
             var unit = await db.Units.FirstAsync(u => u.Name == "Kilogram");
-            material = new Domain.Entities.MasterData.Material
+            db.Materials.Add(new Domain.Entities.MasterData.Material
             {
-                Code = "RRPT13",
+                Code = $"R{suffix}",
                 Name = "Recycled Material",
                 CategoryId = category.Id,
                 BaseUnitId = unit.Id,
                 MinQuantity = 0,
                 IsRecycledOutput = true,
-            };
-            db.Materials.Add(material);
-            await db.SaveChangesAsync();
+            });
         }
 
-        var line = new Domain.Entities.MasterData.ProductionLine
+        var shiftLine = new Domain.Entities.Shifts.ShiftLine
         {
-            Name = "Recycler RPT13",
-            Recycles = true,
+            ShiftReportId = ids.ShiftReportId,
+            ProductionLine = new Domain.Entities.MasterData.ProductionLine { Name = $"Recycler {suffix}", Recycles = true },
         };
-        db.ProductionLines.Add(line);
+        db.ShiftLines.Add(shiftLine);
         await db.SaveChangesAsync();
+        return shiftLine.Id;
+    }
 
-        var shiftReport = await db.ShiftReports
-            .Include(r => r.Lines)
-            .FirstAsync(r => r.Id == ids.ShiftReportId);
+    [Fact]
+    public async Task The_recycle_report_lists_every_container_the_shift_filled()
+    {
+        await using var db = fixture.CreateContext();
+        var ids = await FactoryData.CreateAsync(db, "RCR1");
+        var service = new RecycleShiftReportService(db);
 
-        var shiftLine = new Domain.Entities.Shifts.ShiftLine { ProductionLineId = line.Id };
-        shiftReport.Lines.Add(shiftLine);
-        await db.SaveChangesAsync();
+        // A shift the recycler was not on is answered in words, not with an empty report.
+        Assert.Equal("reports.noRecyclerLine", (await service.GetAsync(ids.ShiftReportId)).MessageCode);
 
-        // 200 kg made this shift, in one container.
+        var line = await RecyclerLineAsync(db, ids, "RCR1");
+        var first = await TestSequences.ColourAsync(db);
+        var second = await TestSequences.ColourAsync(db);
+        var recycler = new RecyclerService(db, new StockLedger(db, TimeProvider.System), TimeProvider.System);
+        await recycler.AddAsync(new AddRecycledContainerRequest(line, first.Id, 100m, "Full"), ids.UserId);
+        await recycler.AddAsync(new AddRecycledContainerRequest(line, first.Id, 75m, null), ids.UserId);
+        await recycler.AddAsync(new AddRecycledContainerRequest(line, second.Id, 20m, null), ids.UserId);
+
+        var report = (await service.GetAsync(ids.ShiftReportId)).Value!;
+
+        Assert.Equal(195m, report.TotalWeight);
+        Assert.Equal([100m, 75m, 20m], report.Containers.Select(c => c.Weight));
+        Assert.All(report.Containers, c => Assert.StartsWith("C", c.Code));
+        Assert.Equal(100m, report.Containers[0].RemainingWeight);
+        Assert.Equal((first.Name, 2, 175m), (report.Colours[0].ColorName, report.Colours[0].Containers, report.Colours[0].Weight));
+
+        using var book = new XLWorkbook(new MemoryStream(new RecycleShiftReportExcel().Build(report, TimeSpan.FromHours(3))));
+        var cells = book.Worksheet(1).CellsUsed().ToList();
+        Assert.All(report.Containers, c => Assert.Contains(cells, x => x.GetFormattedString() == c.Code));
+        Assert.Contains(cells, x => x.HasFormula && x.Value.IsNumber && x.GetDouble() == 195d);
+    }
+
+    // ---------- the monthly report (section 19.69) ----------
+
+    [Fact]
+    public async Task The_month_totals_good_production_by_general_code()
+    {
+        await using var db = fixture.CreateContext();
+        var ids = await FactoryData.CreateAsync(db, "MON1");
+        var recipe = await RecipeAsync(db, ids, "MON1");
+
+        // 100 kg of roll, formed into ten bags of 10 kg.
+        await FormedRollAsync(db, ids, recipe, 100m, 10, 9m);
+        // One more not weighed yet, and one scrapped: made, but no use to anybody.
+        var production = new ProductionService(db, new BarcodeService(db, TimeProvider.System), TimeProvider.System);
         var colour = await TestSequences.ColourAsync(db);
-        var container = await new RecyclerService(db, new StockLedger(db, TimeProvider.System), TimeProvider.System)
-            .AddAsync(new AddRecycledContainerRequest(shiftLine.Id, colour.Id, 200m, null), ids.UserId);
+        foreach (var scrapped in new[] { false, true })
+        {
+            var roll = await production.CreateRollAsync(
+                new CreateRollRequest(
+                    ids.ShiftLineId, recipe.Id, colour.Id, null, DateTimeOffset.UtcNow.AddMinutes(scrapped ? -9 : -5), null),
+                ids.UserId);
+            Assert.True(roll.IsSuccess, roll.Message);
+            if (scrapped)
+            {
+                await db.Rolls.Where(r => r.Id == roll.Value!.Id).ExecuteUpdateAsync(u => u
+                    .SetProperty(r => r.Status, RollStatus.Scrapped)
+                    .SetProperty(r => r.Weight, 500m)
+                    .SetProperty(r => r.RemovedAt, DateTimeOffset.UtcNow)
+                    .SetProperty(r => r.RemovedByUserId, ids.UserId)
+                    .SetProperty(r => r.RemovalReason, "Torn"));
+            }
+        }
 
-        // And 80 kg of it taken back out by the mixer: 100 out of the container, 20 back
-        // into a container of its own. The leftover is not counted as made.
-        var issues = new MaterialIssueService(db, new StockLedger(db, TimeProvider.System), TimeProvider.System);
-        var ticket = await issues.CreateAsync(
-            new CreateIssueTicketRequest(
-                ids.ShiftLineId,
-                null,
-                [new IssueLineRequest(material.Id, 0m, Containers: [new ContainerDrawRequest(container.Value!.Id, 100m)])]),
-            ids.UserId);
-        Assert.True(ticket.IsSuccess, ticket.Message);
-        await issues.RecordReturnsAsync(
-            ticket.Value!.Id,
-            new RecordReturnsRequest([new ReturnLineRequest(material.Id, 20m, ColorId: colour.Id)]),
-            ids.UserId);
-        await issues.CloseAsync(ticket.Value.Id, ids.UserId);
+        // One general code over two colours: one row, not two.
+        await db.Rolls.Where(r => r.RecipeVersionId == recipe.Id)
+            .ExecuteUpdateAsync(u => u.SetProperty(r => r.GeneralCode, "SHMON1"));
 
+        // Three bags on a pallet closed not full, one on a pallet still being filled, and
+        // one bag defective.
+        var bags = await db.ProducedBags
+            .Where(x => x.ThermoProduction.Roll.RecipeVersionId == recipe.Id).OrderBy(x => x.Id).ToListAsync();
+        var labels = await db.Barcodes
+            .Where(x => x.ObjectType == BarcodeObjectType.Bag && bags.Select(y => y.Id).Contains(x.ObjectId))
+            .ToDictionaryAsync(x => x.ObjectId, x => x.Value);
+        var pallets = new PalletService(db, new BarcodeService(db, TimeProvider.System), TimeProvider.System);
+        foreach (var load in new[] { bags.Take(3), bags.Skip(3).Take(1) })
+        {
+            var pallet = (await pallets.StartPalletAsync(new StartPalletRequest(ids.ThermoShiftLineId, null), ids.UserId)).Value!;
+            foreach (var bag in load)
+            {
+                var put = await pallets.ScanBagAsync(pallet.Id, new ScanBagRequest(labels[bag.Id], null), ids.UserId);
+                Assert.True(put.IsSuccess, put.Message);
+            }
+
+            if (load.Count() == 3)
+            {
+                Assert.True((await pallets.ClosePalletAsync(pallet.Id, new ClosePalletRequest(), ids.UserId)).IsSuccess);
+            }
+        }
+
+        var badId = bags[^1].Id;
+        await db.ProducedBags.Where(x => x.Id == badId).ExecuteUpdateAsync(u => u
+            .SetProperty(x => x.Status, ProducedBagStatus.Defective)
+            .SetProperty(x => x.RemovedAt, DateTimeOffset.UtcNow)
+            .SetProperty(x => x.RemovedByUserId, ids.UserId)
+            .SetProperty(x => x.RemovalReason, "Torn"));
+
+        // The database is shared by every test, so only this one's own recipe is read.
         var day = await DayOfAsync(db, ids);
-        var report = await NewService(db).GetRecycledMaterialAsync(day, day);
+        var month = day.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture);
+        var mine = new MonthlyReportFilter(TypeId: recipe.RecipeFamilyId);
+        var service = new MonthlyReportService(db);
+        var report = (await service.GetAsync(month, mine)).Value!;
+        Assert.Equal([MonthlyKind.Roll, MonthlyKind.Bag, MonthlyKind.Pallet], report.Sections.Select(x => x.Kind));
 
-        Assert.True(report.IsSuccess, report.Message);
-        Assert.Equal(200m, report.Value!.TotalProduced);
-        Assert.Equal(80m, report.Value.TotalConsumed);
+        var rolls = Assert.Single(report.Sections[0].Rows);
+        Assert.Equal(("SHMON1", 2, 100m, 1), (rolls.Code, rolls.Count, rolls.Weight, rolls.Unweighed));
+        Assert.Contains(", ", rolls.ColorName);
 
-        // Made more than was taken, so the pile grew by 120 over these days.
-        Assert.Equal(120m, report.Value.Difference);
+        var made = Assert.Single(report.Sections[1].Rows);
+        Assert.Equal((9, 90m), (made.Count, made.Weight));
+        var stacked = Assert.Single(report.Sections[2].Rows);
+        Assert.Equal((1, 30m), (stacked.Count, stacked.Weight));
+        // A pallet's general code is P and its bags' (section 19.26).
+        Assert.Equal($"P{made.Code}", stacked.Code);
 
-        var shift = Assert.Single(
-            report.Value.Shifts, s => s.ShiftReportId == ids.ShiftReportId);
+        // The filters: one kind, one colour, and a month nothing was made in.
+        var onlyBags = (await service.GetAsync(month, mine with { Kind = MonthlyKind.Bag })).Value!;
+        Assert.Equal(90m, Assert.Single(onlyBags.Sections).TotalWeight);
+        var oneColour = (await service.GetAsync(month, mine with { ColorId = colour.Id })).Value!;
+        Assert.Equal((1, 0m), (oneColour.Sections[0].TotalCount, oneColour.Sections[0].TotalWeight));
+        Assert.Empty(oneColour.Sections[1].Rows);
+        Assert.All((await service.GetAsync("2001-01", mine)).Value!.Sections, x => Assert.Empty(x.Rows));
+        Assert.Equal("reports.badMonth", (await service.GetAsync("December", mine)).MessageCode);
 
-        Assert.Equal(200m, shift.Produced);
-        Assert.Equal("Recycler RPT13", shift.ProductionLineName);
-    }
-
-    [Fact]
-    public async Task A_range_the_wrong_way_round_is_refused()
-    {
-        await using var db = fixture.CreateContext();
-
-        var report = await NewService(db).GetConsumptionAsync(
-            new DateOnly(2026, 8, 10),
-            new DateOnly(2026, 8, 1),
-            ConsumptionGrouping.Shift);
-
-        Assert.False(report.IsSuccess);
-    }
-
-    [Fact]
-    public async Task A_shift_that_does_not_exist_is_not_found()
-    {
-        await using var db = fixture.CreateContext();
-
-        var waste = await NewService(db).GetMaterialWasteAsync(999_999);
-
-        Assert.False(waste.IsSuccess);
-        Assert.Equal(Application.Common.Models.ErrorCode.NotFound, waste.ErrorCode);
+        // The file says what it was filtered to, and adds up the same.
+        using var book = new XLWorkbook(new MemoryStream(new MonthlyReportExcel().Build(report)));
+        var cells = book.Worksheet(1).CellsUsed().ToList();
+        Assert.Contains(cells, x => x.GetFormattedString() == "Family MON1");
+        // Saved with its result, not only its formula, for a phone that does not work it out.
+        Assert.Contains(cells, x => x.HasFormula && x.CachedValue.IsNumber && x.CachedValue.GetNumber() == 90d);
     }
 }

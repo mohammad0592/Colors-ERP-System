@@ -116,6 +116,15 @@ public sealed record QualityShiftReportDto(
     // Each roll with only the samples taken on this shift, in the order they were taken.
     IReadOnlyList<QualityRunDto> Rolls);
 
+/// <summary>The report as an Excel file. The spreadsheet library lives in Infrastructure.</summary>
+public interface IQualityShiftReportExcel
+{
+    /// <param name="report">The report as the screen shows it.</param>
+    /// <param name="utcOffset">The browser's own clock against UTC; the server knows no
+    /// time zone.</param>
+    byte[] Build(QualityShiftReportDto report, TimeSpan utcOffset);
+}
+
 public interface IQualityService
 {
     /// <summary>The Quality Control report for one shift.</summary>

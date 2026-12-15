@@ -10,41 +10,6 @@ import type { QualityRunDto } from '../quality/api';
  * report cannot disagree with the data underneath it.
  */
 
-export interface MaterialWasteLineDto {
-  materialId: number;
-  materialCode: string;
-  materialName: string;
-  unitSymbol: string;
-  /** True for the polymer that forms the recipe's 100% base — GPPS and recycle. */
-  isBaseResin: boolean;
-  issued: number;
-  returned: number;
-  netUsed: number;
-  /** The recipe's target for this material, or null where it names none. */
-  targetPercentage: number | null;
-  /** Target percentage of the resin actually used. Null where unknown. */
-  required: number | null;
-  /** Used less required. Positive means more went in than the recipe asks. */
-  difference: number | null;
-  differencePercentage: number | null;
-}
-
-export interface MaterialWasteReportDto {
-  shiftReportId: number;
-  productionDate: string;
-  shiftName: string;
-  status: string;
-  recipeNumber: number | null;
-  recipeFamilyName: string | null;
-  recipeVersionNumber: number | null;
-  /** More than one and there is no single requirement to compare against. */
-  recipeCount: number;
-  resinUsed: number;
-  rollsProduced: number;
-  rollWeightProduced: number;
-  lines: MaterialWasteLineDto[];
-}
-
 export interface ShiftProductLineDto {
   productId: number;
   productName: string;
@@ -78,91 +43,6 @@ export interface ShiftSummaryReportDto {
   palletsCompleted: number;
   recycledMaterialProduced: number;
   products: ShiftProductLineDto[];
-}
-
-export interface ConsumptionMaterialDto {
-  materialId: number;
-  materialCode: string;
-  materialName: string;
-  unitSymbol: string;
-  issued: number;
-  returned: number;
-  netUsed: number;
-  /** Used per kilogram of roll, so a long shift and a short one can be compared. */
-  perKilogramOfRoll: number | null;
-}
-
-export interface ConsumptionGroupDto {
-  label: string;
-  shiftReportId: number | null;
-  productionDate: string | null;
-  shiftName: string | null;
-  recipeNumber: number | null;
-  recipeFamilyName: string | null;
-  /** How many shifts are behind this row. Always 1 when grouped by shift. */
-  shifts: number;
-  rollsProduced: number;
-  rollWeightProduced: number;
-  totalUsed: number;
-  materials: ConsumptionMaterialDto[];
-}
-
-export interface ConsumptionReportDto {
-  from: string;
-  to: string;
-  groupedBy: string;
-  groups: ConsumptionGroupDto[];
-  /** Shifts left out of a by-recipe report because they ran more than one recipe. */
-  mixedRecipeShifts: number;
-}
-
-export interface PalletProductLineDto {
-  productId: number;
-  productName: string;
-  palletsCompleted: number;
-  bags: number;
-  pieces: number;
-  weight: number;
-  /** The product's own bags-per-pallet, for reading the bag count against. */
-  bagsPerPallet: number;
-}
-
-export interface PalletProductionReportDto {
-  from: string;
-  to: string;
-  palletsStarted: number;
-  palletsCompleted: number;
-  /** Started and given up on. Their wood went back, so they consumed nothing. */
-  palletsCancelled: number;
-  /** Started and still being filled — no product until the first bag lands. */
-  palletsStillOpen: number;
-  /** Closed with bags but not full, stored as they are (section 19.21). */
-  palletsClosedNotFull: number;
-  products: PalletProductLineDto[];
-}
-
-export interface RecycledShiftLineDto {
-  shiftReportId: number;
-  productionDate: string;
-  shiftName: string;
-  productionLineName: string;
-  produced: number;
-  recordedByName: string;
-  notes: string | null;
-}
-
-export interface RecycledMaterialReportDto {
-  from: string;
-  to: string;
-  materialName: string | null;
-  totalProduced: number;
-  /** How much the mixer took back out — the black recipes are all that consume it. */
-  totalConsumed: number;
-  /** Produced less consumed. Negative means the pile is being drawn down. */
-  difference: number;
-  /** What the store holds now, which no date range changes. */
-  inStock: number;
-  shifts: RecycledShiftLineDto[];
 }
 
 /** One roll formed on the shift — a row of the thermoforming form. */
@@ -402,12 +282,95 @@ export interface QualityShiftReportDto {
   rolls: QualityRunDto[];
 }
 
-export const reportsApi = {
-  materialWaste: (shiftReportId: number): Promise<MaterialWasteReportDto> =>
-    apiRequest<MaterialWasteReportDto>(
-      `/api/reports/material-waste/${String(shiftReportId)}`,
-    ),
+/** One container of recycled material filled on the shift. */
+export interface RecycleReportContainerDto {
+  /** Empty on a record from before containers had codes (section 19.48). */
+  code: string;
+  colorName: string | null;
+  weight: number;
+  /** What is still in it today. Null on a record from before containers. */
+  remainingWeight: number | null;
+  recordedAt: string;
+  recordedByName: string;
+  notes: string | null;
+}
 
+/** The recycler's report for one shift (section 19.68). */
+export interface RecycleShiftReportDto {
+  shiftReportId: number;
+  productionDate: string;
+  shiftName: string;
+  status: string;
+  lineName: string;
+  operatorName: string | null;
+  operatorEmployeeNumber: string | null;
+  productionStartTime: string | null;
+  productionEndTime: string | null;
+  downtimeHours: number | null;
+  actualProductionHours: number | null;
+  workers: string[];
+  trainees: string[];
+  notes: string | null;
+  containers: RecycleReportContainerDto[];
+  totalWeight: number;
+  colours: { colorName: string | null; containers: number; weight: number }[];
+}
+
+export type MonthlyKind = 'Roll' | 'Bag' | 'Pallet';
+
+/** What to show of a month. Null is everything. */
+export interface MonthlyFilter {
+  /** "2026-12". */
+  month: string;
+  kind: MonthlyKind | null;
+  typeId: number | null;
+  colorId: number | null;
+}
+
+/** One general code, and everything made under it in the month. */
+export interface MonthlyReportRowDto {
+  /** Null for a kind of roll with no code on the factory's list. */
+  code: string | null;
+  /** Null for a roll. */
+  productName: string | null;
+  typeName: string;
+  /** More than one where a code covers several colours. */
+  colorName: string;
+  count: number;
+  weight: number;
+  /** Rolls only: counted, but with no weight yet. */
+  unweighed: number;
+}
+
+export interface MonthlyReportSectionDto {
+  kind: MonthlyKind;
+  rows: MonthlyReportRowDto[];
+  totalCount: number;
+  totalWeight: number;
+  totalUnweighed: number;
+}
+
+/** What was made in a month, by general code and weight (section 19.69). */
+export interface MonthlyReportDto {
+  /** The first day of the month. */
+  month: string;
+  sections: MonthlyReportSectionDto[];
+  colours: { id: number; name: string }[];
+  types: { id: number; name: string }[];
+}
+
+/** The browser's own clock, so the times in a file read as the factory's. */
+const clock = (): string => `utcOffsetMinutes=${String(-new Date().getTimezoneOffset())}`;
+
+function monthlyQuery(filter: MonthlyFilter): string {
+  const query = new URLSearchParams({ month: filter.month });
+  if (filter.kind !== null) query.set('kind', filter.kind);
+  if (filter.typeId !== null) query.set('typeId', String(filter.typeId));
+  if (filter.colorId !== null) query.set('colorId', String(filter.colorId));
+  return query.toString();
+}
+
+export const reportsApi = {
   qualityShift: (shiftReportId: number): Promise<QualityShiftReportDto> =>
     apiRequest<QualityShiftReportDto>(
       `/api/reports/quality-shift/${String(shiftReportId)}`,
@@ -442,27 +405,30 @@ export const reportsApi = {
       `Extruder report ${report.productionDate} shift ${report.shiftName}.xlsx`,
     ),
 
-  shiftSummary: (shiftReportId: number): Promise<ShiftSummaryReportDto> =>
-    apiRequest<ShiftSummaryReportDto>(
-      `/api/reports/shift-summary/${String(shiftReportId)}`,
+  qualityShiftExcel: (report: QualityShiftReportDto): Promise<void> =>
+    apiDownload(
+      `/api/reports/quality-shift/${String(report.shiftReportId)}/excel?${clock()}`,
+      `Quality report ${report.productionDate} shift ${report.shiftName}.xlsx`,
     ),
 
-  consumption: (
-    from: string,
-    to: string,
-    groupBy: 'Shift' | 'Recipe',
-  ): Promise<ConsumptionReportDto> =>
-    apiRequest<ConsumptionReportDto>(
-      `/api/reports/consumption?from=${from}&to=${to}&groupBy=${groupBy}`,
+  recycleShift: (shiftReportId: number): Promise<RecycleShiftReportDto> =>
+    apiRequest<RecycleShiftReportDto>(
+      `/api/reports/recycle-shift/${String(shiftReportId)}`,
     ),
 
-  palletProduction: (from: string, to: string): Promise<PalletProductionReportDto> =>
-    apiRequest<PalletProductionReportDto>(
-      `/api/reports/pallet-production?from=${from}&to=${to}`,
+  recycleShiftExcel: (report: RecycleShiftReportDto): Promise<void> =>
+    apiDownload(
+      `/api/reports/recycle-shift/${String(report.shiftReportId)}/excel?${clock()}`,
+      `Recycle report ${report.productionDate} shift ${report.shiftName}.xlsx`,
     ),
 
-  recycledMaterial: (from: string, to: string): Promise<RecycledMaterialReportDto> =>
-    apiRequest<RecycledMaterialReportDto>(
-      `/api/reports/recycled-material?from=${from}&to=${to}`,
+  monthly: (filter: MonthlyFilter): Promise<MonthlyReportDto> =>
+    apiRequest<MonthlyReportDto>(`/api/reports/monthly?${monthlyQuery(filter)}`),
+
+  /** The same month with the same filters. */
+  monthlyExcel: (filter: MonthlyFilter): Promise<void> =>
+    apiDownload(
+      `/api/reports/monthly/excel?${monthlyQuery(filter)}`,
+      `Monthly report ${filter.month}.xlsx`,
     ),
 };

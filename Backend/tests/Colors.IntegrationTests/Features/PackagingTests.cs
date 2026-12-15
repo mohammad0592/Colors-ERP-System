@@ -106,10 +106,6 @@ public class PackagingTests(DatabaseFixture fixture)
         Assert.True(report.PackingIssued);
         var row = report.Packaging.Single();
         Assert.Equal((20m, 5m, 15m), (row.Issued, row.Returned, row.Used));
-
-        // And none of it reaches the raw material's waste control.
-        var waste = (await new ReportsService(db).GetMaterialWasteAsync(ids.ShiftReportId)).Value!;
-        Assert.DoesNotContain(waste.Lines, m => m.MaterialId == ids.LargeBagsId);
     }
 
     [Fact]

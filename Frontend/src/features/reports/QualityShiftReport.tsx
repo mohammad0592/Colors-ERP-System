@@ -2,7 +2,8 @@ import type { ReactElement } from 'react';
 import { useTranslation } from '../../hooks/useTranslation';
 import { colourKeys, failureKeys, gradeKeys } from '../quality/api';
 import { formatDate, formatMoment } from '../shifts/shiftFormat';
-import type { QualityShiftReportDto, QualityTotalsDto } from './api';
+import { reportsApi, type QualityShiftReportDto, type QualityTotalsDto } from './api';
+import { ReportHeader } from './ReportHeader';
 
 /**
  * The Quality Control report for one shift (specification section 19.67): every sample
@@ -20,13 +21,11 @@ export function QualityShiftReport({
 
   return (
     <>
-      <section className="card mb-4 p-5">
-        <h2 className="text-lg font-bold text-ink">
-          {t('reports.quality')} · {t('term.shift')} {report.shiftName} ·{' '}
-          {formatDate(report.productionDate)}
-        </h2>
-        <p className="text-sm text-ink-muted">{report.status}</p>
-      </section>
+      <ReportHeader
+        title={`${t('reports.quality')} · ${t('term.shift')} ${report.shiftName} · ${formatDate(report.productionDate)}`}
+        subtitle={report.status}
+        onExport={() => reportsApi.qualityShiftExcel(report)}
+      />
 
       {report.totals.samples === 0 ? (
         <p className="card p-6 text-center text-sm text-ink-muted">

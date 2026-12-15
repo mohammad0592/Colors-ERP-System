@@ -27,15 +27,3 @@ export function isoDay(date: Date): string {
 export function today(): string {
   return isoDay(new Date());
 }
-
-/**
- * A day this many days from today. Negative counts backwards.
- *
- * Uses `setDate`, which carries across month and year ends by itself — the 3rd less
- * thirty days is the 4th of the month before, and no arithmetic here has to know it.
- */
-export function dayFromNow(days: number): string {
-  const date = new Date();
-  date.setDate(date.getDate() + days);
-  return isoDay(date);
-}

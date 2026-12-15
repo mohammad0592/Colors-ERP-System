@@ -16,25 +16,20 @@ namespace Colors.Api.Controllers;
 [Route("api/reports")]
 [Authorize(Roles = CanRead)]
 public class ReportsController(
-    IReportsService reports,
     IThermoShiftReportService thermoReports,
     IThermoShiftReportExcel thermoExcel,
     IExtruderShiftReportService extruderReports,
     IExtruderShiftReportExcel extruderExcel,
-    IQualityService quality) : ApiControllerBase
+    IRecycleShiftReportService recycleReports,
+    IRecycleShiftReportExcel recycleExcel,
+    IMonthlyReportService monthlyReports,
+    IMonthlyReportExcel monthlyExcel,
+    IQualityService quality,
+    IQualityShiftReportExcel qualityExcel) : ApiControllerBase
 {
     private const string CanRead =
         $"{RoleNames.Administrator},{RoleNames.Supervisor},"
         + $"{RoleNames.InventoryManagerP},{RoleNames.InventoryManagerR}";
-
-    /// <summary>What the shift took out of the store against what its recipe asks for.</summary>
-    [HttpGet("material-waste/{shiftReportId:int}")]
-    public async Task<IActionResult> GetMaterialWaste(
-        int shiftReportId,
-        CancellationToken cancellationToken)
-    {
-        return ToResponse(await reports.GetMaterialWasteAsync(shiftReportId, cancellationToken));
-    }
 
     /// <summary>Every Quality Control sample taken on one shift, with the totals (19.67).</summary>
     [HttpGet("quality-shift/{shiftReportId:int}")]
@@ -43,6 +38,21 @@ public class ReportsController(
         CancellationToken cancellationToken)
     {
         return ToResponse(await quality.GetShiftReportAsync(shiftReportId, cancellationToken));
+    }
+
+    /// <summary>The same report as an Excel file, its times in the browser's clock.</summary>
+    [HttpGet("quality-shift/{shiftReportId:int}/excel")]
+    public async Task<IActionResult> GetQualityShiftExcel(
+        int shiftReportId,
+        CancellationToken cancellationToken,
+        [FromQuery] int utcOffsetMinutes = 0)
+    {
+        var report = await quality.GetShiftReportAsync(shiftReportId, cancellationToken);
+        return report.IsSuccess
+            ? Excel(
+                qualityExcel.Build(report.Value!, Offset(utcOffsetMinutes)),
+                $"Quality report {report.Value!.ProductionDate:yyyy-MM-dd} shift {report.Value.ShiftName}.xlsx")
+            : ToResponse(report);
     }
 
     /// <summary>The thermoforming line's report for one shift.</summary>
@@ -118,68 +128,66 @@ public class ReportsController(
             name);
     }
 
-    /// <summary>The paper form's summary block, worked out rather than typed.</summary>
-    [HttpGet("shift-summary/{shiftReportId:int}")]
-    public async Task<IActionResult> GetShiftSummary(
+    /// <summary>The recycler's report for one shift: every container it filled (19.68).</summary>
+    [HttpGet("recycle-shift/{shiftReportId:int}")]
+    public async Task<IActionResult> GetRecycleShift(
         int shiftReportId,
         CancellationToken cancellationToken)
     {
-        return ToResponse(await reports.GetShiftSummaryAsync(shiftReportId, cancellationToken));
+        return ToResponse(await recycleReports.GetAsync(shiftReportId, cancellationToken));
+    }
+
+    /// <summary>The same report as an Excel file, its times in the browser's clock.</summary>
+    [HttpGet("recycle-shift/{shiftReportId:int}/excel")]
+    public async Task<IActionResult> GetRecycleShiftExcel(
+        int shiftReportId,
+        CancellationToken cancellationToken,
+        [FromQuery] int utcOffsetMinutes = 0)
+    {
+        var report = await recycleReports.GetAsync(shiftReportId, cancellationToken);
+        return report.IsSuccess
+            ? Excel(
+                recycleExcel.Build(report.Value!, Offset(utcOffsetMinutes)),
+                $"Recycle report {report.Value!.ProductionDate:yyyy-MM-dd} shift {report.Value.ShiftName}.xlsx")
+            : ToResponse(report);
     }
 
     /// <summary>
-    /// What was consumed over a stretch of days, by shift or by recipe.
-    ///
-    /// The last thirty days when no dates are given — the range a supervisor asks about
-    /// without having to think about it.
+    /// What was made in a month, by general code and weight (19.69). <c>month</c> is
+    /// "2026-12"; the filters are left off for everything.
     /// </summary>
-    [HttpGet("consumption")]
-    public async Task<IActionResult> GetConsumption(
-        [FromQuery] DateOnly? from = null,
-        [FromQuery] DateOnly? to = null,
-        [FromQuery] ConsumptionGrouping groupBy = ConsumptionGrouping.Shift,
-        CancellationToken cancellationToken = default)
+    [HttpGet("monthly")]
+    public async Task<IActionResult> GetMonthly(
+        [FromQuery] string month,
+        CancellationToken cancellationToken,
+        [FromQuery] MonthlyKind? kind = null,
+        [FromQuery] int? colorId = null,
+        [FromQuery] int? typeId = null)
     {
-        var (first, last) = Range(from, to);
-
-        return ToResponse(
-            await reports.GetConsumptionAsync(first, last, groupBy, cancellationToken));
+        return ToResponse(await monthlyReports.GetAsync(
+            month, new MonthlyReportFilter(kind, colorId, typeId), cancellationToken));
     }
 
-    /// <summary>Pallets finished over a stretch of days, by the product on them.</summary>
-    [HttpGet("pallet-production")]
-    public async Task<IActionResult> GetPalletProduction(
-        [FromQuery] DateOnly? from = null,
-        [FromQuery] DateOnly? to = null,
-        CancellationToken cancellationToken = default)
+    /// <summary>The same month with the same filters, as an Excel file.</summary>
+    [HttpGet("monthly/excel")]
+    public async Task<IActionResult> GetMonthlyExcel(
+        [FromQuery] string month,
+        CancellationToken cancellationToken,
+        [FromQuery] MonthlyKind? kind = null,
+        [FromQuery] int? colorId = null,
+        [FromQuery] int? typeId = null)
     {
-        var (first, last) = Range(from, to);
-
-        return ToResponse(
-            await reports.GetPalletProductionAsync(first, last, cancellationToken));
+        var report = await monthlyReports.GetAsync(
+            month, new MonthlyReportFilter(kind, colorId, typeId), cancellationToken);
+        return report.IsSuccess
+            ? Excel(monthlyExcel.Build(report.Value!), $"Monthly report {report.Value!.Month:yyyy-MM}.xlsx")
+            : ToResponse(report);
     }
 
-    /// <summary>Recycled material made, against how much the mixer took back out.</summary>
-    [HttpGet("recycled-material")]
-    public async Task<IActionResult> GetRecycledMaterial(
-        [FromQuery] DateOnly? from = null,
-        [FromQuery] DateOnly? to = null,
-        CancellationToken cancellationToken = default)
-    {
-        var (first, last) = Range(from, to);
+    private FileContentResult Excel(byte[] file, string name) =>
+        File(file, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", name);
 
-        return ToResponse(
-            await reports.GetRecycledMaterialAsync(first, last, cancellationToken));
-    }
-
-    /// <summary>
-    /// The last month when no dates are given, ending <b>tomorrow</b>: a night shift
-    /// starting this evening carries tomorrow's production date, and a range ending today
-    /// would hide the shift that is running while the report is read.
-    /// </summary>
-    private static (DateOnly First, DateOnly Last) Range(DateOnly? from, DateOnly? to)
-    {
-        var last = to ?? DateOnly.FromDateTime(DateTime.UtcNow).AddDays(1);
-        return (from ?? last.AddDays(-31), last);
-    }
+    /// <summary>No clock on earth is more than fourteen hours from UTC.</summary>
+    private static TimeSpan Offset(int minutes) =>
+        TimeSpan.FromMinutes(Math.Clamp(minutes, -14 * 60, 14 * 60));
 }

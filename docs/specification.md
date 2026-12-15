@@ -1,4 +1,4 @@
-﻿# Colors ERP — Specification
+# Colors ERP — Specification
 
 **Colors Company for Paper and Plastic Industries** — شركة كلرز للصناعات الورقية و البلاستيكية
 Styrofoam plate factory · Version 2.0 · Replaces Parts 1–12
@@ -731,6 +731,8 @@ Both quantities are **weighed**, so the numbers are real.
 This is fine, and it is what the factory does. Worth knowing only so nobody later asks why mixer loss and extruder loss cannot be separated: it would need a scale on the mixed batch, which the factory does not have and does not need.
 
 ### The waste control report
+
+*Removed from the Reports screen in 19.68.* The tickets still record what it was worked out from.
 
 This is what the factory actually wants. All the numbers already exist:
 
@@ -1490,6 +1492,11 @@ nothing and unlocks nothing. It exists so a supervisor can see who types a lot.
 
 ### The ones the factory needs most
 
+*Changed in 19.68 and 19.69:* the Reports screen now has the extruder, thermoforming and
+recycle shift reports, Quality Control's, and the monthly report, each with an Excel file.
+Waste control, the shift summary, both consumption reports and pallet production were
+removed from it at the factory's request. The list below is the original one.
+
 | Report | Notes |
 |---|---|
 | **Material waste control** | issued − returned vs what the recipe requires, per batch and per shift |
@@ -1820,7 +1827,7 @@ The operators do **not** get this screen. Each of them gets a small screen showi
 
 ## 19. The next round
 
-Sixty-seven changes, from watching the factory use the system. They are written here rather
+Sixty-nine changes, from watching the factory use the system. They are written here rather
 than kept in a message so none of them is lost, and so the decisions behind them are
 recorded next to the rules they change.
 
@@ -3791,7 +3798,70 @@ extruder and thermo reports. It shows what Quality Control recorded on that shif
 roll carried into the next shift while still forming (19.51) brings its later samples to
 that shift; the samples taken before the shift change stay on the shift they were taken on.
 
-On screen only, with no Excel export. Read by the same people as the other reports.
+Read by the same people as the other reports. It was on screen only at first; since 19.68 it
+exports to Excel like the rest: the totals, the same by product, and every sample.
+
+
+### 19.68 The Reports screen, one report for each line
+
+**Built.** The factory asked for the Reports screen to hold what it uses. It now has five
+reports, and **every one exports to Excel**:
+
+| Report | Of | Was |
+|---|---|---|
+| **Extruder shift report** | one shift | unchanged (13.1) |
+| **Thermoforming shift report** | one shift | unchanged (19.58) |
+| **Recycle shift report** | one shift | the *Recycled material* report, rebuilt |
+| **Quality Control** | one shift | gained its Excel file (19.67) |
+| **Monthly report** | one month | new (19.69) |
+
+**Removed:** *Material waste control*, *Shift production summary*, *Consumption* and *Pallet
+production*. Nothing they were worked out from is gone: tickets, rolls, bags and pallets are
+recorded as before. The dashboard still shows the running shift's figures, which are the
+shift summary's.
+
+**The recycle shift report** reads like the other two lines':
+
+- **The shift:** the line, its operator, hours, downtime, crew, trainees and shift report.
+- **Every container the recycler filled on it** (19.48): its code, colour and weight, what is
+  left in it now, when it was filled, by whom, and the note — with the total weight.
+- **By colour:** how many containers and how much weight.
+
+A leftover weighed back in from a ticket also goes into a container, but the recycler did not
+make it, so it is not counted. A shift the recycler was not on says so.
+
+### 19.69 The monthly report, by general code and weight
+
+**Built.** What the factory made in a month, **grouped by general code**, with the count and
+the weight of each:
+
+| | Its general code |
+|---|---|
+| **Rolls** | the code of their kind — SHN03W (19.55) |
+| **Bags** | their product code — AB500B (19.25) |
+| **Pallets** | P and the code of the bags on them — PAB500B (19.26) |
+
+Each is a table with its own total, and **the three are never added together**: the bags are
+made of the rolls and the pallets of the bags, so one total would count the same plastic
+three times. A kind of roll with no code on the factory's list is shown as *No code*, with
+its type and colour.
+
+**Filters:** the month, the kind (rolls, bags or pallets), the type (the recipe — Normal,
+Lunch Box, Absorbent) and the colour. A bag's or a pallet's type is the recipe of the rolls
+it came from. The Excel file has the same filters applied and says at the top what they were.
+
+**What counts as made in the month.**
+
+- **By production date** — the day of the shift, not the clock. A bag counts on the shift it
+  was counted on, a pallet on the shift it was started on.
+- **Good production only.** Scrapped rolls and defective bags are left out, as is anything
+  cancelled as logged by mistake.
+- **Pallets once finished** — full, or closed not full. One still being filled is not made
+  yet. A pallet weighs what its bags weigh, those since sent out on their own included.
+- **What has happened since does not matter.** A roll formed, a bag sent out or a pallet
+  written off at a stocktake was still made that month.
+- **A roll not weighed yet** is counted with no weight, and the report says how many there
+  are, so a low weight is not mistaken for a low month.
 
 ---
 
