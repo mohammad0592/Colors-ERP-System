@@ -20,7 +20,7 @@ public class MonthlyReportExcel : IMonthlyReportExcel
             id is null ? "All · الكل" : options.FirstOrDefault(o => o.Id == id)?.Name ?? "—";
 
         ReportSheet.Pair(sheet, 3, "Month · الشهر", report.Month.ToString("MM/yyyy", CultureInfo.InvariantCulture));
-        ReportSheet.Pair(sheet, 4, "Kind · النوع",
+        ReportSheet.Pair(sheet, 4, "Category · الفئة",
             report.Filter.Kind is { } kind ? Heading(kind) : "All · الكل");
         ReportSheet.Pair(sheet, 5, "Type · الصنف", Chosen(report.Filter.TypeId, report.Types));
         ReportSheet.Pair(sheet, 6, "Colour · اللون", Chosen(report.Filter.ColorId, report.Colours));

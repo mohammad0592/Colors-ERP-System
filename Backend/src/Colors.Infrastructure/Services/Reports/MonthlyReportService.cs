@@ -45,10 +45,11 @@ public class MonthlyReportService(ColorsDbContext db) : IMonthlyReportService
         }
 
         var next = first.AddMonths(1);
+        var types = await TypesAsync(cancellationToken);
         var sections = new List<MonthlyReportSectionDto>();
         if (filter.Kind is null or MonthlyKind.Roll)
         {
-            sections.Add(Section(MonthlyKind.Roll, await RollsAsync(first, next, filter, cancellationToken)));
+            sections.Add(Section(MonthlyKind.Roll, await RollsAsync(first, next, filter, types, cancellationToken)));
         }
 
         if (filter.Kind is null or MonthlyKind.Bag or MonthlyKind.Pallet)
@@ -56,13 +57,13 @@ public class MonthlyReportService(ColorsDbContext db) : IMonthlyReportService
             var codes = await ProductCodeBook.LoadAsync(db, cancellationToken);
             if (filter.Kind is not MonthlyKind.Pallet)
             {
-                sections.Add(Section(MonthlyKind.Bag, await BagsAsync(first, next, filter, codes, cancellationToken)));
+                sections.Add(Section(MonthlyKind.Bag, await BagsAsync(first, next, filter, types, codes, cancellationToken)));
             }
 
             if (filter.Kind is not MonthlyKind.Bag)
             {
                 sections.Add(Section(
-                    MonthlyKind.Pallet, await PalletsAsync(first, next, filter, codes, cancellationToken)));
+                    MonthlyKind.Pallet, await PalletsAsync(first, next, filter, types, codes, cancellationToken)));
             }
         }
 
@@ -71,27 +72,63 @@ public class MonthlyReportService(ColorsDbContext db) : IMonthlyReportService
             filter,
             sections,
             await db.Colors
+                .Where(c => c.IsActive)
                 .OrderBy(c => c.Name)
                 .Select(c => new MonthlyReportOptionDto(c.Id, c.Name))
                 .ToListAsync(cancellationToken),
-            await db.RecipeFamilies
-                .OrderBy(f => f.Name)
-                .Select(f => new MonthlyReportOptionDto(f.Id, f.Name))
-                .ToListAsync(cancellationToken)));
+            types.InUse));
+    }
+
+    /// <summary>
+    /// The types to choose from, and the one each recipe counts as. The factory has three —
+    /// Normal, Lunch Box and Absorbent — but the recipe list also holds the two Black recipes
+    /// retired when black became a colour, kept because the rolls made to them still point
+    /// there. Those rolls were Normal and Absorbent ones, so that is what they count as.
+    /// </summary>
+    private sealed record RollTypes(
+        IReadOnlyList<MonthlyReportOptionDto> InUse,
+        IReadOnlyDictionary<int, (int TypeId, string Name)> ByRecipe)
+    {
+        public string NameOf(int recipeId) => ByRecipe[recipeId].Name;
+
+        /// <summary>Every recipe that counts as the type chosen. None chosen, none needed.</summary>
+        public List<int> Of(int? typeId) =>
+            ByRecipe.Where(r => r.Value.TypeId == typeId).Select(r => r.Key).ToList();
+    }
+
+    private async Task<RollTypes> TypesAsync(CancellationToken cancellationToken)
+    {
+        var recipes = await db.RecipeFamilies
+            .OrderBy(f => f.Name)
+            .Select(f => new { f.Id, f.Name, f.Code, f.IsActive })
+            .ToListAsync(cancellationToken);
+
+        return new RollTypes(
+            recipes.Where(r => r.IsActive).Select(r => new MonthlyReportOptionDto(r.Id, r.Name)).ToList(),
+            recipes.ToDictionary(
+                r => r.Id,
+                r =>
+                {
+                    // The same letters in the roll code — N, Abs — are the same kind of roll.
+                    var now = r.IsActive ? r : recipes.FirstOrDefault(o => o.IsActive && o.Code == r.Code) ?? r;
+                    return (now.Id, now.Name);
+                }));
     }
 
     private async Task<List<Made>> RollsAsync(
         DateOnly first,
         DateOnly next,
         MonthlyReportFilter filter,
+        RollTypes types,
         CancellationToken cancellationToken)
     {
+        var recipes = types.Of(filter.TypeId);
         var rolls = await db.Rolls
             .Where(r => r.ProductionDate >= first && r.ProductionDate < next)
             .Where(r => r.Status != RollStatus.Cancelled && r.Status != RollStatus.Scrapped)
             .Where(r => filter.ColorId == null || r.ColorId == filter.ColorId)
-            .Where(r => filter.TypeId == null || r.RecipeVersion.RecipeFamilyId == filter.TypeId)
-            .GroupBy(r => new { r.GeneralCode, Type = r.RecipeVersion.Family.Name, Colour = r.Color.Name })
+            .Where(r => filter.TypeId == null || recipes.Contains(r.RecipeVersion.RecipeFamilyId))
+            .GroupBy(r => new { r.GeneralCode, Type = r.RecipeVersion.RecipeFamilyId, Colour = r.Color.Name })
             .Select(g => new
             {
                 g.Key,
@@ -102,7 +139,7 @@ public class MonthlyReportService(ColorsDbContext db) : IMonthlyReportService
             .ToListAsync(cancellationToken);
 
         return rolls
-            .Select(r => new Made(r.Key.GeneralCode, null, r.Key.Type, r.Key.Colour, r.Count, r.Weight, r.Unweighed))
+            .Select(r => new Made(r.Key.GeneralCode, null, types.NameOf(r.Key.Type), r.Key.Colour, r.Count, r.Weight, r.Unweighed))
             .ToList();
     }
 
@@ -110,9 +147,12 @@ public class MonthlyReportService(ColorsDbContext db) : IMonthlyReportService
         DateOnly first,
         DateOnly next,
         MonthlyReportFilter filter,
+        RollTypes types,
         ProductCodeBook codes,
         CancellationToken cancellationToken)
     {
+        var recipes = types.Of(filter.TypeId);
+
         // The shift the bag was counted on (section 19.51), not the one its roll went in on:
         // a roll formed across the last night of the month has bags in both months.
         var counted = db.ShiftLines
@@ -124,7 +164,7 @@ public class MonthlyReportService(ColorsDbContext db) : IMonthlyReportService
             .Where(b => b.Status != ProducedBagStatus.Cancelled && b.Status != ProducedBagStatus.Defective)
             .Where(b => filter.ColorId == null || b.ColorId == filter.ColorId)
             .Where(b => filter.TypeId == null
-                        || b.ThermoProduction.Roll.RecipeVersion.RecipeFamilyId == filter.TypeId)
+                        || recipes.Contains(b.ThermoProduction.Roll.RecipeVersion.RecipeFamilyId))
             .GroupBy(b => new
             {
                 b.ProductId,
@@ -134,7 +174,7 @@ public class MonthlyReportService(ColorsDbContext db) : IMonthlyReportService
                 b.ColorId,
                 ColourName = b.Color.Name,
                 ColourCode = b.Color.Code,
-                Type = b.ThermoProduction.Roll.RecipeVersion.Family.Name,
+                Type = b.ThermoProduction.Roll.RecipeVersion.RecipeFamilyId,
             })
             .Select(g => new { g.Key, Count = g.Count(), Weight = g.Sum(b => b.Weight) })
             .ToListAsync(cancellationToken);
@@ -143,7 +183,7 @@ public class MonthlyReportService(ColorsDbContext db) : IMonthlyReportService
             .Select(b => new Made(
                 codes.For(b.Key.ProductId, b.Key.ColorId, b.Key.IsAbsorbent, b.Key.PieceCount, b.Key.ColourCode),
                 b.Key.ProductName,
-                b.Key.Type,
+                types.NameOf(b.Key.Type),
                 b.Key.ColourName,
                 b.Count,
                 b.Weight,
@@ -155,9 +195,12 @@ public class MonthlyReportService(ColorsDbContext db) : IMonthlyReportService
         DateOnly first,
         DateOnly next,
         MonthlyReportFilter filter,
+        RollTypes types,
         ProductCodeBook codes,
         CancellationToken cancellationToken)
     {
+        var recipes = types.Of(filter.TypeId);
+
         // Finished ones: full, or closed not full and put away (section 19.21). One still
         // being filled is not made yet. It belongs to the shift it was started on, as on
         // every other screen.
@@ -169,8 +212,8 @@ public class MonthlyReportService(ColorsDbContext db) : IMonthlyReportService
             .Where(p => filter.ColorId == null || p.ColorId == filter.ColorId)
             .Where(p => filter.TypeId == null
                         || p.Assignments.Any(a => a.ReversedAt == null
-                                                  && a.ProducedBag.ThermoProduction.Roll.RecipeVersion.RecipeFamilyId
-                                                  == filter.TypeId))
+                                                  && recipes.Contains(
+                                                      a.ProducedBag.ThermoProduction.Roll.RecipeVersion.RecipeFamilyId)))
             .Select(p => new
             {
                 ProductId = p.ProductId!.Value,
@@ -185,7 +228,7 @@ public class MonthlyReportService(ColorsDbContext db) : IMonthlyReportService
                 Weight = p.Assignments.Where(a => a.ReversedAt == null).Sum(a => (decimal?)a.ProducedBag.Weight) ?? 0m,
                 Type = p.Assignments
                     .Where(a => a.ReversedAt == null)
-                    .Select(a => a.ProducedBag.ThermoProduction.Roll.RecipeVersion.Family.Name)
+                    .Select(a => (int?)a.ProducedBag.ThermoProduction.Roll.RecipeVersion.RecipeFamilyId)
                     .FirstOrDefault(),
             })
             .ToListAsync(cancellationToken);
@@ -195,7 +238,7 @@ public class MonthlyReportService(ColorsDbContext db) : IMonthlyReportService
                 PalletCode.General(
                     codes.For(p.ProductId, p.ColorId, p.IsAbsorbent, p.PiecesPerBag, p.ColourCode)),
                 p.ProductName,
-                p.Type ?? "—",
+                p.Type is { } type ? types.NameOf(type) : "—",
                 p.ColourName,
                 1,
                 p.Weight,

@@ -3846,9 +3846,10 @@ made of the rolls and the pallets of the bags, so one total would count the same
 three times. A kind of roll with no code on the factory's list is shown as *No code*, with
 its type and colour.
 
-**Filters:** the month, the kind (rolls, bags or pallets), the type (the recipe — Normal,
+**Filters:** the month, the category (rolls, bags or pallets), the type (the recipe — Normal,
 Lunch Box, Absorbent) and the colour. A bag's or a pallet's type is the recipe of the rolls
-it came from. The Excel file has the same filters applied and says at the top what they were.
+it came from. Only recipes and colours in use are offered; what was made to the two Black
+recipes, retired when black became a colour (section 5), counts as Normal or Absorbent. The Excel file has the same filters applied and says at the top what they were.
 
 **What counts as made in the month.**
 

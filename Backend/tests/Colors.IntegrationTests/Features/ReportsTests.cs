@@ -328,6 +328,33 @@ public class ReportsTests(DatabaseFixture fixture)
     // ---------- the monthly report (section 19.69) ----------
 
     [Fact]
+    public async Task A_retired_recipe_is_not_a_type_and_its_rolls_count_as_the_one_that_replaced_it()
+    {
+        // "Normal Black" was retired when black became a colour, but kept for the rolls made
+        // to it. It was offered as a fourth type beside Normal.
+        await using var db = fixture.CreateContext();
+        var ids = await FactoryData.CreateAsync(db, "MON2");
+        var now = await RecipeAsync(db, ids, "MON2");
+        var retired = await RecipeAsync(db, ids, "MON2 Black");
+        await db.RecipeFamilies.Where(f => f.Id == now.RecipeFamilyId || f.Id == retired.RecipeFamilyId)
+            .ExecuteUpdateAsync(u => u.SetProperty(f => f.Code, "MON2"));
+        await FormedRollAsync(db, ids, now, 100m, 10, 9m);
+        await FormedRollAsync(db, ids, retired, 60m, 5, 9m);
+        await db.RecipeFamilies.Where(f => f.Id == retired.RecipeFamilyId)
+            .ExecuteUpdateAsync(u => u.SetProperty(f => f.IsActive, false));
+
+        var month = (await DayOfAsync(db, ids)).ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture);
+        var report = (await new MonthlyReportService(db)
+            .GetAsync(month, new MonthlyReportFilter(TypeId: now.RecipeFamilyId))).Value!;
+
+        Assert.Contains(report.Types, t => t.Id == now.RecipeFamilyId);
+        Assert.DoesNotContain(report.Types, t => t.Id == retired.RecipeFamilyId);
+        Assert.Equal((2, 160m), (report.Sections[0].TotalCount, report.Sections[0].TotalWeight));
+        Assert.Equal(15, report.Sections[1].TotalCount);
+        Assert.All(report.Sections.SelectMany(s => s.Rows), r => Assert.Equal("Family MON2", r.TypeName));
+    }
+
+    [Fact]
     public async Task The_month_totals_good_production_by_general_code()
     {
         await using var db = fixture.CreateContext();

@@ -65,7 +65,7 @@ describe('the monthly report (section 19.69)', () => {
 
   it('exports exactly what it is filtered to', async () => {
     await screen.findByText('SHN03W');
-    await userEvent.selectOptions(screen.getByLabelText('Kind'), 'Roll');
+    await userEvent.selectOptions(screen.getByLabelText('Category'), 'Roll');
     await userEvent.selectOptions(screen.getByLabelText('Type'), 'Normal');
     await userEvent.selectOptions(screen.getByLabelText('Colour'), 'White');
 

@@ -64,7 +64,7 @@ export function MonthlyReport(): ReactElement {
             }}
           />
         </Field>
-        <Field id="month-kind" label={t('stock.kind')}>
+        <Field id="month-kind" label={t('field.category')}>
           <select
             id="month-kind"
             className="field-input"
