@@ -106,7 +106,7 @@ export function Sidebar({
                         // under the section's heading, so it labels its screens without
                         // competing with the section for attention.
                         <p className="mb-1 flex items-center gap-2 ps-5 pe-3 text-[11px] font-medium text-sidebar-heading">
-                          <span className="h-px w-2.5 bg-sidebar-heading" />
+                          <span className="size-1 rounded-full bg-brand-500/60" />
                           {t(section.heading)}
                         </p>
                       ))}
