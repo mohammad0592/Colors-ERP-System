@@ -257,7 +257,8 @@ public class ProducedStockService(ColorsDbContext db) : IProducedStockService
                 r.Length,
                 null,
                 r.ProductionDate,
-                r.ProducedAt))
+                r.ProducedAt,
+                r.GeneralCode))
             .ToList();
 
         return (items, total);

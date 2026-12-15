@@ -151,6 +151,10 @@ export function ProducedStockTab({
                   <th className="px-4 py-3 font-semibold">{t('stock.kind')}</th>
                 )}
                 <th className="px-4 py-3 font-semibold">{t('field.code')}</th>
+                {/* Rolls only: the general code of its kind (section 19.55). */}
+                {fixedKind === 'Roll' && (
+                  <th className="px-4 py-3 font-semibold">{t('stock.generalCode')}</th>
+                )}
                 <th className="px-4 py-3 font-semibold">{t('stock.whatItIs')}</th>
                 <th className="px-4 py-3 font-semibold">{t('field.status')}</th>
                 <th className="px-4 py-3 font-semibold">{t('stock.where')}</th>
@@ -165,7 +169,7 @@ export function ProducedStockTab({
               {items.items.length === 0 && (
                 <tr>
                   <td
-                    colSpan={fixedKind === undefined ? 11 : 10}
+                    colSpan={fixedKind === undefined || fixedKind === 'Roll' ? 11 : 10}
                     className="px-4 py-8 text-center text-ink-muted"
                   >
                     {search === '' && status === ''
@@ -188,6 +192,11 @@ export function ProducedStockTab({
                   <td className="px-4 py-3 font-mono text-xs text-ink-soft">
                     {item.code}
                   </td>
+                  {fixedKind === 'Roll' && (
+                    <td className="px-4 py-3 font-mono text-xs whitespace-nowrap text-ink-soft">
+                      {item.generalCode ?? '—'}
+                    </td>
+                  )}
                   <td className="px-4 py-3 text-ink-soft">{item.description}</td>
                   <td className="px-4 py-3">
                     <span

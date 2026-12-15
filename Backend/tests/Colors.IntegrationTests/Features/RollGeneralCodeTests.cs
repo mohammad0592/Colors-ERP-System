@@ -4,6 +4,7 @@ using Colors.Domain.Entities.Recipes;
 using Colors.Domain.Enums;
 using Colors.Infrastructure.Persistence;
 using Colors.Infrastructure.Services.Barcodes;
+using Colors.Infrastructure.Services.Inventory;
 using Colors.Infrastructure.Services.MasterData;
 using Colors.Infrastructure.Services.Production;
 using Colors.IntegrationTests.Common;
@@ -74,6 +75,11 @@ public class RollGeneralCodeTests(DatabaseFixture fixture)
             code.Value.Id, new SaveRollGeneralCodeRequest(family.Id, coded.Id, "SHRGC9W", "رول"));
         Assert.True(changed.IsSuccess, changed.Message);
         Assert.Equal("SHRGC1W", (await NewProduction(db).GetRollAsync(roll.Value.Id)).Value!.GeneralCode);
+
+        // Inventory's Rolls tab shows the roll's own code, and none where it has none.
+        var stock = await new ProducedStockService(db).GetAsync("Roll", search: family.Name);
+        Assert.Equal("SHRGC1W", stock.Items.Single(i => i.Id == roll.Value.Id).GeneralCode);
+        Assert.Null(stock.Items.Single(i => i.Id == plain.Value.Id).GeneralCode);
     }
 
     [Fact]

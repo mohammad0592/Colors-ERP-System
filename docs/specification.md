@@ -3505,8 +3505,8 @@ it keeps the code it was made under if the list changes later. A kind with no co
 list — a green lunch box roll — is still made, with none, until one is added. Rolls already
 made were given their kind's code when the list arrived.
 
-**Where it shows.** Under the roll code on Roll Production, on *Trace a label*, and in the
-list of rolls the thermo can take. **Never on the roll's label** — the label carries the roll
+**Where it shows.** Under the roll code on Roll Production, on *Trace a label*, in the list
+of rolls the thermo can take, and in a column of its own on the **Rolls** tab of Inventory. **Never on the roll's label** — the label carries the roll
 code and its QR, as before (19.28).
 
 **Changing the list.** The administrator, like the rest of the master data. A code names one

@@ -27,7 +27,10 @@ public sealed record ProducedStockItemDto(
     decimal? Length,
     int? PieceCount,
     DateOnly ProductionDate,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+    // A roll only: the factory's general code for its kind (section 19.55). Null for a
+    // kind with no code.
+    string? GeneralCode = null);
 
 /// <summary>Everything printed on one label (specification section 12).</summary>
 public sealed record BarcodeLabelDto(

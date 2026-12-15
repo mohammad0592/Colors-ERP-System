@@ -25,6 +25,8 @@ export interface ProducedStockItemDto {
   pieceCount: number | null;
   productionDate: string;
   createdAt: string;
+  /** A roll only: the factory's general code for its kind (section 19.55). */
+  generalCode: string | null;
 }
 
 /** What a label can name: produced stock, or a container of recycled material (19.48). */

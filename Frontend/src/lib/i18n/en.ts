@@ -851,6 +851,7 @@ export const en = {
   'stock.label': 'Label',
 
   // Words that live inside a JSX expression.
+  'stock.generalCode': 'General code',
   'stock.edit': 'Edit',
   'stock.measurements': 'Measurements',
   'stock.figuresSaved': 'Saved. Change the other tab too, or close.',
