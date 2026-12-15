@@ -39,6 +39,13 @@ export const usersApi = {
   ): Promise<UserDto> =>
     apiRequest<UserDto>(`/api/users/${String(id)}`, { method: 'PUT', body }),
 
+  /**
+   * Deletes a person (section 19.70). One whose name is on a record is kept, off the list
+   * and unable to sign in; `update` with `isActive` true brings him back.
+   */
+  remove: (id: number): Promise<undefined> =>
+    apiRequest<undefined>(`/api/users/${String(id)}`, { method: 'DELETE' }),
+
   resetPassword: (id: number, newPassword: string): Promise<UserDto> =>
     apiRequest<UserDto>(`/api/users/${String(id)}/password`, {
       method: 'POST',

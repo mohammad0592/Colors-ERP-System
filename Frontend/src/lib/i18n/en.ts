@@ -201,7 +201,6 @@ export const en = {
   'field.minimum': 'Minimum',
   'field.inStock': 'In stock',
   'field.employeeNumber': 'Employee number',
-  'field.newPassword': 'New password',
   'field.whatHeMayDo': 'What he may do',
   'field.when': 'When',
   'field.from': 'From',
@@ -593,8 +592,6 @@ export const en = {
     'People who work the floor without an account. They do not sign in, and are only recorded on the shifts they work.',
   'staff.loadFailed': 'Could not load the workers.',
   'staff.none': 'No workers yet. Add one with Add worker.',
-  'staff.left': 'left',
-  'staff.stillWorksHere': 'Still works here',
   'refusal.staff.notFound': 'This worker does not exist.',
   'refusal.staff.nameRequired': "Type the worker's name.",
   'refusal.staff.tooLong': 'A name is at most 100 characters and a number at most 20.',
@@ -812,8 +809,6 @@ export const en = {
   'users.fullName': 'Full name',
   'users.firstPassword': 'First password',
   'users.severalRoles': 'One man may hold several. Give him every job he actually does.',
-  'users.stillWorksHere': 'Still works here',
-  'users.leaverNote': 'Somebody who leaves is unticked above, never deleted.',
   'users.loadFailed': 'Could not load the people.',
   'users.letBackIn': 'Let him back in',
 
@@ -1620,6 +1615,22 @@ export const en = {
     'Good production only: scrapped rolls, defective bags and pallets still being filled are left out.',
   'refusal.reports.noRecyclerLine': 'The recycler did not run on this shift.',
   'refusal.reports.badMonth': 'Choose a month.',
+  'users.password': 'Password',
+  'users.passwordIsNow': 'The password is now:',
+  'users.passwordTellNow':
+    'Pass it on or write it down now. Once this window is closed it cannot be shown again. Any open sessions have ended.',
+  'users.passwordHidden':
+    'The current password cannot be shown: the system keeps it only in a scrambled form nobody can read back, not even the administrator. If it is forgotten, set a new one here.',
+  'people.delete': 'Delete',
+  'people.deleted': 'deleted',
+  'people.restore': 'Restore',
+  'people.showDeleted': 'Show deleted people',
+  'people.hideDeleted': 'Hide deleted people',
+  'people.deleteNote':
+    'They come off the list and can no longer be chosen or sign in. If a shift, a roll or any other record names them, their name stays on it and they can be restored later; if nothing does, they are erased for good.',
+  'refusal.user.deleteSelf': 'You cannot delete your own account.',
+  'refusal.user.numberDeleted':
+    'Number {0} belongs to {1}, who was deleted. Show the deleted people to restore them.',
 } as const;
 
 /** Every key the screens may ask for. */

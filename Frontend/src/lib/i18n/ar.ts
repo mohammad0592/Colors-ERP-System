@@ -213,7 +213,6 @@ export const ar: Record<TranslationKey, string> = {
   'field.minimum': 'الحد الأدنى',
   'field.inStock': 'المتوفر',
   'field.employeeNumber': 'الرقم الوظيفي',
-  'field.newPassword': 'كلمة المرور الجديدة',
   'field.whatHeMayDo': 'ما يستطيع فعله',
   'field.when': 'الوقت',
   'field.from': 'من',
@@ -591,8 +590,6 @@ export const ar: Record<TranslationKey, string> = {
     'من يعمل في المصنع بلا حساب. لا يسجّلون الدخول، ويُسجَّلون فقط في الورديات التي يعملون بها.',
   'staff.loadFailed': 'تعذّر تحميل العمال.',
   'staff.none': 'لا عمال بعد. أضف عاملاً من زر إضافة عامل.',
-  'staff.left': 'غادر',
-  'staff.stillWorksHere': 'ما زال يعمل هنا',
   'refusal.staff.notFound': 'هذا العامل غير موجود.',
   'refusal.staff.nameRequired': 'اكتب اسم العامل.',
   'refusal.staff.tooLong': 'الاسم 100 حرف على الأكثر والرقم 20 على الأكثر.',
@@ -804,8 +801,6 @@ export const ar: Record<TranslationKey, string> = {
   'users.fullName': 'الاسم الكامل',
   'users.firstPassword': 'كلمة المرور الأولى',
   'users.severalRoles': 'قد يحمل الشخص عدة أدوار. امنحه كل عمل يقوم به فعلاً.',
-  'users.stillWorksHere': 'ما زال يعمل هنا',
-  'users.leaverNote': 'من يترك العمل يُلغى تحديده أعلاه، ولا يُحذف.',
   'users.loadFailed': 'تعذّر تحميل الأشخاص.',
   'users.letBackIn': 'إعادة تفعيله',
 
@@ -1572,4 +1567,20 @@ export const ar: Record<TranslationKey, string> = {
     'الإنتاج الجيد فقط: لا يشمل الرولات المُتلفة ولا الأكياس المعيبة ولا المشاتيح قيد التعبئة.',
   'refusal.reports.noRecyclerLine': 'لم يعمل خط إعادة التدوير في هذه الوردية.',
   'refusal.reports.badMonth': 'اختر شهراً.',
+  'users.password': 'كلمة المرور',
+  'users.passwordIsNow': 'كلمة المرور الآن:',
+  'users.passwordTellNow':
+    'أبلغها أو اكتبها الآن. بعد إغلاق هذه النافذة لا يمكن عرضها مرة أخرى. وقد انتهت أي جلسات مفتوحة.',
+  'users.passwordHidden':
+    'لا يمكن عرض كلمة المرور الحالية: يحفظها النظام مشفّرة بشكل لا يستطيع أحد قراءته، ولا حتى المدير. إذا نُسيت، عيّن واحدة جديدة هنا.',
+  'people.delete': 'حذف',
+  'people.deleted': 'محذوف',
+  'people.restore': 'استعادة',
+  'people.showDeleted': 'عرض المحذوفين',
+  'people.hideDeleted': 'إخفاء المحذوفين',
+  'people.deleteNote':
+    'يُزال من القائمة ولا يمكن اختياره أو تسجيل دخوله بعد ذلك. إذا ورد اسمه في وردية أو رول أو أي سجل آخر، يبقى اسمه عليه ويمكن استعادته لاحقاً؛ وإذا لم يرد في شيء، يُمحى نهائياً.',
+  'refusal.user.deleteSelf': 'لا يمكنك حذف حسابك.',
+  'refusal.user.numberDeleted':
+    'الرقم {0} يعود إلى {1}، وهو محذوف. اعرض المحذوفين لاستعادته.',
 };

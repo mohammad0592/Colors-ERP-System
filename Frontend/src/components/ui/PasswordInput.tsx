@@ -2,7 +2,10 @@ import { useState, type InputHTMLAttributes, type ReactElement } from 'react';
 import { useTranslation } from '../../hooks/useTranslation';
 import { Icon } from './Icon';
 
-type PasswordInputProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'type'>;
+type PasswordInputProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'type'> & {
+  /** Opens readable rather than as dots: a password being set for somebody else. */
+  startVisible?: boolean;
+};
 
 /**
  * A password box with a button to show what was typed.
@@ -16,10 +19,11 @@ type PasswordInputProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'type'>;
 export function PasswordInput({
   className,
   disabled,
+  startVisible = false,
   ...rest
 }: PasswordInputProps): ReactElement {
   const { t } = useTranslation();
-  const [visible, setVisible] = useState(false);
+  const [visible, setVisible] = useState(startVisible);
 
   return (
     <div className="relative">

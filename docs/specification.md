@@ -346,6 +346,9 @@ A single `RoleId` column on `Users` cannot do this. Identity's `AspNetUserRoles`
 
 The factory identifies people by employee number on paper, so it is stored and can be used to log in.
 
+A person is deleted on the same rule as a master row (section 4): erased while no record
+names them, put away (`IsActive` off) once one does (19.70).
+
 ### Roles
 
 **One role a line** (19.31). Each line is run by one crew, so the line's operator does all
@@ -1827,7 +1830,7 @@ The operators do **not** get this screen. Each of them gets a small screen showi
 
 ## 19. The next round
 
-Sixty-nine changes, from watching the factory use the system. They are written here rather
+Seventy changes, from watching the factory use the system. They are written here rather
 than kept in a message so none of them is lost, and so the decisions behind them are
 recorded next to the rules they change.
 
@@ -2405,7 +2408,7 @@ tablet, and an account each would fill the user list with logins nobody uses.
   the people who worked a line. (The thermo report keeps the factory's own form as it is.)
 - **Workers are kept apart from staff**, in `StaffMembers` — the table kept the name it
   was built with; the screens say *worker*. A worker has a name, a number if the factory
-  gives him one, and whether he still works here. A number is unique, and one that
+  gives him one, and whether he has been deleted (19.70). A number is unique, and one that
   belongs to a staff member is refused — he is already on the list to choose from.
 - **Putting them on a shift.** A line's list in its shift configuration offers both, under
   *Staff (with an account)* and *Workers (no account)*, and tags each worker as such.
@@ -2413,9 +2416,9 @@ tablet, and an account each would fill the user list with logins nobody uses.
   only **chooses** from the people the factory already has; it adds nobody. Somebody
   missing is added by the administrator first.
 - **Keeping the list — the administrator's alone.** The Users screen lists the staff, and
-  below them a *Workers* section where the administrator adds, renames and records that
-  somebody has left — the same as for staff accounts. The server refuses anybody else,
-  supervisor included. Nobody is deleted: the shifts he worked go on naming him.
+  below them a *Workers* section where the administrator adds, renames and deletes —
+  the same as for staff accounts. The server refuses anybody else, supervisor included.
+  The shifts a deleted worker worked go on naming him (19.70).
 - **In the data.** A shift's row of people (`ShiftWorkers`) names either a staff member's
   account or a worker — exactly one, which the database holds as a check constraint — and
   the same person cannot be listed twice on one line. The shift reports name workers
@@ -3868,6 +3871,37 @@ has the same filters applied and says at the top what they were.
   written off at a stocktake was still made that month.
 - **A roll not weighed yet** is counted with no weight, and the report says how many there
   are, so a low weight is not mistaken for a low month.
+
+### 19.70 Deleting a person, and the Password window
+
+**Built.** On the Users screen, for staff and workers alike, the *Still works here* box is gone
+and each row has a **Delete** button, which asks first.
+
+**What Delete does depends on whether a record names the person:**
+
+- **Nothing names them** — an account added by mistake. It is erased, and its number is free.
+- **Something does** — a shift, a roll, a ticket, a test. They leave the list and every picker
+  and can no longer sign in, but their name stays on what they recorded. Erasing it would
+  leave the factory's history saying that nobody did the work.
+
+Which of the two is worked out by the server from every table that names a user, so a table
+added later counts without being listed anywhere.
+
+Somebody put away keeps their number. **Show deleted people**, under each list, brings them
+back into view with a **Restore** button, for somebody who returns or a wrong press. Using a
+deleted person's number for somebody new is refused, naming who has it.
+
+Nobody can delete the account he is signed in with, and the last administrator cannot be
+deleted: no screen could undo that.
+
+**The password.** The button and window once called *New password* are called **Password**.
+
+- **The current password is not shown, because it does not exist to be shown.** Only a one-way
+  hash of it is stored (section 3). Keeping a readable copy was asked for and not done: a lost
+  backup or one borrowed administrator account would give away every worker's password, and
+  with it the proof of who recorded what. The window says so.
+- **The new one can be read**, as it is typed, and again after it is saved until the window is
+  closed, so that it can be told to the person or written down.
 
 ---
 

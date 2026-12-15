@@ -1,16 +1,18 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactElement } from 'react';
+import { ConfirmDialog, type ConfirmRequest } from '../../components/ui/ConfirmDialog';
 import { Modal } from '../../components/ui/Modal';
+import { ShowDeleted } from '../../components/ui/ShowDeleted';
 import { useTranslation } from '../../hooks/useTranslation';
 import { ApiError } from '../../lib/apiClient';
 import { staffApi, type StaffMemberDto } from './api';
 
 /**
  * Workers — people with no account — on the Users screen (specification section 19.19):
- * add one, correct a name or number, or record that he has left.
+ * add one, correct a name or number, or delete one.
  *
- * Nobody is deleted — the shifts he worked go on naming him. Most are added from a
- * line's shift configuration by whoever fills it in; this is where the list is kept tidy.
+ * Deleting (section 19.70) erases a worker no shift names; the shifts one has worked go on
+ * naming him, so he only leaves the lists, and can be shown and restored.
  */
 export function StaffList(): ReactElement {
   const { t } = useTranslation();
@@ -21,6 +23,18 @@ export function StaffList(): ReactElement {
     queryKey: ['staff', 'all'],
     queryFn: () => staffApi.list(true),
   });
+
+  const [showDeleted, setShowDeleted] = useState(false);
+  const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
+  const refresh = (): void => {
+    void queryClient.invalidateQueries({ queryKey: ['staff'] });
+  };
+  const act = useMutation({
+    mutationFn: (action: () => Promise<unknown>) => action(),
+    onSuccess: refresh,
+  });
+  const deleted = staff.data?.filter((member) => !member.isActive) ?? [];
+  const listed = staff.data?.filter((member) => member.isActive || showDeleted) ?? [];
 
   return (
     <section className="mt-8">
@@ -54,14 +68,14 @@ export function StaffList(): ReactElement {
               </tr>
             </thead>
             <tbody>
-              {staff.data.length === 0 && (
+              {listed.length === 0 && (
                 <tr>
                   <td colSpan={3} className="px-4 py-8 text-center text-ink-muted">
                     {t('staff.none')}
                   </td>
                 </tr>
               )}
-              {staff.data.map((member) => (
+              {listed.map((member) => (
                 <tr
                   key={member.id}
                   className={[
@@ -78,20 +92,57 @@ export function StaffList(): ReactElement {
                     </span>
                     {!member.isActive && (
                       <span className="ms-2 rounded-full bg-canvas px-2 py-0.5 text-xs font-semibold text-ink-muted">
-                        {t('staff.left')}
+                        {t('people.deleted')}
                       </span>
                     )}
                   </td>
-                  <td className="px-4 py-3 text-end">
-                    <button
-                      type="button"
-                      className="min-h-9 rounded-control border border-line px-3 text-sm font-medium whitespace-nowrap text-ink-soft transition-colors hover:border-brand-200 hover:bg-brand-50 hover:text-brand-700"
-                      onClick={() => {
-                        setEditing(member);
-                      }}
-                    >
-                      {t('action.edit')}
-                    </button>
+                  <td className="px-4 py-3">
+                    <div className="flex flex-wrap justify-end gap-2">
+                      {member.isActive ? (
+                        <>
+                          <button
+                            type="button"
+                            className="min-h-9 rounded-control border border-line px-3 text-sm font-medium whitespace-nowrap text-ink-soft transition-colors hover:border-brand-200 hover:bg-brand-50 hover:text-brand-700"
+                            onClick={() => {
+                              setEditing(member);
+                            }}
+                          >
+                            {t('action.edit')}
+                          </button>
+                          <button
+                            type="button"
+                            className="min-h-9 rounded-control border border-line px-3 text-sm font-medium whitespace-nowrap text-ink-soft transition-colors hover:border-bad/40 hover:bg-bad-soft hover:text-bad"
+                            disabled={act.isPending}
+                            onClick={() => {
+                              setConfirm({
+                                title: `${t('people.delete')} — ${member.fullName}`,
+                                message: t('people.deleteNote'),
+                                confirmLabel: t('people.delete'),
+                                tone: 'danger',
+                                onConfirm: () => {
+                                  act.mutate(() => staffApi.remove(member.id));
+                                },
+                              });
+                            }}
+                          >
+                            {t('people.delete')}
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          className="min-h-9 rounded-control border border-line px-3 text-sm font-medium whitespace-nowrap text-ink-soft transition-colors hover:border-brand-200 hover:bg-brand-50 hover:text-brand-700"
+                          disabled={act.isPending}
+                          onClick={() => {
+                            act.mutate(() =>
+                              staffApi.update(member.id, { ...member, isActive: true }),
+                            );
+                          }}
+                        >
+                          {t('people.restore')}
+                        </button>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -100,15 +151,31 @@ export function StaffList(): ReactElement {
         </div>
       )}
 
+      {act.isError && (
+        <p role="alert" className="mt-2 text-sm font-medium text-bad">
+          {act.error instanceof ApiError
+            ? act.error.message
+            : t('common.somethingWentWrong')}
+        </p>
+      )}
+      <ShowDeleted count={deleted.length} shown={showDeleted} onChange={setShowDeleted} />
+
+      {confirm !== null && (
+        <ConfirmDialog
+          request={confirm}
+          onCancel={() => {
+            setConfirm(null);
+          }}
+        />
+      )}
+
       {editing !== null && (
         <StaffDialog
           member={editing === 'new' ? null : editing}
           onClose={() => {
             setEditing(null);
           }}
-          onSaved={() => {
-            void queryClient.invalidateQueries({ queryKey: ['staff'] });
-          }}
+          onSaved={refresh}
         />
       )}
     </section>
@@ -127,7 +194,6 @@ function StaffDialog({
   const { t } = useTranslation();
   const [fullName, setFullName] = useState(member?.fullName ?? '');
   const [number, setNumber] = useState(member?.employeeNumber ?? '');
-  const [isActive, setIsActive] = useState(member?.isActive ?? true);
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
@@ -138,7 +204,7 @@ function StaffDialog({
       const body = {
         fullName: fullName.trim(),
         employeeNumber: number.trim() === '' ? null : number.trim(),
-        isActive,
+        isActive: member?.isActive ?? true,
       };
       if (member === null) {
         await staffApi.create(body);
@@ -201,19 +267,6 @@ function StaffDialog({
             }}
           />
         </div>
-
-        <label className="mb-4 flex items-center gap-3 text-sm font-medium text-ink">
-          <input
-            type="checkbox"
-            className="size-5"
-            checked={isActive}
-            disabled={isSaving}
-            onChange={(event) => {
-              setIsActive(event.target.checked);
-            }}
-          />
-          {t('staff.stillWorksHere')}
-        </label>
 
         {error !== null && (
           <p

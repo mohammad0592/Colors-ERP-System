@@ -1,7 +1,10 @@
+using Colors.Application.Features.Staff;
 using Colors.Application.Features.Users;
 using Colors.Domain.Constants;
+using Colors.Domain.Entities.Shifts;
 using Colors.Infrastructure.Identity;
 using Colors.Infrastructure.Persistence;
+using Colors.Infrastructure.Services.Staff;
 using Colors.Infrastructure.Services.Users;
 using Colors.IntegrationTests.Common;
 using Microsoft.AspNetCore.Identity;
@@ -15,7 +18,7 @@ namespace Colors.IntegrationTests.Features;
 /// <summary>
 /// User administration (specification section 3).
 ///
-/// The rules worth guarding are the ones a screen cannot undo: nobody is deleted, and the
+/// The rules worth guarding are the ones a screen cannot undo: nobody a record names is erased, and the
 /// factory is never left without a way in.
 /// </summary>
 [Collection(DatabaseCollection.Name)]
@@ -354,5 +357,78 @@ public class UserTests(DatabaseFixture fixture)
         // He remembered it after all, so it must still work.
         var reloaded = await ManagerFor(db).FindByIdAsync(id.ToString());
         Assert.True(await ManagerFor(db).CheckPasswordAsync(reloaded!, "Colors123"));
+    }
+
+    [Fact]
+    public async Task Deleting_erases_an_unused_account_and_puts_away_one_the_records_name()
+    {
+        // Section 19.70. A roll, a shift or a ticket names the person who recorded it for ever.
+        await using var db = fixture.CreateContext();
+        await SeedRolesAsync(db);
+        var service = NewService(db);
+        // Somebody else is left to sign in, whatever the other tests have done.
+        var admin = (await service.CreateAsync(new CreateUserRequest(
+            Number(), "Staying Administrator", "Colors123", [RoleNames.Administrator]))).Value!;
+
+        var unused = (await service.CreateAsync(new CreateUserRequest(
+            Number(), "Added By Mistake", "Colors123", [RoleNames.Supervisor]))).Value!;
+        Assert.True((await service.DeleteAsync(unused.Id, admin.Id)).IsSuccess);
+        Assert.False(await db.Users.AnyAsync(u => u.Id == unused.Id));
+        // His number is free again.
+        Assert.True((await service.CreateAsync(new CreateUserRequest(
+            unused.EmployeeNumber, "Right Person", "Colors123", []))).IsSuccess);
+
+        // One who supervised a shift: off the list, still named by it.
+        var ids = await FactoryData.CreateAsync(db, "UDL1");
+        var worked = (await service.CreateAsync(new CreateUserRequest(
+            Number(), "Worked Here", "Colors123", [RoleNames.Supervisor]))).Value!;
+        await db.ShiftReports.Where(r => r.Id == ids.ShiftReportId)
+            .ExecuteUpdateAsync(u => u.SetProperty(r => r.SupervisorUserId, worked.Id));
+        Assert.True((await service.DeleteAsync(worked.Id, admin.Id)).IsSuccess);
+        db.ChangeTracker.Clear();
+        var kept = (await service.GetAsync(worked.Id)).Value!;
+        Assert.False(kept.IsActive);
+        Assert.Equal("Worked Here", kept.FullName);
+        // The number is still his, and the refusal says whose, since he is off the list.
+        var taken = await service.CreateAsync(new CreateUserRequest(worked.EmployeeNumber, "Other", "Colors123", []));
+        Assert.Equal("user.numberDeleted", taken.MessageCode);
+        Assert.Contains("Worked Here", taken.MessageArgs!);
+
+        Assert.Equal("user.deleteSelf", (await service.DeleteAsync(admin.Id, admin.Id)).MessageCode);
+        Assert.Equal("user.notFound", (await service.DeleteAsync(-1, admin.Id)).MessageCode);
+    }
+
+    [Fact]
+    public async Task The_last_administrator_cannot_be_deleted()
+    {
+        await using var db = fixture.CreateContext();
+        await SeedRolesAsync(db);
+        await db.Users.Where(u => u.IsActive).ExecuteUpdateAsync(u => u.SetProperty(x => x.IsActive, false));
+        var service = NewService(db);
+        var only = (await service.CreateAsync(new CreateUserRequest(
+            Number(), "The Only Administrator", "Colors123", [RoleNames.Administrator]))).Value!;
+
+        Assert.Equal("user.lastAdministrator", (await service.DeleteAsync(only.Id, actingUserId: 0)).MessageCode);
+        Assert.True((await service.GetAsync(only.Id)).Value!.IsActive);
+    }
+
+    [Fact]
+    public async Task A_worker_is_deleted_the_same_way()
+    {
+        await using var db = fixture.CreateContext();
+        var ids = await FactoryData.CreateAsync(db, "UDL2");
+        var staff = new StaffService(db, TimeProvider.System);
+        var unused = (await staff.CreateAsync(new SaveStaffMemberRequest("Mistake", Number()), ids.UserId)).Value!;
+        var worked = (await staff.CreateAsync(new SaveStaffMemberRequest("Worked", Number()), ids.UserId)).Value!;
+        db.Set<ShiftWorker>().Add(new ShiftWorker { ShiftLineId = ids.ShiftLineId, StaffMemberId = worked.Id });
+        await db.SaveChangesAsync();
+
+        Assert.True((await staff.DeleteAsync(unused.Id)).IsSuccess);
+        Assert.True((await staff.DeleteAsync(worked.Id)).IsSuccess);
+
+        var all = await staff.GetAllAsync(includeInactive: true);
+        Assert.DoesNotContain(all, m => m.Id == unused.Id);
+        Assert.False(all.Single(m => m.Id == worked.Id).IsActive);
+        Assert.DoesNotContain(await staff.GetAllAsync(), m => m.Id == worked.Id);
     }
 }

@@ -25,8 +25,9 @@ public class ApplicationUser : IdentityUser<int>
     public required string FullName { get; set; }
 
     /// <summary>
-    /// False when the person leaves. Never delete a user: historical production records
-    /// name them forever, and specification section 16 keeps history permanent.
+    /// False once the person is deleted on the Users screen but a record still names them:
+    /// production records do so for ever, and specification section 16 keeps history
+    /// permanent. Only an account nothing names is really erased (section 19.70).
     /// </summary>
     public bool IsActive { get; set; } = true;
 

@@ -33,4 +33,10 @@ public interface IStaffService
         int id,
         SaveStaffMemberRequest request,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Deletes a worker (section 19.70): erased where no shift names him, otherwise off the
+    /// lists with his name left on the shifts he worked.
+    /// </summary>
+    Task<Result<bool>> DeleteAsync(int id, CancellationToken cancellationToken = default);
 }

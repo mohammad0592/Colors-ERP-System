@@ -52,8 +52,9 @@ public sealed record ResetPasswordRequest(string NewPassword);
 /// <summary>
 /// User administration (specification section 3).
 ///
-/// <b>Nobody is ever deleted.</b> Production records name people for ever, so a worker
-/// who leaves is made inactive and keeps their history.
+/// <b>Nobody with work behind them is ever erased.</b> Production records name people for
+/// ever, so deleting one who has recorded anything makes the account inactive and keeps
+/// the history; only an account nothing names is really removed (section 19.70).
 ///
 /// Declared here, implemented in Infrastructure — users live in ASP.NET Identity, which
 /// the rest of the application must not know about.
@@ -80,6 +81,16 @@ public interface IUserService
     Task<Result<UserDto>> UpdateAsync(
         int id,
         UpdateUserRequest request,
+        int actingUserId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Deletes a person (section 19.70): erased where no record names them, otherwise off
+    /// the list and unable to sign in, with their name left on what they recorded. Nobody
+    /// deletes himself, and the last administrator cannot be deleted.
+    /// </summary>
+    Task<Result<bool>> DeleteAsync(
+        int id,
         int actingUserId,
         CancellationToken cancellationToken = default);
 

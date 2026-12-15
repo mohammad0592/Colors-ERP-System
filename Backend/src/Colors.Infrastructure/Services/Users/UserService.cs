@@ -13,7 +13,7 @@ namespace Colors.Infrastructure.Services.Users;
 ///
 /// Identity does the work that must never be written by hand: hashing, the security
 /// stamp, lockout. This service is the factory's rules around it — the employee number
-/// is the login name, a person is deactivated rather than deleted, and the factory can
+/// is the login name, a person whose name is on a record is never erased, and the factory can
 /// never be left without an administrator.
 /// </summary>
 public class UserService(
@@ -73,7 +73,7 @@ public class UserService(
         // UserName is the one that matters — but this reads better than its message.
         if (await db.Users.AnyAsync(u => u.EmployeeNumber == number, cancellationToken))
         {
-            return Invalid($"Employee number {number} already belongs to somebody.", "user.numberTaken", number);
+            return await NumberTakenAsync(number, cancellationToken);
         }
 
         var user = new ApplicationUser
@@ -137,7 +137,7 @@ public class UserService(
         if (await db.Users.AnyAsync(
                 u => u.EmployeeNumber == number && u.Id != id, cancellationToken))
         {
-            return Invalid($"Employee number {number} already belongs to somebody.", "user.numberTaken", number);
+            return await NumberTakenAsync(number, cancellationToken);
         }
 
         // The factory must never be left without a way in. Losing the last active
@@ -186,9 +186,49 @@ public class UserService(
             return Invalid(Explain(saved));
         }
 
-        // Nobody is ever deleted: production records name people for ever
-        // (specification section 3). Deactivating is the whole of "he left".
         return await GetAsync(id, cancellationToken);
+    }
+
+    public async Task<Result<bool>> DeleteAsync(
+        int id,
+        int actingUserId,
+        CancellationToken cancellationToken = default)
+    {
+        var user = await users.FindByIdAsync(id.ToString());
+        if (user is null)
+        {
+            return Refused(NotFound());
+        }
+
+        if (id == actingUserId)
+        {
+            return Refused(Invalid("You cannot delete your own account.", "user.deleteSelf"));
+        }
+
+        if (await IsLastAdministratorAsync(id, cancellationToken))
+        {
+            return Refused(Invalid(
+                $"{user.FullName} is the only administrator left. Give somebody else the "
+                + "administrator role first, or nobody can get back in.", "user.lastAdministrator", user.FullName));
+        }
+
+        IdentityResult done;
+        if (await UserRecords.AnyAsync(db, id, cancellationToken))
+        {
+            // A roll or a shift names this person for ever (specification section 3). The
+            // account stops and leaves the list; the roles stay on it, so that bringing
+            // somebody back brings back what they could do.
+            user.IsActive = false;
+            done = await users.UpdateAsync(user);
+        }
+        else
+        {
+            done = await users.DeleteAsync(user);
+        }
+
+        return done.Succeeded
+            ? Result<bool>.Success(true)
+            : Refused(Invalid(Explain(done)));
     }
 
     public async Task<Result<UserDto>> ResetPasswordAsync(
@@ -257,6 +297,30 @@ public class UserService(
     }
 
     // ---------- helpers ----------
+
+    /// <summary>
+    /// Who has the number. Somebody deleted is off the list, so "already taken" alone would
+    /// send the administrator looking for a person he cannot see.
+    /// </summary>
+    private async Task<Result<UserDto>> NumberTakenAsync(string number, CancellationToken cancellationToken)
+    {
+        var deleted = await db.Users
+            .Where(u => u.EmployeeNumber == number && !u.IsActive)
+            .Select(u => u.FullName)
+            .FirstOrDefaultAsync(cancellationToken);
+        return deleted is null
+            ? Invalid($"Employee number {number} already belongs to somebody.", "user.numberTaken", number)
+            : Invalid(
+                $"Employee number {number} belongs to {deleted}, who was deleted. Show the deleted people to restore them.",
+                "user.numberDeleted",
+                number,
+                deleted);
+    }
+
+    private static Result<bool> Refused(Result<UserDto> why) =>
+        why.MessageCode is null
+            ? Result<bool>.Failure(why.ErrorCode, why.Message!)
+            : Result<bool>.Failure(why.ErrorCode, why.Message!, why.MessageCode, [.. why.MessageArgs ?? []]);
 
     /// <summary>
     /// True where this person is the only administrator still working here. Counted from

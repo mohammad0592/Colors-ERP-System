@@ -43,10 +43,8 @@ public class UsersController(IUserService users) : ApiControllerBase
     }
 
     /// <summary>
-    /// Changes the name, the number, the roles, and whether they still work here.
-    ///
-    /// Nobody is ever deleted: production records name people for ever, so leaving is
-    /// recorded by making the account inactive.
+    /// Changes the name, the number and the roles — and brings back somebody deleted, by
+    /// making the account active again.
     /// </summary>
     [HttpPut("{id:int}")]
     public async Task<IActionResult> Update(
@@ -55,6 +53,17 @@ public class UsersController(IUserService users) : ApiControllerBase
         CancellationToken cancellationToken)
     {
         return ToResponse(await users.UpdateAsync(id, request, CurrentUserId(), cancellationToken));
+    }
+
+    /// <summary>
+    /// Deletes a person (section 19.70). One whose name is on a record keeps it there: the
+    /// account only leaves the list and can no longer sign in.
+    /// </summary>
+    [HttpDelete("{id:int}")]
+    public async Task<IActionResult> Delete(int id, CancellationToken cancellationToken)
+    {
+        var deleted = await users.DeleteAsync(id, CurrentUserId(), cancellationToken);
+        return deleted.IsSuccess ? NoContent() : ToResponse(deleted);
     }
 
     /// <summary>Sets a new password and frees the account if wrong tries had locked it.</summary>

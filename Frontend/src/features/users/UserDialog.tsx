@@ -12,8 +12,7 @@ import { PasswordInput } from '../../components/ui/PasswordInput';
  * The roles are tick boxes rather than a single choice, because a man who runs two
  * lines holds both their roles.
  *
- * There is no delete. Production records name people for ever, so somebody who leaves is
- * marked as no longer working here and keeps their history.
+ * Somebody who leaves is deleted from the list, not here (section 19.70).
  */
 export function UserDialog({
   user,
@@ -29,7 +28,6 @@ export function UserDialog({
   const [employeeNumber, setEmployeeNumber] = useState(user?.employeeNumber ?? '');
   const [fullName, setFullName] = useState(user?.fullName ?? '');
   const [password, setPassword] = useState('');
-  const [isActive, setIsActive] = useState(user?.isActive ?? true);
   const [roles, setRoles] = useState<string[]>(user?.roles ?? []);
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -52,7 +50,7 @@ export function UserDialog({
           employeeNumber: employeeNumber.trim(),
           fullName: fullName.trim(),
           roles,
-          isActive,
+          isActive: user.isActive,
         });
       }
 
@@ -167,20 +165,6 @@ export function UserDialog({
           <p className="mt-1 text-xs text-ink-muted">{t('users.severalRoles')}</p>
         </fieldset>
 
-        {!isNew && (
-          <label className="mb-4 flex items-center gap-2 rounded-control bg-canvas px-3 py-2 text-sm">
-            <input
-              type="checkbox"
-              checked={isActive}
-              disabled={isSaving}
-              onChange={(event) => {
-                setIsActive(event.target.checked);
-              }}
-            />
-            <span className="text-ink">{t('users.stillWorksHere')}</span>
-          </label>
-        )}
-
         {error !== null && (
           <p
             role="alert"
@@ -193,8 +177,6 @@ export function UserDialog({
         <button type="submit" className="btn-primary" disabled={isSaving || !ready}>
           {isSaving ? 'Saving…' : isNew ? t('users.addHim') : t('users.saveChanges')}
         </button>
-
-        {!isNew && <p className="mt-2 text-xs text-ink-muted">{t('users.leaverNote')}</p>}
       </form>
     </Modal>
   );

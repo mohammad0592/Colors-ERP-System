@@ -48,6 +48,15 @@ public class StaffController(IStaffService staff) : ApiControllerBase
         return ToResponse(await staff.UpdateAsync(id, request, cancellationToken));
     }
 
+    /// <summary>Deletes a worker; one who has worked a shift keeps his name on it (19.70).</summary>
+    [HttpDelete("{id:int}")]
+    [Authorize(Roles = CanManage)]
+    public async Task<IActionResult> Delete(int id, CancellationToken cancellationToken)
+    {
+        var deleted = await staff.DeleteAsync(id, cancellationToken);
+        return deleted.IsSuccess ? NoContent() : ToResponse(deleted);
+    }
+
     /// <summary>Who is acting. From the token, never from the body.</summary>
     private int CurrentUserId() =>
         int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : 0;

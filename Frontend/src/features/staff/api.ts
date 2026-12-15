@@ -11,7 +11,7 @@ export interface StaffMemberDto {
   fullName: string;
   /** The factory's number for him, where he has one. */
   employeeNumber: string | null;
-  /** Off when he has left. Never deleted: the shifts he worked go on naming him. */
+  /** Off once deleted, where a shift he worked goes on naming him (section 19.70). */
   isActive: boolean;
 }
 
@@ -32,4 +32,8 @@ export const staffApi = {
   /** The administrator only. */
   update: (id: number, body: SaveStaffMember): Promise<StaffMemberDto> =>
     apiRequest<StaffMemberDto>(`/api/staff/${String(id)}`, { method: 'PUT', body }),
+
+  /** The administrator only. One who has worked a shift is kept, off the lists (19.70). */
+  remove: (id: number): Promise<undefined> =>
+    apiRequest<undefined>(`/api/staff/${String(id)}`, { method: 'DELETE' }),
 };

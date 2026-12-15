@@ -70,13 +70,34 @@ public class StaffService(ColorsDbContext db, TimeProvider timeProvider) : IStaf
             return error;
         }
 
-        // Renamed or switched off, never deleted: the shifts he worked go on naming him.
         member.FullName = name!;
         member.EmployeeNumber = number;
         member.IsActive = request.IsActive;
         await db.SaveChangesAsync(cancellationToken);
 
         return Result<StaffMemberDto>.Success(ToDto(member));
+    }
+
+    public async Task<Result<bool>> DeleteAsync(int id, CancellationToken cancellationToken = default)
+    {
+        var member = await db.StaffMembers.FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
+        if (member is null)
+        {
+            return Result<bool>.Failure(ErrorCode.NotFound, "This worker does not exist.", "staff.notFound");
+        }
+
+        // The shifts he worked go on naming him, so one who has worked any is only put away.
+        if (await db.Set<ShiftWorker>().AnyAsync(w => w.StaffMemberId == id, cancellationToken))
+        {
+            member.IsActive = false;
+        }
+        else
+        {
+            db.StaffMembers.Remove(member);
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+        return Result<bool>.Success(true);
     }
 
     private async Task<Result<StaffMemberDto>?> ErrorAsync(
@@ -112,11 +133,20 @@ public class StaffService(ColorsDbContext db, TimeProvider timeProvider) : IStaf
                 number);
         }
 
-        return await db.StaffMembers.AnyAsync(
-                s => s.EmployeeNumber == number && (exceptId == null || s.Id != exceptId),
-                cancellationToken)
-            ? Invalid($"Another worker already has the number {number}.", "staff.numberTaken", number)
-            : null;
+        var holder = await db.StaffMembers.FirstOrDefaultAsync(
+            s => s.EmployeeNumber == number && (exceptId == null || s.Id != exceptId), cancellationToken);
+        return holder switch
+        {
+            null => null,
+            { IsActive: true } => Invalid(
+                $"Another worker already has the number {number}.", "staff.numberTaken", number),
+            // Off the list, so say who, or the number would seem taken by nobody.
+            _ => Invalid(
+                $"Number {number} belongs to {holder.FullName}, who was deleted. Show the deleted people to restore them.",
+                "user.numberDeleted",
+                number,
+                holder.FullName),
+        };
     }
 
     private static StaffMemberDto ToDto(StaffMember s) =>
