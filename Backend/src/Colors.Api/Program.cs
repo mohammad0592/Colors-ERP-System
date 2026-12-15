@@ -59,6 +59,10 @@ await app.MigrateIfAskedAsync();
 // the deployment, taken after a backup (specification section 15).
 await IdentitySeeder.SeedAsync(app.Services);
 
+// The factory's own staff and workers (section 19.71). Each is added once and then left
+// alone, so nobody changed or deleted on the Users screen is put back.
+await PeopleSeeder.SeedAsync(app.Services);
+
 // The lines, shifts, units, colours and materials named in the specification.
 // Real factory data, not demo data — it runs everywhere and only adds what is missing.
 await MasterDataSeeder.SeedAsync(app.Services);

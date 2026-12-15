@@ -10,6 +10,7 @@ using Colors.Domain.Entities.Stocktaking;
 using Colors.Domain.Entities.System;
 using Colors.Domain.Enums;
 using Colors.Infrastructure.Identity;
+using Colors.Infrastructure.Persistence.Seed;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
@@ -122,6 +123,9 @@ public class ColorsDbContext(DbContextOptions<ColorsDbContext> options)
     public DbSet<ShiftWorkerRole> ShiftWorkerRoles => Set<ShiftWorkerRole>();
 
     public DbSet<StaffMember> StaffMembers => Set<StaffMember>();
+
+    // Who of the factory's own list has been added already — section 19.71.
+    public DbSet<SeededPerson> SeededPeople => Set<SeededPerson>();
 
     // Tomorrow's shifts, planned the day before — specification section 19.30.
     public DbSet<ScheduledShift> ScheduledShifts => Set<ScheduledShift>();

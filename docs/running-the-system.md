@@ -119,6 +119,12 @@ So the two secrets have to be given to the server another way. Without them the 
 [Environment]::SetEnvironmentVariable('Jwt__SigningKey', 'a-long-random-text-of-at-least-32-characters', 'Machine')
 ```
 
+To have the factory's own accounts created as well (specification section 19.71), set the password they start on, then give each person their own from the Users screen and remove the setting. Some of them are administrators, so choose a hard one:
+
+```powershell
+[Environment]::SetEnvironmentVariable('Seed__PeoplePassword', 'A_HARD_STARTING_PASSWORD', 'Machine')
+```
+
 Note the **two underscores**. That is how a nested setting is written as an environment variable: `ConnectionStrings__ColorsDb` is the same setting as `ConnectionStrings:ColorsDb` on your own machine.
 
 `'Machine'` matters — it sets them for the whole computer, so the Windows service sees them. Set for your user only, they would work when you test by hand and vanish when the service starts.
@@ -204,7 +210,8 @@ Any host that runs a Docker image will do — Railway, Render, Fly.io, or a plai
 |---|---|
 | `ConnectionStrings__ColorsDb` | The database. Most hosts instead give you `DATABASE_URL`, which the system reads by itself. |
 | `Jwt__SigningKey` | Any 32+ random characters. Different from the factory server's. |
-| `Seed__AdminPassword` | The first administrator's password. Everyone else is created from the Users screen. |
+| `Seed__AdminPassword` | The first administrator's password. |
+| `Seed__PeoplePassword` | Optional. The starting password of the factory's other accounts (specification section 19.71). Choose a hard one: some of them are administrators. Without it none is created, and everyone else is added on the Users screen. Give each person their own password afterwards, then remove the setting. |
 | `Factory__TimeZone` | The factory's time zone, for example `Asia/Hebron`. The host's clock is UTC, and scheduled shifts open by the factory's time (specification section 19.30). |
 
 Two are already set inside the image and should be left alone: `Hosting__BehindProxy=true`, because every host handles HTTPS itself and the system has to be told so or the site never loads, and `Database__MigrateOnStartup=true`, because a container has no console to run migrations from.

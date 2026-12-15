@@ -1830,7 +1830,7 @@ The operators do **not** get this screen. Each of them gets a small screen showi
 
 ## 19. The next round
 
-Seventy changes, from watching the factory use the system. They are written here rather
+Seventy-one changes, from watching the factory use the system. They are written here rather
 than kept in a message so none of them is lost, and so the decisions behind them are
 recorded next to the rules they change.
 
@@ -3902,6 +3902,28 @@ deleted: no screen could undo that.
   with it the proof of who recorded what. The window says so.
 - **The new one can be read**, as it is typed, and again after it is saved until the window is
   closed, so that it can be told to the person or written down.
+
+### 19.71 The factory's people, in a new database
+
+**Built.** A new database starts with the people the live Users screen listed in December 2026:
+ten accounts beside the first administrator, with their numbers, names and roles, and the five
+workers without accounts. Ahmad Sawafta, who had left, is not among them.
+
+- **Each is added once.** The system checks on every start, in every installation, and adds
+  whoever has never been added. Somebody already there is left as they are, so a name or a role
+  changed on the Users screen stays changed; and somebody deleted (19.70) stays deleted. What
+  has been added is remembered in `SeededPeople`, since a missing person could be either.
+- **The passwords are not copied and not in the code.** They cannot be read back (19.70), and
+  three of these people are administrators. The accounts start on the password in the server's
+  own `Seed:PeoplePassword` setting. While it is not set none is created, and the log names who
+  is waiting. The administrator then gives each person their own.
+- **Workers need no password**, so they are added as soon as there is an administrator, matched
+  by name because they have no numbers.
+- The first administrator, ADMIN001, is still made from `Seed:AdminPassword`, now under the name
+  Dr.Ashraf.
+
+The list is for starting a database, not for keeping one: people who join later are added on the
+Users screen.
 
 ---
 

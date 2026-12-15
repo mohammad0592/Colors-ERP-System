@@ -86,7 +86,7 @@ public static class IdentitySeeder
         ILogger logger)
     {
         var employeeNumber = configuration["Seed:AdminEmployeeNumber"] ?? "ADMIN001";
-        var fullName = configuration["Seed:AdminFullName"] ?? "System Administrator";
+        var fullName = configuration["Seed:AdminFullName"] ?? "Dr.Ashraf";
         var password = configuration["Seed:AdminPassword"];
 
         if (await userManager.FindByNameAsync(employeeNumber) is not null)
