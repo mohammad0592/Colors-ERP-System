@@ -49,7 +49,8 @@ export function IssueTicketDialog({
   const [isSaving, setIsSaving] = useState(false);
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
   const [cancelling, setCancelling] = useState(false);
-  // Recycled material comes back into a new container, so its colour is asked (19.48).
+  // Recycled material comes back into a new container, so its colour is asked (19.48) —
+  // except white or black recycle, which can only be what it is (19.72).
   const [leftoverColour, setLeftoverColour] = useState<Record<number, number>>({});
   const [printing, setPrinting] = useState<string[] | null>(null);
   const hasRecycled = ticket.lines.some((line) => line.isRecycled);
@@ -61,6 +62,9 @@ export function IssueTicketDialog({
 
   /** The colour a leftover goes back as: chosen, or the colour it went out as. */
   function colourOf(line: IssueTicketLineDto): number {
+    if (line.recycledColorId !== null) {
+      return line.recycledColorId;
+    }
     const chosen = leftoverColour[line.materialId];
     if (chosen !== undefined) {
       return chosen;
@@ -328,7 +332,7 @@ export function IssueTicketDialog({
                   </td>
                   {ticket.isOpen && canIssue && (
                     <td className="py-2 ps-3">
-                      {line.isRecycled && (
+                      {line.isRecycled && line.recycledColorId === null && (
                         <select
                           aria-label={`${t('issue.leftoverColour')} ${line.materialName}`}
                           className="field-input mb-1 h-9 w-28 py-0 text-sm"

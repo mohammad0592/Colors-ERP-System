@@ -159,7 +159,10 @@ public class MaterialConfiguration : IEntityTypeConfiguration<Material>
 {
     public void Configure(EntityTypeBuilder<Material> builder)
     {
-        builder.ToTable("Materials");
+        // A colour only means something on a material the recycler makes.
+        builder.ToTable("Materials", t => t.HasCheckConstraint(
+            "ck_materials_recycled_colour",
+            "\"RecycledColorId\" IS NULL OR \"IsRecycledOutput\""));
 
         builder.Property(e => e.Code).IsRequired().HasMaxLength(20);
         builder.Property(e => e.Name).IsRequired().HasMaxLength(100);
@@ -182,12 +185,21 @@ public class MaterialConfiguration : IEntityTypeConfiguration<Material>
             .HasFilter("\"CountedAs\" <> 'None'")
             .HasDatabaseName("ux_materials_counted_as");
 
-        // And only one can be what the recycler makes, for the same reason: its output
-        // goes into exactly one pile (specification section 11).
+        // And a recycled container goes into exactly one pile (specification section 19.72):
+        // one material for each colour that has its own, and one for all the others.
         builder.HasIndex(e => e.IsRecycledOutput)
             .IsUnique()
-            .HasFilter("\"IsRecycledOutput\"")
+            .HasFilter("\"IsRecycledOutput\" AND \"RecycledColorId\" IS NULL")
             .HasDatabaseName("ux_materials_recycled_output");
+
+        builder.HasIndex(e => e.RecycledColorId)
+            .IsUnique()
+            .HasDatabaseName("ux_materials_recycled_colour");
+
+        builder.HasOne(e => e.RecycledColor)
+            .WithMany()
+            .HasForeignKey(e => e.RecycledColorId)
+            .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasOne(e => e.Category)
             .WithMany()

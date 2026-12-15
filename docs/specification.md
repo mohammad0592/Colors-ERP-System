@@ -1360,7 +1360,7 @@ A gap means bags are being wasted, torn or used elsewhere.
 
 **`RecyclerProductions`** — Id · **ShiftLineId** (FK, unique) · **RecycledMaterialWeight** · RecordedByUserId · RecordedAt · Notes
 
-Saving the record posts a `Production` movement that increases **Recycled Material** in the store. One material, no split.
+Saving the record posts a `Production` movement that increases **Recycled Material** in the store. One material, no split. *(Since 19.72 white and black are materials of their own.)*
 
 **Written once per line of the shift**, like the packaging record, and guarded by a unique index on `ShiftLineId`. A second record would add the same output to the store twice and there would be no way to say which one was meant.
 
@@ -1383,7 +1383,7 @@ This was asked of the factory directly and this is their answer. It is not a sim
 Two flags, because neither may be worked out from a name:
 
 - **`ProductionLines.Recycles`** — where the output can be recorded. True for the Recycler row.
-- **`Materials.IsRecycledOutput`** — what the recycler makes. True for Recycled Material, and **only one material may carry it**, enforced by a partial unique index the same way `CountedAs` is.
+- **`Materials.IsRecycledOutput`** — what the recycler makes. True for Recycled Material, and **only one material may carry it**, enforced by a partial unique index the same way `CountedAs` is. *(Since 19.72: one for each colour with a material of its own, and one for the rest.)*
 
 The alternative — looking for a material called "Recycled Material" — fails silently the day somebody renames the row: no error, just a shift's output quietly going nowhere.
 
@@ -1830,7 +1830,7 @@ The operators do **not** get this screen. Each of them gets a small screen showi
 
 ## 19. The next round
 
-Seventy-one changes, from watching the factory use the system. They are written here rather
+Seventy-two changes, from watching the factory use the system. They are written here rather
 than kept in a message so none of them is lost, and so the decisions behind them are
 recorded next to the rules they change.
 
@@ -3328,7 +3328,7 @@ in English and in Arabic, all kept in kilograms:
 | ADAN001 | Antistatic Agent | ماده مضادة للكهرباء الساكنة AntistatiC |
 | ADAN002 | Antistatic + Absorbent Agent ST9237PS | ST9237PS ANTISTATIC ماده مضادة + امتصاص |
 
-Recycled Material (MAT0002) stays as it is (19.48).
+Recycled Material (MAT0002) stays as it is (19.48). The list was brought up to date in 19.72.
 
 **The ones already there were recoded, not replaced.** GPPS became GPPS0001, Talc ADTALC,
 Nucleating Agent ADNU1811, Absorbent Agent ADMK901, Antistatic Agent ADAN001 and Black
@@ -3924,6 +3924,47 @@ workers without accounts. Ahmad Sawafta, who had left, is not among them.
 
 The list is for starting a database, not for keeping one: people who join later are added on the
 Users screen.
+
+### 19.72 The raw-material list brought up to date, and recycled material by colour
+
+**Built.** Six raw materials are added to the factory's list (19.50), all kept in kilograms:
+
+| Code | English | Arabic |
+|---|---|---|
+| GPPS0002 | GPPS Granules – Normal | حبيبات بولسترين عادي |
+| RECYCLE W | Recycled Granules – White | مواد محببة لون ابيض |
+| RECYCLE | Recycled Granules – Black | مواد محببة لون أسود |
+| REWORK | Plastic Trimmings (Rework) | زوائد البلاستيكية |
+| ADIP2696 | Anti-Breakage Agent (Foam) | مادة تمنع تكسر الفلين |
+| ADC007 | Red Colourant MS402319RED XPS MB (Tosaf) | صبغه لون احمر توساف MS402319RED XPS MB |
+
+The English names are ours, from the Arabic; they are edited in Master Data like any other. The
+Arabic names of ADC006 and ADAN002 are worded as on the new list. The recipes and roll formulas
+keep GPPS0001: which rolls move to GPPS0002 is the factory's to say, on the screen. Red formulas
+keep ADC004.
+
+**White and black recycle are materials of their own.** The recycler's containers (19.48) work as
+before — filled, labelled, scanned, corrected — but each is **stocked as the material of its
+colour**: a white one as RECYCLE W, a black one as RECYCLE, and any other colour as Recycled
+Material (MAT0002), which stays for them. So the store's figure says how much white there is,
+and how much black, and each is always what its own containers have left in them.
+
+- **On a ticket** each is a material of its own, with its own containers. A black container
+  scanned under white recycle is refused at the scan, saying where it belongs.
+- **Leftover** of white or black comes back as that colour without being asked. Recycled
+  Material still asks, since it may be any other.
+- **A container's colour put right** moves what is in it from the one material to the other, as
+  an adjustment in both ledgers. What was already issued out of it is left as it was issued.
+- **Formulas:** white and black Normal and Lunch Box rolls name RECYCLE W and RECYCLE, at the
+  same shares, as a new version; the one before is in the history.
+
+**A database already in use** is moved over by the migration. What is in the white and black
+containers goes to the two new materials, by adjustments both ledgers show. A material the
+factory had already added by hand under one of these codes is kept as it was typed; and if that
+is RECYCLE or RECYCLE W with stock on it, its colour stays in Recycled Material, since loose
+stock is in no container and could never be issued.
+
+**Columns added:** `Materials.RecycledColorId`, `RecycledContainers.MaterialId`.
 
 ---
 

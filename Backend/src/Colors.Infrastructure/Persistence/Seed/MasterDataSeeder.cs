@@ -328,25 +328,32 @@ public static class MasterDataSeeder
         // stay typed (specification section 10).
         //
         // The raw materials are the factory's own list, by its own codes, with their names in
-        // English and Arabic (section 19.50). Coloring Agent is the generic one the first
+        // English and Arabic (sections 19.50 and 19.72). Coloring Agent is the generic one the first
         // recipes were written with; the factory buys each colour on its own, so it is
         // seeded already retired — the recipes still name it until they are edited.
         var materials = new (string Code, string Name, string? ArabicName, int CategoryId, int UnitId, decimal? UnitWeight, CountedPackaging CountedAs)[]
         {
             ("GPPS0001", RawMaterialNames.Gpps, "حبيبات بولسترين امتصاص", raw.Id, kg.Id, null, CountedPackaging.None),
+            ("GPPS0002", "GPPS Granules – Normal", "حبيبات بولسترين عادي", raw.Id, kg.Id, null, CountedPackaging.None),
+            (RawMaterialNames.RecycledWhiteCode, "Recycled Granules – White", "مواد محببة لون ابيض", raw.Id, kg.Id, null, CountedPackaging.None),
+            (RawMaterialNames.RecycledBlackCode, "Recycled Granules – Black", "مواد محببة لون أسود", raw.Id, kg.Id, null, CountedPackaging.None),
+            // Not on the factory's list: recycled material of every other colour (19.72).
             ("MAT0002", "Recycled Material", null, raw.Id, kg.Id, null, CountedPackaging.None),
+            ("REWORK", "Plastic Trimmings (Rework)", "زوائد البلاستيكية", raw.Id, kg.Id, null, CountedPackaging.None),
             ("BUTAN", "Liquid Butane Gas", "غاز البيوتان السائل", raw.Id, kg.Id, null, CountedPackaging.None),
             ("ADTALC", RawMaterialNames.Talc, "بودرة التالك", raw.Id, kg.Id, null, CountedPackaging.None),
             ("ADNU1811", RawMaterialNames.Nucleating, "مادة تعمل كنواة الفلين العادي", raw.Id, kg.Id, null, CountedPackaging.None),
             ("ADMK901", RawMaterialNames.Absorbent, "مادة خاصة للامتصاص", raw.Id, kg.Id, null, CountedPackaging.None),
+            ("ADIP2696", "Anti-Breakage Agent (Foam)", "مادة تمنع تكسر الفلين", raw.Id, kg.Id, null, CountedPackaging.None),
             ("ADC001", "Black Colourant", "صبغة لون أسود", raw.Id, kg.Id, null, CountedPackaging.None),
             ("ADC002", "Pale Lemon Yellow Colourant", "صبغة لون أصفر ليموني الاشهب", raw.Id, kg.Id, null, CountedPackaging.None),
             ("ADC003", "Green Colourant", "صبغة لون أخضر", raw.Id, kg.Id, null, CountedPackaging.None),
             ("ADC004", "Red Colourant", "صبغة لون أحمر", raw.Id, kg.Id, null, CountedPackaging.None),
             ("ADC005", "Dark Yellow Mixed Colourant (Tosaf)", "صبغة مخلوطة أصفر غامق توساف", raw.Id, kg.Id, null, CountedPackaging.None),
-            ("ADC006", "Blue Colourant MS65794EU (Tosaf)", "صبغه لون ازرق MS65794EU توساف", raw.Id, kg.Id, null, CountedPackaging.None),
+            ("ADC006", "Blue Colourant MS65794EU (Tosaf)", "صبغه لون ازرق توساف MS65794EU", raw.Id, kg.Id, null, CountedPackaging.None),
+            ("ADC007", "Red Colourant MS402319RED XPS MB (Tosaf)", "صبغه لون احمر توساف MS402319RED XPS MB", raw.Id, kg.Id, null, CountedPackaging.None),
             ("ADAN001", "Antistatic Agent", "ماده مضادة للكهرباء الساكنة AntistatiC", raw.Id, kg.Id, null, CountedPackaging.None),
-            ("ADAN002", "Antistatic + Absorbent Agent ST9237PS", "ST9237PS ANTISTATIC ماده مضادة + امتصاص", raw.Id, kg.Id, null, CountedPackaging.None),
+            ("ADAN002", "Antistatic + Absorbent Agent ST9237PS", "ماده مضادة + امتصاص ST9237PS ANTISTATIC", raw.Id, kg.Id, null, CountedPackaging.None),
             ("MAT0007", RawMaterialNames.GenericColouring, null, raw.Id, kg.Id, null, CountedPackaging.None),
             // The packing is the factory's own list too, by its codes (section 19.54). Every
             // bag goes out by its weight (section 19.39), so the bags are kept in kg: the
@@ -370,6 +377,15 @@ public static class MasterDataSeeder
         // but still only into an empty table, so deleting one does not bring it back.
         if (!await db.Materials.AnyAsync(cancellationToken))
         {
+            // White and black recycle are materials of their own (section 19.72), by the
+            // letter of the colour, since its name may be rewritten.
+            var recycledColours = await db.Colors
+                .Where(c => c.Code == "W" || c.Code == "B")
+                .ToDictionaryAsync(
+                    c => c.Code == "W" ? RawMaterialNames.RecycledWhiteCode : RawMaterialNames.RecycledBlackCode,
+                    c => c.Id,
+                    cancellationToken);
+
             foreach (var (code, name, arabicName, categoryId, unitId, unitWeight, countedAs) in materials)
             {
                 db.Materials.Add(new Material
@@ -383,9 +399,9 @@ public static class MasterDataSeeder
                     UnitWeight = unitWeight,
                     CountedAs = countedAs,
                     WeighedWhenIssued = WeighedPacking.Contains(code),
-                    // What the recycler makes. Only one row may carry it
-                    // (specification section 11).
-                    IsRecycledOutput = code == "MAT0002",
+                    // What the recycler makes (specification section 11).
+                    IsRecycledOutput = code == "MAT0002" || recycledColours.ContainsKey(code),
+                    RecycledColorId = recycledColours.TryGetValue(code, out var colourId) ? colourId : null,
                 });
                 before++;
             }

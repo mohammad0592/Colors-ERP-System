@@ -52,14 +52,21 @@ public class Material : MasterEntity
     public CountedPackaging CountedAs { get; set; }
 
     /// <summary>
-    /// True for the one material the recycler makes (specification section 11).
+    /// True for what the recycler makes (specification section 11), held in labelled
+    /// containers: white, black, and one more for every other colour (section 19.72).
     ///
-    /// Only one row may carry it — a partial unique index sees to that — because the
-    /// recycler adds its output to exactly one pile. A flag rather than a search for a
-    /// material named "Recycled Material": renaming that row would send a shift's output
-    /// nowhere, with no error to notice.
+    /// A flag rather than a search for a material named "Recycled Material": renaming that
+    /// row would send a shift's output nowhere, with no error to notice.
     /// </summary>
     public bool IsRecycledOutput { get; set; }
+
+    /// <summary>
+    /// The one colour of container this recycled material is, or empty for the one that takes
+    /// every colour without a material of its own. One material a colour and one for the rest
+    /// — unique indexes see to that — so a container always has exactly one pile to go into.
+    /// </summary>
+    public int? RecycledColorId { get; set; }
+    public Color? RecycledColor { get; set; }
 
     /// <summary>
     /// Packing issued by its weight (specification section 19.39) — the bags. Its weight is

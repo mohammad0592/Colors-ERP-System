@@ -31,7 +31,13 @@ public sealed record RecycledContainerDto(
     DateTimeOffset RecordedAt,
     string? Notes,
     string? EditedByName,
-    DateTimeOffset? EditedAt);
+    DateTimeOffset? EditedAt,
+    // The material its weight is stocked as: white, black, or the general one (19.72).
+    int? MaterialId = null,
+    string? MaterialName = null);
+
+/// <summary>A material the recycler fills: one colour's own, or the one for the rest (section 19.72).</summary>
+public sealed record RecycledPileDto(int? ColorId, string Name);
 
 /// <summary>
 /// The recycler's form for one line of a shift: the containers it has filled so far, so
@@ -42,8 +48,9 @@ public sealed record RecyclerDraftDto(
     string ProductionLineName,
     string ShiftName,
     DateOnly ProductionDate,
-    // The material the containers are added to, so the screen can name it.
-    string? RecycledMaterialName,
+    // The materials the containers are added to, by colour, so the screen can name the one
+    // the chosen colour goes into. The one with no colour takes every other.
+    IReadOnlyList<RecycledPileDto> Piles,
     // False once the shift has finished: its containers can still be corrected, but no
     // more are added to it.
     bool TakesContainers,
@@ -78,11 +85,16 @@ public sealed record RecyclerPageDto(
     decimal TotalWeight);
 
 /// <summary>Recycled material of one colour still in the store, and in how many containers.</summary>
-public sealed record RecycledColourStockDto(int ColorId, string ColorName, decimal Weight, int Containers);
+public sealed record RecycledColourStockDto(
+    int ColorId,
+    string ColorName,
+    decimal Weight,
+    int Containers,
+    // The material it is stocked as (section 19.72).
+    string? MaterialName = null);
 
 /// <summary>The recycled material in the store, colour by colour (section 19.48).</summary>
 public sealed record RecycledStockDto(
-    string? MaterialName,
     decimal Total,
     IReadOnlyList<RecycledColourStockDto> ByColour);
 

@@ -132,7 +132,7 @@ public class RecyclerTests(DatabaseFixture fixture)
         var draft = await service.GetDraftAsync(shiftLineId);
         Assert.True(draft.Value!.TakesContainers);
         Assert.Equal(2, draft.Value.Containers.Count);
-        Assert.NotNull(draft.Value.RecycledMaterialName);
+        Assert.Contains(draft.Value.Piles, p => p.ColorId is null);
 
         // The label names it and says what is in it.
         var label = await new ProducedStockService(db).GetLabelAsync(first.Barcode!);

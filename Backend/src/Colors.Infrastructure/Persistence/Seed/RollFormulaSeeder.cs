@@ -24,7 +24,6 @@ public static class RollFormulaSeeder
     private sealed record Part(string MaterialCode, decimal Percentage, bool OnTop = false, bool Resin = false);
 
     private const string Gpps = "GPPS0001";
-    private const string Recycled = "MAT0002";
     private const string Talc = "ADTALC";
     private const string Absorbent = "ADMK901";
     private const string Antistatic = "ADAN001";
@@ -65,11 +64,11 @@ public static class RollFormulaSeeder
 
         yield return ("White", Common(
             new Part(Gpps, 73.875m, Resin: true),
-            new Part(Recycled, 24.625m, Resin: true)));
+            new Part(RawMaterialNames.RecycledWhiteCode, 24.625m, Resin: true)));
         yield return ("Black", Common(
             new Part("ADC001", 2.5m),
             new Part(Gpps, 67.2m, Resin: true),
-            new Part(Recycled, 28.8m, Resin: true)));
+            new Part(RawMaterialNames.RecycledBlackCode, 28.8m, Resin: true)));
         yield return ("Red", Common(new Part("ADC004", 1.7m), new Part(Gpps, 96.8m, Resin: true)));
 
         foreach (var (colour, colourant) in OtherColours)

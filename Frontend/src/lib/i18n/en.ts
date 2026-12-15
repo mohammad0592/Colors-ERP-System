@@ -1631,6 +1631,11 @@ export const en = {
   'refusal.user.deleteSelf': 'You cannot delete your own account.',
   'refusal.user.numberDeleted':
     'Number {0} belongs to {1}, who was deleted. Show the deleted people to restore them.',
+  'issue.containerScanUnder': 'is another material. Scan it under',
+  'refusal.issue.containerOtherMaterial':
+    'Container {0} is {1}, not {2}. Scan it under {1}.',
+  'refusal.issue.leftoverOwnColour':
+    '{0} comes back as its own colour. Choose that colour.',
 } as const;
 
 /** Every key the screens may ask for. */

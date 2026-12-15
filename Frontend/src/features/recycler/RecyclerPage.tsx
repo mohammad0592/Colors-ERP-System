@@ -126,6 +126,10 @@ export function RecyclerPage(): ReactElement {
 
   const lines = recyclingLines.data ?? [];
   const nothingWeighed = (Number(weight) || 0) <= 0;
+  // The material the chosen colour goes into (section 19.72): its own, or the general one.
+  const pile =
+    draft.data?.piles.find((p) => p.colorId === colorId) ??
+    draft.data?.piles.find((p) => p.colorId === null);
   const onLine = draft.data?.containers ?? [];
 
   return (
@@ -257,9 +261,10 @@ export function RecyclerPage(): ReactElement {
                   {add.isPending ? 'Saving…' : t('recycler.recordContainer')}
                 </button>
               </div>
-              {draft.data.recycledMaterialName !== null && (
+              {/* White and black go into materials of their own (section 19.72). */}
+              {colorId !== 0 && pile !== undefined && (
                 <p className="mt-2 text-xs text-ink-muted">
-                  {t('recycler.addedTo')} {draft.data.recycledMaterialName}.
+                  {t('recycler.addedTo')} {pile.name}.
                 </p>
               )}
             </form>

@@ -410,6 +410,11 @@ public class RecycledContainerConfiguration : IEntityTypeConfiguration<RecycledC
             .HasForeignKey(e => e.ReturnedFromTicketId)
             .OnDelete(DeleteBehavior.Restrict);
 
+        builder.HasOne(e => e.Material)
+            .WithMany()
+            .HasForeignKey(e => e.MaterialId)
+            .OnDelete(DeleteBehavior.Restrict);
+
         builder.HasOne(e => e.Color)
             .WithMany()
             .HasForeignKey(e => e.ColorId)

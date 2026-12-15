@@ -15,7 +15,7 @@ import { ContainerTable } from './ContainerTable';
  * The recycled material in the store, colour by colour, and the containers it is in
  * (specification section 19.48).
  *
- * The store's figure for recycled material is one number in the ledger; this says what
+ * The ledger holds white, black and all the rest as three materials (19.72); this says what
  * colour it is and which containers hold it, so the storekeeper can find the black for a
  * black mix. A colour pressed narrows the list to its containers.
  */
@@ -65,9 +65,7 @@ export function RecycledStockTab(): ReactElement {
     <>
       <section className="mb-6">
         <div className="mb-3 flex items-baseline justify-between gap-3">
-          <h2 className="text-lg font-bold text-ink">
-            {stock.data?.materialName ?? t('recycler.recycledMaterial')}
-          </h2>
+          <h2 className="text-lg font-bold text-ink">{t('recycler.recycledMaterial')}</h2>
           <p className="text-sm text-ink-muted">
             {t('recycler.inStore')}:{' '}
             <strong className="text-ink tabular-nums">
@@ -110,6 +108,9 @@ export function RecycledStockTab(): ReactElement {
                   ? t('recycler.containerOne')
                   : t('recycler.containersCount')}
               </p>
+              {colour.materialName !== null && (
+                <p className="text-xs text-ink-muted">{colour.materialName}</p>
+              )}
             </button>
           ))}
         </div>

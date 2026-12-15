@@ -50,7 +50,6 @@ export function DraftTicketPanel({
   );
   const materials = ofKind.filter((material) => chosen.includes(material.materialId));
   const addable = ofKind.filter((material) => !chosen.includes(material.materialId));
-  const byMaterial = new Map(drafted.map((line) => [line.materialId, line]));
 
   const typed = (value: number | null | undefined): string =>
     value === null || value === undefined || value === 0 ? '' : String(value);
@@ -65,18 +64,20 @@ export function DraftTicketPanel({
   const [weights, setWeights] = useState<Record<number, string>>(() =>
     Object.fromEntries(drafted.map((l) => [l.materialId, typed(l.weight)])),
   );
-  const [picked, setPicked] = useState<PickedContainer[]>([]);
+  // By material: white and black recycle are two, each with its own containers (19.72).
+  const [picked, setPicked] = useState<Partial<Record<number, PickedContainer[]>>>({});
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
 
   // The containers kept on the draft are named by id; their codes and what is in them now
   // are asked again, so the list reads as it did when it was saved.
-  const recycledId = materials.find((m) => m.isRecycled)?.materialId;
-  const savedContainers =
-    recycledId === undefined ? [] : (byMaterial.get(recycledId)?.containers ?? []);
-  const savedKey = savedContainers
-    .map((c) => `${String(c.containerId)}:${String(c.weight)}`)
+  const savedKey = drafted
+    .flatMap((line) =>
+      line.containers.map(
+        (c) => `${String(line.materialId)}:${String(c.containerId)}:${String(c.weight)}`,
+      ),
+    )
     .join(';');
   useEffect(() => {
     if (savedKey === '') {
@@ -85,19 +86,25 @@ export function DraftTicketPanel({
     let live = true;
     void Promise.all(
       savedKey.split(';').map(async (pair) => {
-        const [id, weight] = pair.split(':');
+        const [materialId, id, weight] = pair.split(':');
         const container = await recyclerApi.byId(Number(id));
-        return { container, weight: weight ?? '' };
+        return { materialId: Number(materialId), container, weight: weight ?? '' };
       }),
     ).then((found) => {
       if (live) {
-        setPicked(found);
+        const byItsMaterial: Partial<Record<number, PickedContainer[]>> = {};
+        for (const { materialId, ...container } of found) {
+          (byItsMaterial[materialId] ??= []).push(container);
+        }
+        setPicked(byItsMaterial);
       }
     });
     return () => {
       live = false;
     };
   }, [savedKey]);
+
+  const pickedFor = (materialId: number): PickedContainer[] => picked[materialId] ?? [];
 
   // Every material on the ticket, typed or not: saved as it stands, so one picked but not
   // yet weighed is still on the draft when it is opened again.
@@ -112,8 +119,11 @@ export function DraftTicketPanel({
         material.isRecycled
           ? {
               materialId: material.materialId,
-              quantity: picked.reduce((sum, p) => sum + (Number(p.weight) || 0), 0),
-              containers: picked.map((p) => ({
+              quantity: pickedFor(material.materialId).reduce(
+                (sum, p) => sum + (Number(p.weight) || 0),
+                0,
+              ),
+              containers: pickedFor(material.materialId).map((p) => ({
                 containerId: p.container.id,
                 weight: Number(p.weight) || 0,
               })),
@@ -134,18 +144,16 @@ export function DraftTicketPanel({
   });
 
   /** Off the ticket, and what was typed for it with it. */
-  function remove(materialId: number, isRecycled: boolean): void {
+  function remove(materialId: number): void {
     setChosen((current) => current.filter((id) => id !== materialId));
-    const without = (current: Record<number, string>): Record<number, string> =>
+    const without = <T,>(current: Record<number, T>): Record<number, T> =>
       Object.fromEntries(
         Object.entries(current).filter(([id]) => Number(id) !== materialId),
       );
     setQuantities(without);
     setCounts(without);
     setWeights(without);
-    if (isRecycled) {
-      setPicked([]);
-    }
+    setPicked(without);
   }
 
   async function run(action: () => Promise<void>): Promise<void> {
@@ -236,7 +244,7 @@ export function DraftTicketPanel({
                     className="me-2 rounded px-1.5 text-ink-muted hover:bg-bad-soft hover:text-bad"
                     disabled={saving}
                     onClick={() => {
-                      remove(material.materialId, material.isRecycled);
+                      remove(material.materialId);
                     }}
                   >
                     ×
@@ -251,9 +259,15 @@ export function DraftTicketPanel({
                   </span>
                   {!packing && material.isRecycled && (
                     <ContainerPicker
-                      picked={picked}
+                      materialId={material.materialId}
+                      picked={pickedFor(material.materialId)}
                       disabled={saving}
-                      onChange={setPicked}
+                      onChange={(containers) => {
+                        setPicked((current) => ({
+                          ...current,
+                          [material.materialId]: containers,
+                        }));
+                      }}
                     />
                   )}
                 </td>

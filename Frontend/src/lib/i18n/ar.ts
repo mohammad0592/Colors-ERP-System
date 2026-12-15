@@ -1583,4 +1583,7 @@ export const ar: Record<TranslationKey, string> = {
   'refusal.user.deleteSelf': 'لا يمكنك حذف حسابك.',
   'refusal.user.numberDeleted':
     'الرقم {0} يعود إلى {1}، وهو محذوف. اعرض المحذوفين لاستعادته.',
+  'issue.containerScanUnder': 'مادة أخرى. امسحها تحت',
+  'refusal.issue.containerOtherMaterial': 'الحاوية {0} هي {1} وليست {2}. امسحها تحت {1}.',
+  'refusal.issue.leftoverOwnColour': '{0} تعود بلونها نفسه. اختر ذلك اللون.',
 };

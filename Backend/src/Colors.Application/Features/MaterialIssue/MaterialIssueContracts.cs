@@ -29,7 +29,9 @@ public sealed record IssueTicketLineDto(
     // containers its leftover was weighed back into, each with its own label.
     bool IsRecycled = false,
     IReadOnlyList<TicketContainerDto>? TakenFrom = null,
-    IReadOnlyList<TicketContainerDto>? LeftoverInto = null);
+    IReadOnlyList<TicketContainerDto>? LeftoverInto = null,
+    // Recycled material of one colour (section 19.72): its leftover is that colour, unasked.
+    int? RecycledColorId = null);
 
 /// <summary>A recycled container on a ticket, and the kilograms that went with it (section 19.48).</summary>
 public sealed record TicketContainerDto(

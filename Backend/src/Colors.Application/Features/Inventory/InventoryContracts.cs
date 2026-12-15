@@ -25,7 +25,7 @@ public sealed record MaterialStockDto(
     DateTimeOffset? LastUpdated,
     // Packing issued by weight — the bags (section 19.39).
     bool WeighedWhenIssued = false,
-    // The one material the recycler makes, held in labelled containers (section 19.48):
+    // What the recycler makes, held in labelled containers (section 19.48):
     // issued by scanning them, never received or counted by hand.
     bool IsRecycled = false);
 

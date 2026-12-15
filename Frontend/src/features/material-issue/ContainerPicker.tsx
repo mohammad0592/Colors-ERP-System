@@ -10,6 +10,8 @@ export interface PickedContainer {
 }
 
 interface ContainerPickerProps {
+  /** The recycled material these are for: white, black, or the general one (19.72). */
+  materialId: number;
   picked: PickedContainer[];
   disabled: boolean;
   onChange: (picked: PickedContainer[]) => void;
@@ -24,6 +26,7 @@ interface ContainerPickerProps {
  * not allowed — so Enter in the box adds the container rather than issuing the ticket.
  */
 export function ContainerPicker({
+  materialId,
   picked,
   disabled,
   onChange,
@@ -47,6 +50,11 @@ export function ContainerPicker({
         setError(`${container.barcode ?? typed}: ${t('issue.containerAlreadyScanned')}`);
       } else if (container.isEmpty) {
         setError(`${container.barcode ?? typed}: ${t('issue.containerEmpty')}`);
+      } else if (container.materialId !== materialId) {
+        // Said at the scan, with the container still in hand, not when the ticket is issued.
+        setError(
+          `${container.barcode ?? typed}: ${t('issue.containerScanUnder')} ${container.materialName ?? '—'}`,
+        );
       } else {
         onChange([...picked, { container, weight: String(container.remainingWeight) }]);
         setCode('');

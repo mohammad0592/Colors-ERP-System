@@ -34,6 +34,8 @@ export interface IssueTicketLineDto {
   takenFrom: TicketContainerDto[] | null;
   /** The containers its leftover was weighed back into, each with its own label. */
   leftoverInto: TicketContainerDto[] | null;
+  /** Recycled material of one colour: its leftover is that colour, unasked (19.72). */
+  recycledColorId: number | null;
 }
 
 /** A recycled container on a ticket, and the kilograms that went with it (19.48). */

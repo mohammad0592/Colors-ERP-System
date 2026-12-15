@@ -33,6 +33,9 @@ export interface RecycledContainerDto {
   notes: string | null;
   editedByName: string | null;
   editedAt: string | null;
+  /** The material it is stocked as: white, black, or the general one (19.72). */
+  materialId: number | null;
+  materialName: string | null;
 }
 
 /** The form for one line of a shift, with the containers it has filled so far. */
@@ -41,8 +44,11 @@ export interface RecyclerDraftDto {
   productionLineName: string;
   shiftName: string;
   productionDate: string;
-  /** The material the containers are added to. */
-  recycledMaterialName: string | null;
+  /**
+   * The materials the containers are added to, by colour (section 19.72). The one with no
+   * colour takes every colour without a material of its own.
+   */
+  piles: { colorId: number | null; name: string }[];
   /** False once the shift has finished: its containers can be corrected, no more added. */
   takesContainers: boolean;
   containers: RecycledContainerDto[];
@@ -61,11 +67,12 @@ export interface RecycledColourStockDto {
   colorName: string;
   weight: number;
   containers: number;
+  /** The material it is stocked as (section 19.72). */
+  materialName: string | null;
 }
 
 /** The recycled material in the store, colour by colour (section 19.48). */
 export interface RecycledStockDto {
-  materialName: string | null;
   total: number;
   byColour: RecycledColourStockDto[];
 }

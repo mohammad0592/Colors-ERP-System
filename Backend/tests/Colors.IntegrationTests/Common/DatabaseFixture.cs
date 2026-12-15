@@ -24,6 +24,13 @@ public sealed class DatabaseFixture : IAsyncLifetime
     private const string DefaultServer =
         "Host=localhost;Port=5432;Username=postgres;Password=password";
 
+    /// <summary>
+    /// Seconds. PostgreSQL flushes the whole server to disk before it creates or drops a
+    /// database, and with several test classes writing at once that takes longer than the
+    /// usual thirty.
+    /// </summary>
+    private const int CreateOrDropTimeout = 180;
+
     private readonly string _databaseName =
         $"colors_erp_test_{DateTime.UtcNow:yyyyMMddHHmmss}_{Guid.NewGuid().ToString("N")[..6]}";
 
@@ -39,6 +46,7 @@ public sealed class DatabaseFixture : IAsyncLifetime
             {
                 await admin.OpenAsync();
                 await using var create = admin.CreateCommand();
+                create.CommandTimeout = CreateOrDropTimeout;
                 create.CommandText = $"CREATE DATABASE \"{_databaseName}\"";
                 await create.ExecuteNonQueryAsync();
             }
@@ -95,6 +103,7 @@ public sealed class DatabaseFixture : IAsyncLifetime
         await admin.OpenAsync();
 
         await using var drop = admin.CreateCommand();
+        drop.CommandTimeout = CreateOrDropTimeout;
         drop.CommandText = $"DROP DATABASE IF EXISTS \"{_databaseName}\" WITH (FORCE)";
         await drop.ExecuteNonQueryAsync();
     }

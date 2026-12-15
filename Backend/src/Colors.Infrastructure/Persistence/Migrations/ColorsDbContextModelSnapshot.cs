@@ -479,6 +479,9 @@ namespace Colors.Infrastructure.Persistence.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
 
+                    b.Property<int?>("RecycledColorId")
+                        .HasColumnType("integer");
+
                     b.Property<decimal?>("UnitWeight")
                         .HasPrecision(18, 4)
                         .HasColumnType("numeric(18,4)");
@@ -504,9 +507,16 @@ namespace Colors.Infrastructure.Persistence.Migrations
                     b.HasIndex("IsRecycledOutput")
                         .IsUnique()
                         .HasDatabaseName("ux_materials_recycled_output")
-                        .HasFilter("\"IsRecycledOutput\"");
+                        .HasFilter("\"IsRecycledOutput\" AND \"RecycledColorId\" IS NULL");
 
-                    b.ToTable("Materials", (string)null);
+                    b.HasIndex("RecycledColorId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_materials_recycled_colour");
+
+                    b.ToTable("Materials", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_materials_recycled_colour", "\"RecycledColorId\" IS NULL OR \"IsRecycledOutput\"");
+                        });
                 });
 
             modelBuilder.Entity("Colors.Domain.Entities.MasterData.MaterialCategory", b =>
@@ -1397,6 +1407,9 @@ namespace Colors.Infrastructure.Persistence.Migrations
                     b.Property<int?>("EditedByUserId")
                         .HasColumnType("integer");
 
+                    b.Property<int?>("MaterialId")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Notes")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
@@ -1428,6 +1441,8 @@ namespace Colors.Infrastructure.Persistence.Migrations
                         .HasFilter("\"RemainingWeight\" > 0");
 
                     b.HasIndex("EditedByUserId");
+
+                    b.HasIndex("MaterialId");
 
                     b.HasIndex("RecordedByUserId");
 
@@ -3104,9 +3119,16 @@ namespace Colors.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("Colors.Domain.Entities.MasterData.Color", "RecycledColor")
+                        .WithMany()
+                        .HasForeignKey("RecycledColorId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("BaseUnit");
 
                     b.Navigation("Category");
+
+                    b.Navigation("RecycledColor");
                 });
 
             modelBuilder.Entity("Colors.Domain.Entities.MasterData.MaterialPackaging", b =>
@@ -3393,6 +3415,11 @@ namespace Colors.Infrastructure.Persistence.Migrations
                         .HasForeignKey("EditedByUserId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("Colors.Domain.Entities.MasterData.Material", "Material")
+                        .WithMany()
+                        .HasForeignKey("MaterialId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Colors.Infrastructure.Identity.ApplicationUser", null)
                         .WithMany()
                         .HasForeignKey("RecordedByUserId")
@@ -3410,6 +3437,8 @@ namespace Colors.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Color");
+
+                    b.Navigation("Material");
 
                     b.Navigation("ReturnedFromTicket");
 

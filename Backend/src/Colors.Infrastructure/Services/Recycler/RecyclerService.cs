@@ -16,9 +16,9 @@ namespace Colors.Infrastructure.Services.Recycler;
 /// The recycler and its containers (specification sections 11 and 19.48).
 ///
 /// The recycler fills containers as it runs, and each is recorded as it is filled — its
-/// colour and weight — given a code and a label, and added to the store. The store holds
-/// recycled material as one figure in the ledger; the containers say what colour it is
-/// and where it stands, and their remaining weights together are always that figure.
+/// colour and weight — given a code and a label, and added to the store as the material of
+/// its colour (section 19.72). The remaining weights of a material's containers together
+/// are always the ledger's figure for it.
 ///
 /// <b>The scrap going in is still not weighed.</b> It sits in two silos and is drawn out to
 /// be ground, so there is no moment when a shift's scrap is on a scale. Nothing here
@@ -78,8 +78,6 @@ public class RecyclerService(
 
     public async Task<RecycledStockDto> GetStockAsync(CancellationToken cancellationToken = default)
     {
-        var material = await RecycledMaterialAsync(cancellationToken);
-
         var byColour = await db.RecycledContainers
             .Where(c => c.RemainingWeight > 0 && c.ColorId != null)
             .GroupBy(c => new { c.ColorId, c.Color!.Name })
@@ -89,15 +87,16 @@ public class RecyclerService(
                 g.Key.Name,
                 Weight = g.Sum(c => c.RemainingWeight),
                 Containers = g.Count(),
+                Material = g.Max(c => c.Material!.Name),
             })
             .ToListAsync(cancellationToken);
 
         var rows = byColour
             .OrderByDescending(r => r.Weight)
-            .Select(r => new RecycledColourStockDto(r.ColorId!.Value, r.Name, r.Weight, r.Containers))
+            .Select(r => new RecycledColourStockDto(r.ColorId!.Value, r.Name, r.Weight, r.Containers, r.Material))
             .ToList();
 
-        return new RecycledStockDto(material?.Name, rows.Sum(r => r.Weight), rows);
+        return new RecycledStockDto(rows.Sum(r => r.Weight), rows);
     }
 
     public Task<Result<RecycledContainerDto>> GetByIdAsync(int id, CancellationToken cancellationToken = default) =>
@@ -147,14 +146,18 @@ public class RecyclerService(
             .ThenByDescending(c => c.Id)
             .ToListAsync(cancellationToken);
 
-        var material = await RecycledMaterialAsync(cancellationToken);
+        var piles = await db.Materials
+            .Where(m => m.IsRecycledOutput && m.IsActive)
+            .OrderBy(m => m.Code)
+            .Select(m => new RecycledPileDto(m.RecycledColorId, m.Name))
+            .ToListAsync(cancellationToken);
 
         return Result<RecyclerDraftDto>.Success(new RecyclerDraftDto(
             shiftLineId,
             shiftLine.ProductionLine.Name,
             shiftLine.ShiftReport.Shift.Name,
             shiftLine.ShiftReport.ProductionDate,
-            material?.Name,
+            piles,
             ShiftWork.AcceptsWork(shiftLine.ShiftReport.Status),
             await ToDtosAsync(containers, cancellationToken)));
     }
@@ -205,7 +208,7 @@ public class RecyclerService(
             return Invalid(ContainerLabels.BadOffset);
         }
 
-        var material = await RecycledMaterialAsync(cancellationToken);
+        var material = await RecycledPiles.ForColourAsync(db, colour.Id, cancellationToken);
 
         // The container, its code and the stock it adds are one act. A container saved
         // without its movement would claim material the store never received.
@@ -215,6 +218,7 @@ public class RecyclerService(
         {
             ShiftLineId = shiftLine.Id,
             ColorId = colour.Id,
+            MaterialId = material?.Id,
             Weight = request.Weight,
             RemainingWeight = request.Weight,
             RecordedByUserId = userId,
@@ -306,22 +310,50 @@ public class RecyclerService(
             return Invalid("Nothing has changed.", "recycler.nothingChanged");
         }
 
-        var material = await RecycledMaterialAsync(cancellationToken);
+        // Another colour may be another material (section 19.72).
+        var from = container.Material;
+        var to = colour.Id == container.ColorId
+            ? from
+            : await RecycledPiles.ForColourAsync(db, colour.Id, cancellationToken);
         var codes = await ContainerLabels.CodesAsync(db, [container.Id], cancellationToken);
         var code = codes.GetValueOrDefault(container.Id, "—");
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
         // The store moves by the difference, as an adjustment with the reason written on
-        // it, so the ledger says why recycled material appeared or went.
-        if (difference != 0 && material is not null)
+        // it, so the ledger says why recycled material appeared or went. Where the colour
+        // makes it another material, what is in it leaves the one and goes into the other —
+        // what was already issued out of it went out as what it was called then.
+        List<(Material Pile, decimal Change, string Reason)> moves = [];
+        if (from?.Id == to?.Id)
+        {
+            if (from is not null)
+            {
+                moves.Add((from, difference, $"Container {code} corrected from {container.Weight:0.###} kg to {request.Weight:0.###} kg"));
+            }
+        }
+        else
+        {
+            var reason = $"Container {code} corrected from {container.Color?.Name} to {colour.Name}";
+            if (from is not null)
+            {
+                moves.Add((from, -container.RemainingWeight, reason));
+            }
+
+            if (to is not null)
+            {
+                moves.Add((to, container.RemainingWeight + difference, reason));
+            }
+        }
+
+        foreach (var (pile, change, reason) in moves.Where(m => m.Change != 0))
         {
             var posted = await ledger.PostAsync(
-                material.Id,
-                difference > 0 ? MovementTypeNames.AdjustmentIn : MovementTypeNames.AdjustmentOut,
-                Math.Abs(difference),
+                pile.Id,
+                change > 0 ? MovementTypeNames.AdjustmentIn : MovementTypeNames.AdjustmentOut,
+                Math.Abs(change),
                 userId,
-                $"Container {code} corrected from {container.Weight:0.###} kg to {request.Weight:0.###} kg",
+                reason,
                 null,
                 container.ShiftLine?.ShiftReportId ?? container.ReturnedFromTicket?.ShiftLine.ShiftReportId,
                 cancellationToken);
@@ -330,13 +362,14 @@ public class RecyclerService(
             {
                 await transaction.RollbackAsync(cancellationToken);
                 db.ChangeTracker.Clear();
-                return Invalid($"{material.Name}: {posted.Message}");
+                return Invalid($"{pile.Name}: {posted.Message}");
             }
         }
 
         container.Weight = request.Weight;
         container.RemainingWeight += difference;
         container.ColorId = colour.Id;
+        container.MaterialId = to?.Id;
         container.Notes = notes;
         container.EditedByUserId = userId;
         container.EditedAt = timeProvider.GetUtcNow();
@@ -381,19 +414,13 @@ public class RecyclerService(
             await ToDtosAsync(rows, cancellationToken), next, total, totalWeight);
     }
 
-    /// <summary>
-    /// The one material the recycler makes, or null where the factory has not said which
-    /// it is. Only one row can carry the flag — a unique index sees to that.
-    /// </summary>
-    private Task<Material?> RecycledMaterialAsync(CancellationToken cancellationToken) =>
-        db.Materials.FirstOrDefaultAsync(m => m.IsRecycledOutput && m.IsActive, cancellationToken);
-
     private Task<Color?> ActiveColourAsync(int colorId, CancellationToken cancellationToken) =>
         db.Colors.FirstOrDefaultAsync(c => c.Id == colorId && c.IsActive, cancellationToken);
 
     private IQueryable<RecycledContainer> Query() =>
         db.RecycledContainers
             .Include(c => c.Color)
+            .Include(c => c.Material)
             .Include(c => c.ShiftLine).ThenInclude(l => l!.ProductionLine)
             .Include(c => c.ShiftLine).ThenInclude(l => l!.ShiftReport).ThenInclude(r => r.Shift)
             .Include(c => c.ReturnedFromTicket).ThenInclude(t => t!.ShiftLine).ThenInclude(l => l.ProductionLine)
@@ -438,7 +465,9 @@ public class RecyclerService(
             c.RecordedAt,
             c.Notes,
             c.EditedByUserId is null ? null : names.GetValueOrDefault(c.EditedByUserId.Value, "—"),
-            c.EditedAt);
+            c.EditedAt,
+            c.MaterialId,
+            c.Material?.Name);
     }
 
     private async Task<Dictionary<int, string>> UserNamesAsync(

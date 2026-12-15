@@ -40,13 +40,21 @@ public class RecycledContainer
 
     public Color? Color { get; set; }
 
+    /// <summary>
+    /// The material its weight is stocked as — white recycle, black, or the general one
+    /// (section 19.72). Kept on the container rather than worked out from its colour each
+    /// time: the ledger was posted to this one, and has to be moved back out of this one.
+    /// </summary>
+    public int? MaterialId { get; set; }
+    public Material? Material { get; set; }
+
     /// <summary>What was put in it, in kilograms — what the recycler produced.</summary>
     public decimal Weight { get; set; }
 
     /// <summary>
     /// What is still in it, in kilograms. Goes down as it is issued and up when an issue
-    /// is cancelled. The containers' remaining weights together are the recycled material
-    /// in the store, which the ledger holds as one figure.
+    /// is cancelled. The remaining weights of a material's containers together are always
+    /// what the ledger says the store holds of it.
     /// </summary>
     public decimal RemainingWeight { get; set; }
 
