@@ -1,3 +1,4 @@
+using Colors.Application.Features.Quality;
 using Colors.Application.Features.Reports;
 using Colors.Domain.Constants;
 using Microsoft.AspNetCore.Authorization;
@@ -19,7 +20,8 @@ public class ReportsController(
     IThermoShiftReportService thermoReports,
     IThermoShiftReportExcel thermoExcel,
     IExtruderShiftReportService extruderReports,
-    IExtruderShiftReportExcel extruderExcel) : ApiControllerBase
+    IExtruderShiftReportExcel extruderExcel,
+    IQualityService quality) : ApiControllerBase
 {
     private const string CanRead =
         $"{RoleNames.Administrator},{RoleNames.Supervisor},"
@@ -32,6 +34,15 @@ public class ReportsController(
         CancellationToken cancellationToken)
     {
         return ToResponse(await reports.GetMaterialWasteAsync(shiftReportId, cancellationToken));
+    }
+
+    /// <summary>Every Quality Control sample taken on one shift, with the totals (19.67).</summary>
+    [HttpGet("quality-shift/{shiftReportId:int}")]
+    public async Task<IActionResult> GetQualityShift(
+        int shiftReportId,
+        CancellationToken cancellationToken)
+    {
+        return ToResponse(await quality.GetShiftReportAsync(shiftReportId, cancellationToken));
     }
 
     /// <summary>The thermoforming line's report for one shift.</summary>

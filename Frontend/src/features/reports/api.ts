@@ -1,5 +1,6 @@
 import { apiDownload, apiRequest } from '../../lib/apiClient';
 import type { RollStatus } from '../production/api';
+import type { QualityRunDto } from '../quality/api';
 
 /**
  * Reports, mirroring Colors.Application.Features.Reports.
@@ -379,10 +380,37 @@ export interface ThermoShiftReportDto {
   packaging: ThermoReportPackagingDto[];
 }
 
+/** Samples taken, and how many passed — for a shift, or one product on it. */
+export interface QualityTotalsDto {
+  productName: string | null;
+  samples: number;
+  passed: number;
+  failed: number;
+  /** Passed as a share of samples, 0–100. Null when nothing was sampled. */
+  passRate: number | null;
+}
+
+/** The Quality Control report for one shift (section 19.67). */
+export interface QualityShiftReportDto {
+  shiftReportId: number;
+  productionDate: string;
+  shiftName: string;
+  status: string;
+  totals: QualityTotalsDto;
+  products: QualityTotalsDto[];
+  /** Each roll with only the samples taken on this shift. */
+  rolls: QualityRunDto[];
+}
+
 export const reportsApi = {
   materialWaste: (shiftReportId: number): Promise<MaterialWasteReportDto> =>
     apiRequest<MaterialWasteReportDto>(
       `/api/reports/material-waste/${String(shiftReportId)}`,
+    ),
+
+  qualityShift: (shiftReportId: number): Promise<QualityShiftReportDto> =>
+    apiRequest<QualityShiftReportDto>(
+      `/api/reports/quality-shift/${String(shiftReportId)}`,
     ),
 
   thermoShift: (shiftReportId: number): Promise<ThermoShiftReportDto> =>

@@ -1616,6 +1616,12 @@ export const en = {
   'refusal.shift.stocktakeCounting':
     'Stocktake {0} is being counted. Apply or cancel it before opening a shift.',
   'refusal.roll.wasWrittenOff': 'Roll {0} was written off at a stocktake.',
+  'reports.quality': 'Quality Control',
+  'qualityRpt.noSamples': 'No Quality Control sample was taken on this shift.',
+  'qualityRpt.samples': 'Samples',
+  'qualityRpt.passRate': 'Pass rate',
+  'qualityRpt.byProduct': 'By product',
+  'qualityRpt.everySample': 'Every sample, roll by roll',
 } as const;
 
 /** Every key the screens may ask for. */

@@ -158,6 +158,91 @@ public class QualityService(ColorsDbContext db, TimeProvider timeProvider) : IQu
 
     // ---------- helpers ----------
 
+    public async Task<Result<QualityShiftReportDto>> GetShiftReportAsync(
+        int shiftReportId,
+        CancellationToken cancellationToken = default)
+    {
+        var shift = await db.ShiftReports
+            .Include(r => r.Shift)
+            .Include(r => r.Lines)
+            .FirstOrDefaultAsync(r => r.Id == shiftReportId, cancellationToken);
+        if (shift is null)
+        {
+            return Result<QualityShiftReportDto>.Failure(
+                ErrorCode.NotFound, "This shift does not exist.", "shift.notFound");
+        }
+
+        var lineIds = shift.Lines.Select(l => l.Id).ToList();
+
+        // A run moves to the next shift when it is carried over (section 19.51), so a run
+        // may have sampled on this shift though it now sits on another, or the other way
+        // round. Every run that touched this shift is read, and each sample is put on the
+        // shift its run was on when the sample was taken.
+        var carries = await db.ThermoRunCarryOvers
+            .Where(c => lineIds.Contains(c.FromShiftLineId) || lineIds.Contains(c.ToShiftLineId))
+            .Select(c => c.ThermoProductionId)
+            .ToListAsync(cancellationToken);
+        var runIds = await db.ThermoProductions
+            .Where(p => lineIds.Contains(p.ShiftLineId) || carries.Contains(p.Id))
+            .Where(p => p.QualitySamples.Any())
+            .Select(p => p.Id)
+            .ToListAsync(cancellationToken);
+        var carriedOf = (await db.ThermoRunCarryOvers
+                .Where(c => runIds.Contains(c.ThermoProductionId))
+                .OrderBy(c => c.CarriedAt)
+                .ToListAsync(cancellationToken))
+            .GroupBy(c => c.ThermoProductionId)
+            .ToDictionary(g => g.Key, g => g.ToList());
+
+        var runs = await RunsAsync(Runs().Where(p => runIds.Contains(p.Id)), cancellationToken);
+        var lineOfRun = await db.ThermoProductions
+            .Where(p => runIds.Contains(p.Id))
+            .ToDictionaryAsync(p => p.Id, p => p.ShiftLineId, cancellationToken);
+
+        int LineAt(int runId, DateTimeOffset at)
+        {
+            if (!carriedOf.TryGetValue(runId, out var moves) || moves.Count == 0)
+            {
+                return lineOfRun[runId];
+            }
+
+            // Before the first carry it was on the shift it was carried from; after each
+            // carry, on the shift it was carried into.
+            var last = moves.LastOrDefault(m => m.CarriedAt <= at);
+            return last?.ToShiftLineId ?? moves[0].FromShiftLineId;
+        }
+
+        var rolls = runs
+            .Select(run => run with
+            {
+                Samples = run.Samples.Where(s => lineIds.Contains(LineAt(run.RunId, s.TakenAt))).ToList(),
+            })
+            .Where(run => run.Samples.Count > 0)
+            .OrderBy(run => run.Samples.Min(s => s.TakenAt))
+            .ToList();
+
+        var all = rolls.SelectMany(r => r.Samples.Select(s => (r.ProductName, s.Passed))).ToList();
+        static QualityTotalsDto Totals(string? product, IReadOnlyCollection<bool> passed) =>
+            new(
+                product,
+                passed.Count,
+                passed.Count(p => p),
+                passed.Count(p => !p),
+                passed.Count == 0 ? null : Math.Round(passed.Count(p => p) * 100m / passed.Count, 1));
+
+        return Result<QualityShiftReportDto>.Success(new QualityShiftReportDto(
+            shift.Id,
+            shift.ProductionDate,
+            shift.Shift.Name,
+            shift.Status.ToString(),
+            Totals(null, all.Select(a => a.Passed).ToList()),
+            all.GroupBy(a => a.ProductName ?? "—")
+                .OrderBy(g => g.Key, StringComparer.Ordinal)
+                .Select(g => Totals(g.Key, g.Select(a => a.Passed).ToList()))
+                .ToList(),
+            rolls));
+    }
+
     private IQueryable<ThermoProduction> Runs() =>
         db.ThermoProductions
             .Include(p => p.Roll).ThenInclude(r => r.Color)

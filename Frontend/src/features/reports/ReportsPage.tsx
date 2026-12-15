@@ -12,6 +12,7 @@ import { DateRangePicker } from './DateRangePicker';
 import { ExtruderShiftReport } from './ExtruderShiftReport';
 import { MaterialWasteReport } from './MaterialWasteReport';
 import { PalletProductionReport } from './PalletProductionReport';
+import { QualityShiftReport } from './QualityShiftReport';
 import { RecycledMaterialReport } from './RecycledMaterialReport';
 import { ShiftSummaryReport } from './ShiftSummaryReport';
 import { ThermoShiftReport } from './ThermoShiftReport';
@@ -27,7 +28,14 @@ import { ThermoShiftReport } from './ThermoShiftReport';
  * shown, and both keep their value while the reader moves between reports.
  */
 type ReportName =
-  'waste' | 'summary' | 'extruder' | 'thermo' | 'consumption' | 'pallets' | 'recycled';
+  | 'waste'
+  | 'summary'
+  | 'extruder'
+  | 'thermo'
+  | 'quality'
+  | 'consumption'
+  | 'pallets'
+  | 'recycled';
 
 /** True for the reports that read a stretch of days rather than one shift. */
 const readsARange: Record<ReportName, boolean> = {
@@ -35,6 +43,7 @@ const readsARange: Record<ReportName, boolean> = {
   summary: false,
   extruder: false,
   thermo: false,
+  quality: false,
   consumption: true,
   pallets: true,
   recycled: true,
@@ -83,6 +92,13 @@ export function ReportsPage(): ReactElement {
     retry: false,
   });
 
+  // Every Quality Control sample taken on the shift (section 19.67).
+  const quality = useQuery({
+    queryKey: ['report-quality', chosen],
+    queryFn: () => reportsApi.qualityShift(chosen ?? 0),
+    enabled: chosen !== null && report === 'quality',
+  });
+
   const summary = useQuery({
     queryKey: ['report-summary', chosen],
     queryFn: () => reportsApi.shiftSummary(chosen ?? 0),
@@ -120,6 +136,13 @@ export function ReportsPage(): ReactElement {
           active={report === 'thermo'}
           onClick={() => {
             setReport('thermo');
+          }}
+        />
+        <Chip
+          label={t('reports.quality')}
+          active={report === 'quality'}
+          onClick={() => {
+            setReport('quality');
           }}
         />
         <Chip
@@ -216,6 +239,16 @@ export function ReportsPage(): ReactElement {
             </p>
           )}
           {thermo.data !== undefined && <ThermoShiftReport report={thermo.data} />}
+        </>
+      )}
+
+      {report === 'quality' && chosen !== null && (
+        <>
+          {quality.isPending && (
+            <p className="p-6 text-ink-muted">{t('common.loading')}</p>
+          )}
+          {quality.isError && <p className="p-6 text-bad">{t('msg.reportFailed')}</p>}
+          {quality.data !== undefined && <QualityShiftReport report={quality.data} />}
         </>
       )}
 

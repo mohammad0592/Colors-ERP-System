@@ -1820,7 +1820,7 @@ The operators do **not** get this screen. Each of them gets a small screen showi
 
 ## 19. The next round
 
-Sixty-six changes, from watching the factory use the system. They are written here rather
+Sixty-seven changes, from watching the factory use the system. They are written here rather
 than kept in a message so none of them is lost, and so the decisions behind them are
 recorded next to the rules they change.
 
@@ -3774,6 +3774,24 @@ changes nothing in stock. The **administrator** opens, reviews, applies and canc
 **Tables added:** `Stocktakes`, `StocktakeScans`, `StocktakeChanges`. **Columns added:**
 `WoodenPallets.WrittenOffAt`, `WrittenOffByUserId`, `WrittenOffReason`. **Role added:**
 Stocktaker.
+
+
+### 19.67 The Quality Control report
+
+**Built.** **Reports** has a **Quality Control** report, for one shift, chosen like the
+extruder and thermo reports. It shows what Quality Control recorded on that shift (19.46):
+
+- **The totals** — samples taken, passed, failed, and the pass rate.
+- **By product** — the same for each product sampled.
+- **Every sample, roll by roll** — its number, when it was taken, the piece's weight against
+  the range it was judged by, the cut, how solid, the colour, passed or what failed it (the
+  failing figure in red), the note, and who took it.
+
+**Which shift a sample is on.** The shift its roll was on **when the sample was taken**. A
+roll carried into the next shift while still forming (19.51) brings its later samples to
+that shift; the samples taken before the shift change stay on the shift they were taken on.
+
+On screen only, with no Excel export. Read by the same people as the other reports.
 
 ---
 

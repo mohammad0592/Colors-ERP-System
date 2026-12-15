@@ -91,8 +91,38 @@ public sealed record QualityWarningDto(int SampleNumber, IReadOnlyList<string> F
 ///
 /// Declared here, implemented in Infrastructure.
 /// </summary>
+/// <summary>Samples taken, and how many passed — for a shift, or one product on it.</summary>
+public sealed record QualityTotalsDto(
+    string? ProductName,
+    int Samples,
+    int Passed,
+    int Failed,
+    // Passed as a share of samples, 0–100. Null when nothing was sampled.
+    decimal? PassRate);
+
+/// <summary>
+/// The Quality Control report for one shift (section 19.67): every sample taken on it, by
+/// roll, with the totals overall and by product. A sample belongs to the shift its roll
+/// was on when it was taken — a roll carried into the next shift brings its later samples
+/// with it.
+/// </summary>
+public sealed record QualityShiftReportDto(
+    int ShiftReportId,
+    DateOnly ProductionDate,
+    string ShiftName,
+    string Status,
+    QualityTotalsDto Totals,
+    IReadOnlyList<QualityTotalsDto> Products,
+    // Each roll with only the samples taken on this shift, in the order they were taken.
+    IReadOnlyList<QualityRunDto> Rolls);
+
 public interface IQualityService
 {
+    /// <summary>The Quality Control report for one shift.</summary>
+    Task<Result<QualityShiftReportDto>> GetShiftReportAsync(
+        int shiftReportId,
+        CancellationToken cancellationToken = default);
+
     Task<QualityBoardDto> GetBoardAsync(CancellationToken cancellationToken = default);
 
     /// <summary>

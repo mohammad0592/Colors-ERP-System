@@ -1568,4 +1568,10 @@ export const ar: Record<TranslationKey, string> = {
   'refusal.stocktake.notCounting': 'هذا الجرد مُغلق. لا يمكن عدّ شيء آخر فيه.',
   'refusal.shift.stocktakeCounting': 'الجرد {0} قيد العد. طبّقه أو ألغِه قبل فتح وردية.',
   'refusal.roll.wasWrittenOff': 'الرول {0} شُطب في جرد.',
+  'reports.quality': 'مراقبة الجودة',
+  'qualityRpt.noSamples': 'لم تُؤخذ أي عينة جودة في هذه الوردية.',
+  'qualityRpt.samples': 'العينات',
+  'qualityRpt.passRate': 'نسبة النجاح',
+  'qualityRpt.byProduct': 'حسب المنتج',
+  'qualityRpt.everySample': 'كل العينات، رولاً رولاً',
 };

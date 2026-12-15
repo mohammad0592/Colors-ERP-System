@@ -1,5 +1,6 @@
 using Colors.Application.Features.Quality;
 using Colors.Application.Features.Thermo;
+using Colors.Domain.Entities.Production;
 using Colors.Infrastructure.Persistence;
 using Colors.Infrastructure.Services.Barcodes;
 using Colors.Infrastructure.Services.Quality;
@@ -165,5 +166,46 @@ public class QualityTests(DatabaseFixture fixture)
         var cleared = await quality.SaveRangeAsync(ids.NormalProductId, new SaveQualityRangeRequest(null, null));
         Assert.True(cleared.IsSuccess, cleared.Message);
         Assert.Null(cleared.Value!.MinPieceWeight);
+    }
+
+    [Fact]
+    public async Task The_shift_report_lists_every_sample_taken_on_the_shift_with_the_totals()
+    {
+        // Section 19.67: a sample belongs to the shift its roll was on when it was taken, so
+        // a roll carried into the next shift takes its later samples there.
+        await using var db = fixture.CreateContext();
+        var (ids, runId) = await RunInMachineAsync(db, "QRP1");
+        var quality = Quality(db);
+
+        await quality.TakeSampleAsync(runId, Sample(9.0m), ids.UserId);
+        await quality.TakeSampleAsync(runId, Sample(9.0m, cut: "Bad"), ids.UserId);
+
+        // Carried into the next shift, where it is sampled once more.
+        var next = await FactoryData.CreateAsync(db, "QRP1N");
+        var run = await db.ThermoProductions.SingleAsync(p => p.Id == runId);
+        run.ShiftLineId = next.ThermoShiftLineId;
+        db.ThermoRunCarryOvers.Add(new ThermoRunCarryOver
+        {
+            ThermoProductionId = runId,
+            FromShiftLineId = ids.ThermoShiftLineId,
+            ToShiftLineId = next.ThermoShiftLineId,
+            CarriedAt = DateTimeOffset.UtcNow,
+        });
+        await db.SaveChangesAsync();
+        await Task.Delay(20);
+        await quality.TakeSampleAsync(runId, Sample(9.2m), ids.UserId);
+
+        var first = (await quality.GetShiftReportAsync(ids.ShiftReportId)).Value!;
+        Assert.Equal((2, 1, 1, 50m), (first.Totals.Samples, first.Totals.Passed, first.Totals.Failed, first.Totals.PassRate));
+        var roll = Assert.Single(first.Rolls);
+        Assert.Equal([1, 2], roll.Samples.Select(s => s.SampleNumber));
+        var product = Assert.Single(first.Products);
+        Assert.Equal(2, product.Samples);
+
+        var second = (await quality.GetShiftReportAsync(next.ShiftReportId)).Value!;
+        Assert.Equal(3, Assert.Single(Assert.Single(second.Rolls).Samples).SampleNumber);
+        Assert.Equal(100m, second.Totals.PassRate);
+
+        Assert.Equal("shift.notFound", (await quality.GetShiftReportAsync(-1)).MessageCode);
     }
 }
