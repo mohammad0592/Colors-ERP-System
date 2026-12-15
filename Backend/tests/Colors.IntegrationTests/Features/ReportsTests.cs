@@ -432,6 +432,10 @@ public class ReportsTests(DatabaseFixture fixture)
 
         var made = Assert.Single(report.Sections[1].Rows);
         Assert.Equal((9, 90m), (made.Count, made.Weight));
+        // Nine bags of the product's 500 plates. Rolls and pallets count no plates.
+        Assert.Equal(4500, made.Plates);
+        Assert.Equal(4500, report.Sections[1].TotalPlates);
+        Assert.Null(rolls.Plates);
         var stacked = Assert.Single(report.Sections[2].Rows);
         Assert.Equal((1, 30m), (stacked.Count, stacked.Weight));
         // A pallet's general code is P and its bags' (section 19.26).
@@ -450,6 +454,7 @@ public class ReportsTests(DatabaseFixture fixture)
         using var book = new XLWorkbook(new MemoryStream(new MonthlyReportExcel().Build(report)));
         var cells = book.Worksheet(1).CellsUsed().ToList();
         Assert.Contains(cells, x => x.GetFormattedString() == "Family MON1");
+        Assert.Contains(cells, x => x.GetFormattedString().StartsWith("Number of Plates", StringComparison.Ordinal));
         // Saved with its result, not only its formula, for a phone that does not work it out.
         Assert.Contains(cells, x => x.HasFormula && x.CachedValue.IsNumber && x.CachedValue.GetNumber() == 90d);
     }

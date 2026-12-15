@@ -3841,6 +3841,10 @@ the weight of each:
 | **Bags** | their product code — AB500B (19.25) |
 | **Pallets** | P and the code of the bags on them — PAB500B (19.26) |
 
+Each shows its own count — **Number of Rolls**, **Number of Bags**, **Number of Pallets** — and
+the bags show the **Number of Plates** beside it: every bag's own plates added up, since one
+product packs 250 to a bag and another 500.
+
 Each is a table with its own total, and **the three are never added together**: the bags are
 made of the rolls and the pallets of the bags, so one total would count the same plastic
 three times. A kind of roll with no code on the factory's list is shown as *No code*, with
@@ -3849,7 +3853,8 @@ its type and colour.
 **Filters:** the month, the category (rolls, bags or pallets), the type (the recipe — Normal,
 Lunch Box, Absorbent) and the colour. A bag's or a pallet's type is the recipe of the rolls
 it came from. Only recipes and colours in use are offered; what was made to the two Black
-recipes, retired when black became a colour (section 5), counts as Normal or Absorbent. The Excel file has the same filters applied and says at the top what they were.
+recipes, retired when black became a colour (section 5), counts as Normal or Absorbent. The Excel file
+has the same filters applied and says at the top what they were.
 
 **What counts as made in the month.**
 

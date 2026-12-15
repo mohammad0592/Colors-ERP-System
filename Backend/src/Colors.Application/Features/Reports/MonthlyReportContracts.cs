@@ -37,7 +37,10 @@ public sealed record MonthlyReportRowDto(
     int Count,
     decimal Weight,
     // Rolls only: made but not weighed yet, so counted with no weight.
-    int Unweighed);
+    int Unweighed,
+    // Bags only: the plates in them, each bag with the number it was packed with — 250 in
+    // one product, 500 in another.
+    int? Plates = null);
 
 /// <summary>
 /// The rolls, the bags or the pallets. Never added to one another: the bags are made of the
@@ -48,7 +51,8 @@ public sealed record MonthlyReportSectionDto(
     IReadOnlyList<MonthlyReportRowDto> Rows,
     int TotalCount,
     decimal TotalWeight,
-    int TotalUnweighed);
+    int TotalUnweighed,
+    int? TotalPlates = null);
 
 /// <summary>A colour or a type that can be chosen.</summary>
 public sealed record MonthlyReportOptionDto(int Id, string Name);

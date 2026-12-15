@@ -340,6 +340,8 @@ export interface MonthlyReportRowDto {
   weight: number;
   /** Rolls only: counted, but with no weight yet. */
   unweighed: number;
+  /** Bags only: the plates in them, each with the number it was packed with. */
+  plates: number | null;
 }
 
 export interface MonthlyReportSectionDto {
@@ -348,6 +350,7 @@ export interface MonthlyReportSectionDto {
   totalCount: number;
   totalWeight: number;
   totalUnweighed: number;
+  totalPlates: number | null;
 }
 
 /** What was made in a month, by general code and weight (section 19.69). */

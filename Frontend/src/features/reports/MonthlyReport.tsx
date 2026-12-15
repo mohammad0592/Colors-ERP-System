@@ -17,6 +17,12 @@ const kinds: Record<MonthlyKind, TranslationKey> = {
   Pallet: 'monthlyRpt.pallets',
 };
 
+const numbers: Record<MonthlyKind, TranslationKey> = {
+  Roll: 'monthlyRpt.numberOfRolls',
+  Bag: 'monthlyRpt.numberOfBags',
+  Pallet: 'monthlyRpt.numberOfPallets',
+};
+
 /**
  * What was made in a month, by general code and weight (specification section 19.69).
  *
@@ -144,6 +150,7 @@ export function MonthlyReport(): ReactElement {
 function Section({ section }: { section: MonthlyReportSectionDto }): ReactElement {
   const { t } = useTranslation();
   const isRoll = section.kind === 'Roll';
+  const isBag = section.kind === 'Bag';
   const number = (value: number): string => value.toLocaleString('en-GB');
   const unweighed = (count: number): ReactElement | null =>
     count === 0 ? null : (
@@ -173,8 +180,13 @@ function Section({ section }: { section: MonthlyReportSectionDto }): ReactElemen
                 <th className="px-4 py-3 font-semibold">{t('monthlyRpt.type')}</th>
                 <th className="px-4 py-3 font-semibold">{t('term.colour')}</th>
                 <th className="px-4 py-3 text-end font-semibold">
-                  {t('monthlyRpt.count')}
+                  {t(numbers[section.kind])}
                 </th>
+                {isBag && (
+                  <th className="px-4 py-3 text-end font-semibold">
+                    {t('monthlyRpt.numberOfPlates')}
+                  </th>
+                )}
                 <th className="px-4 py-3 text-end font-semibold">
                   {t('field.weightKg')}
                 </th>
@@ -202,6 +214,11 @@ function Section({ section }: { section: MonthlyReportSectionDto }): ReactElemen
                     {number(row.count)}
                     {unweighed(row.unweighed)}
                   </td>
+                  {isBag && (
+                    <td className="px-4 py-3 text-end tabular-nums">
+                      {number(row.plates ?? 0)}
+                    </td>
+                  )}
                   <td className="px-4 py-3 text-end font-semibold text-ink tabular-nums">
                     {number(row.weight)}
                   </td>
@@ -215,6 +232,11 @@ function Section({ section }: { section: MonthlyReportSectionDto }): ReactElemen
                   {number(section.totalCount)}
                   {unweighed(section.totalUnweighed)}
                 </td>
+                {isBag && (
+                  <td className="px-4 py-3 text-end tabular-nums">
+                    {number(section.totalPlates ?? 0)}
+                  </td>
+                )}
                 <td className="px-4 py-3 text-end tabular-nums">
                   {number(section.totalWeight)}
                 </td>

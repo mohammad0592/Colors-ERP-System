@@ -30,7 +30,8 @@ public class MonthlyReportService(ColorsDbContext db) : IMonthlyReportService
         string ColorName,
         int Count,
         decimal Weight,
-        int Unweighed);
+        int Unweighed,
+        int? Plates = null);
 
     public async Task<Result<MonthlyReportDto>> GetAsync(
         string month,
@@ -187,7 +188,8 @@ public class MonthlyReportService(ColorsDbContext db) : IMonthlyReportService
                 b.Key.ColourName,
                 b.Count,
                 b.Weight,
-                0))
+                0,
+                b.Count * b.Key.PieceCount))
             .ToList();
     }
 
@@ -260,13 +262,15 @@ public class MonthlyReportService(ColorsDbContext db) : IMonthlyReportService
                 Names(g.Select(m => m.ColorName)),
                 g.Sum(m => m.Count),
                 g.Sum(m => m.Weight),
-                g.Sum(m => m.Unweighed)))
+                g.Sum(m => m.Unweighed),
+                kind == MonthlyKind.Bag ? g.Sum(m => m.Plates ?? 0) : null))
             .OrderBy(r => r.Code is null)
             .ThenBy(r => r.Code, StringComparer.Ordinal)
             .ThenBy(r => r.TypeName, StringComparer.Ordinal)
             .ToList();
 
         return new MonthlyReportSectionDto(
-            kind, rows, rows.Sum(r => r.Count), rows.Sum(r => r.Weight), rows.Sum(r => r.Unweighed));
+            kind, rows, rows.Sum(r => r.Count), rows.Sum(r => r.Weight), rows.Sum(r => r.Unweighed),
+            kind == MonthlyKind.Bag ? rows.Sum(r => r.Plates ?? 0) : null);
     }
 }

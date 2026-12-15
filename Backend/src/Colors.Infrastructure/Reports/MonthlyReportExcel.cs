@@ -14,7 +14,7 @@ public class MonthlyReportExcel : IMonthlyReportExcel
     public byte[] Build(MonthlyReportDto report)
     {
         using var workbook = new XLWorkbook();
-        var sheet = ReportSheet.Start(workbook, "Month", "Monthly report · التقرير الشهري", 18, 26, 18, 20, 12, 16, 14);
+        var sheet = ReportSheet.Start(workbook, "Month", "Monthly report · التقرير الشهري", 18, 26, 18, 20, 18, 18, 16);
 
         string Chosen(int? id, IReadOnlyList<MonthlyReportOptionDto> options) =>
             id is null ? "All · الكل" : options.FirstOrDefault(o => o.Id == id)?.Name ?? "—";
@@ -28,13 +28,18 @@ public class MonthlyReportExcel : IMonthlyReportExcel
         var row = 8;
         foreach (var section in report.Sections)
         {
-            // Only rolls can wait to be weighed, so only they have the last column.
+            // Each table counts its own thing; only bags hold plates, and only rolls can wait
+            // to be weighed.
+            var bags = section.Kind == MonthlyKind.Bag;
             var rolls = section.Kind == MonthlyKind.Roll;
             List<string> captions =
-            [
-                "General code\nالرمز العام", "Product\nالمنتج", "Type\nالصنف", "Colour\nاللون",
-                "Count\nالعدد", "Weight (kg)\nالوزن",
-            ];
+                ["General code\nالرمز العام", "Product\nالمنتج", "Type\nالصنف", "Colour\nاللون", Number(section.Kind)];
+            if (bags)
+            {
+                captions.Add("Number of Plates\nعدد الصحون");
+            }
+
+            captions.Add("Weight (kg)\nالوزن");
             if (rolls)
             {
                 captions.Add("Not weighed yet\nلم توزن بعد");
@@ -49,7 +54,13 @@ public class MonthlyReportExcel : IMonthlyReportExcel
                     .Select(r =>
                     {
                         List<XLCellValue> cells =
-                            [r.Code ?? "No code · بلا رمز", r.ProductName ?? "—", r.TypeName, r.ColorName, r.Count, r.Weight];
+                            [r.Code ?? "No code · بلا رمز", r.ProductName ?? "—", r.TypeName, r.ColorName, r.Count];
+                        if (bags)
+                        {
+                            cells.Add(r.Plates ?? 0);
+                        }
+
+                        cells.Add(r.Weight);
                         if (rolls)
                         {
                             cells.Add(r.Unweighed);
@@ -58,12 +69,19 @@ public class MonthlyReportExcel : IMonthlyReportExcel
                         return cells.ToArray();
                     })
                     .ToList(),
-                rolls ? [5, 6, 7] : [5, 6],
+                bags || rolls ? [5, 6, 7] : [5, 6],
                 "Nothing was made this month. · لم يُصنع شيء هذا الشهر.");
         }
 
         return ReportSheet.Save(workbook);
     }
+
+    private static string Number(MonthlyKind kind) => kind switch
+    {
+        MonthlyKind.Roll => "Number of Rolls\nعدد الرولات",
+        MonthlyKind.Bag => "Number of Bags\nعدد الأكياس",
+        _ => "Number of Pallets\nعدد المشاتيح",
+    };
 
     private static string Heading(MonthlyKind kind) => kind switch
     {

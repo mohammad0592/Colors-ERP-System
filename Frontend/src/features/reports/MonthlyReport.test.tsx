@@ -29,13 +29,41 @@ const report: MonthlyReportDto = {
           count: 3,
           weight: 190,
           unweighed: 1,
+          plates: null,
         },
       ],
       totalCount: 3,
       totalWeight: 190,
       totalUnweighed: 1,
+      totalPlates: null,
     },
-    { kind: 'Bag', rows: [], totalCount: 0, totalWeight: 0, totalUnweighed: 0 },
+    {
+      kind: 'Bag',
+      rows: [
+        {
+          code: 'AB500B',
+          productName: 'Absorbent Big Plate',
+          typeName: 'Absorbent',
+          colorName: 'Black',
+          count: 8,
+          weight: 48,
+          unweighed: 0,
+          plates: 4000,
+        },
+      ],
+      totalCount: 8,
+      totalWeight: 48,
+      totalUnweighed: 0,
+      totalPlates: 4000,
+    },
+    {
+      kind: 'Pallet',
+      rows: [],
+      totalCount: 0,
+      totalWeight: 0,
+      totalUnweighed: 0,
+      totalPlates: null,
+    },
   ],
   colours: [{ id: 4, name: 'White' }],
   types: [{ id: 2, name: 'Normal' }],
@@ -61,6 +89,14 @@ describe('the monthly report (section 19.69)', () => {
     expect(within(row as HTMLElement).getByText('190')).toBeInTheDocument();
     expect(within(row as HTMLElement).getByText(/not weighed yet/)).toBeInTheDocument();
     expect(screen.getByText('Nothing was made in this month.')).toBeInTheDocument();
+  });
+
+  it('counts each thing by its own name, and the plates beside the bags only', async () => {
+    const bag = (await screen.findByText('AB500B')).closest('tr');
+    expect(within(bag as HTMLElement).getByText('4,000')).toBeInTheDocument();
+    expect(screen.getByText('Number of Rolls')).toBeInTheDocument();
+    expect(screen.getByText('Number of Bags')).toBeInTheDocument();
+    expect(screen.getAllByText('Number of Plates')).toHaveLength(1);
   });
 
   it('exports exactly what it is filtered to', async () => {
