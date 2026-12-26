@@ -203,6 +203,8 @@ public static class DependencyInjection
         services.AddSingleton<IMonthlyReportExcel, Colors.Infrastructure.Reports.MonthlyReportExcel>();
         services.AddSingleton<IQualityShiftReportExcel, Colors.Infrastructure.Reports.QualityShiftReportExcel>();
 
+        services.AddScoped<IDeportedReportService, DeportedReportService>();
+
         // The home screen. Reads the shift's figures through the reports service, so the
         // two can never tell different stories about the same shift.
         services.AddScoped<IDashboardService, DashboardService>();

@@ -27,3 +27,30 @@ export function isoDay(date: Date): string {
 export function today(): string {
   return isoDay(new Date());
 }
+
+/**
+ * The names of days and months in the language on the screen. The numbers stay 0–9 in
+ * Arabic too, as they are everywhere else in the system.
+ */
+const locales = { en: 'en-GB', ar: 'ar-u-nu-latn' } as const;
+
+/** "Sunday", for a "2026-12-27". */
+export function weekdayName(
+  isoDate: string,
+  language: keyof typeof locales,
+  width: 'long' | 'short' = 'long',
+): string {
+  // With a time and no zone it is read as this clock's midnight. A bare date is read as
+  // UTC, which west of Greenwich is the day before.
+  return new Date(`${isoDate}T00:00:00`).toLocaleDateString(locales[language], {
+    weekday: width,
+  });
+}
+
+/** "December 2026", for a "2026-12" or any day in it. */
+export function monthName(isoMonth: string, language: keyof typeof locales): string {
+  return new Date(`${isoMonth.slice(0, 7)}-01T00:00:00`).toLocaleDateString(
+    locales[language],
+    { month: 'long', year: 'numeric' },
+  );
+}

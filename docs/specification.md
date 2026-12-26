@@ -1495,7 +1495,7 @@ nothing and unlocks nothing. It exists so a supervisor can see who types a lot.
 
 ### The ones the factory needs most
 
-*Changed in 19.68 and 19.69:* the Reports screen now has the extruder, thermoforming and
+*Changed in 19.68, 19.69 and 19.73:* the Reports screen now has the extruder, thermoforming and
 recycle shift reports, Quality Control's, and the monthly report, each with an Excel file.
 Waste control, the shift summary, both consumption reports and pallet production were
 removed from it at the factory's request. The list below is the original one.
@@ -1830,7 +1830,7 @@ The operators do **not** get this screen. Each of them gets a small screen showi
 
 ## 19. The next round
 
-Seventy-two changes, from watching the factory use the system. They are written here rather
+Seventy-three changes, from watching the factory use the system. They are written here rather
 than kept in a message so none of them is lost, and so the decisions behind them are
 recorded next to the rules they change.
 
@@ -3965,6 +3965,40 @@ is RECYCLE or RECYCLE W with stock on it, its colour stays in Recycled Material,
 stock is in no container and could never be issued.
 
 **Columns added:** `Materials.RecycledColorId`, `RecycledContainers.MaterialId`.
+
+### 19.73 Choosing a report, and marking it Deported
+
+**Built.** The Reports screen lists the shifts there is a report of, instead of every shift.
+
+**Only the shifts the line worked.** Each report offers the shifts its own line was on, newest
+first, each named by its day, date and shift — *Sunday · 27/12/2026 · Shift A*. A shift the line
+stood still on has no report, so it is not there to open. Quality Control samples what comes off
+the thermoforming line, so its shifts are that line's, including one it took no sample on. The
+monthly report offers the months with a shift in them.
+
+**A calendar** beside the list. Only the days the line worked can be pressed; the arrows step
+over a month with none, and the month's name opens a list of the others. A dot under a day is
+green once every report of that day is deported, and amber until then. Two shifts on one day: the
+later one opens, and the other is next to it in the list.
+
+**Deported** — in Arabic مُرحَّل — says the report has been entered into the accounting system.
+This system sends nothing there itself; it is a tick somebody puts after entering it.
+
+- **Each report has its own tick.** The extruder's report of a shift can be deported while the
+  thermo's is not. The monthly report has one tick for the whole month, whatever its other
+  filters are set to.
+- **It says who and when.** Anybody who can read the reports can tick it, or take the tick back;
+  taking one back is written to the audit log.
+- **Not before the figures are final.** A shift still open, or reopened for correction, cannot be
+  ticked until it is closed, and a month not until it is over and all its shifts are closed. A
+  tick already there can always be taken back.
+- **A shift reopened after its report was deported keeps the tick.** Whether the accounts need the
+  corrected figures is for whoever corrects it to say.
+
+**A filter:** *All*, *Not deported* or *Deported*. It applies to the calendar and the list alike.
+A report ticked while *Not deported* is chosen leaves the list, but stays open on the screen.
+
+**Table added:** `DeportedReports`.
 
 ---
 

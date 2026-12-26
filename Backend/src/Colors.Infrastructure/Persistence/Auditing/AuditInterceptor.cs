@@ -67,7 +67,7 @@ public class AuditInterceptor(ICurrentActor actor, ICurrentEntry entry) : SaveCh
     private static readonly HashSet<Type> OnChangeOnly =
     [
         typeof(ShiftReport), typeof(BagPalletAssignment), typeof(WoodenPallet),
-        typeof(MaterialIssueTicket),
+        typeof(MaterialIssueTicket), typeof(DeportedReport),
     ];
 
     public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(

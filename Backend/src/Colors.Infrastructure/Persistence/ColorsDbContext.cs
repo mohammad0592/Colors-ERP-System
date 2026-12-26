@@ -127,6 +127,9 @@ public class ColorsDbContext(DbContextOptions<ColorsDbContext> options)
     // Who of the factory's own list has been added already — section 19.71.
     public DbSet<SeededPerson> SeededPeople => Set<SeededPerson>();
 
+    // Which reports have been entered into the accounting system — section 19.73.
+    public DbSet<DeportedReport> DeportedReports => Set<DeportedReport>();
+
     // Tomorrow's shifts, planned the day before — specification section 19.30.
     public DbSet<ScheduledShift> ScheduledShifts => Set<ScheduledShift>();
     public DbSet<ScheduledShiftLine> ScheduledShiftLines => Set<ScheduledShiftLine>();

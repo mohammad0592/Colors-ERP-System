@@ -1,6 +1,8 @@
+using System.Security.Claims;
 using Colors.Application.Features.Quality;
 using Colors.Application.Features.Reports;
 using Colors.Domain.Constants;
+using Colors.Domain.Enums;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -9,7 +11,8 @@ namespace Colors.Api.Controllers;
 /// <summary>
 /// Reports (specification section 13).
 ///
-/// Read-only, and for the people who answer for the shift: the administrator, the
+/// Read-only but for the mark that a report has been entered into the accounting system
+/// (section 19.73), and for the people who answer for the shift: the administrator, the
 /// supervisor, and the inventory manager whose material these figures account for.
 /// </summary>
 [ApiController]
@@ -25,11 +28,54 @@ public class ReportsController(
     IMonthlyReportService monthlyReports,
     IMonthlyReportExcel monthlyExcel,
     IQualityService quality,
-    IQualityShiftReportExcel qualityExcel) : ApiControllerBase
+    IQualityShiftReportExcel qualityExcel,
+    IDeportedReportService deported) : ApiControllerBase
 {
     private const string CanRead =
         $"{RoleNames.Administrator},{RoleNames.Supervisor},"
         + $"{RoleNames.InventoryManagerP},{RoleNames.InventoryManagerR}";
+
+    /// <summary>
+    /// The shifts there is a report of — the ones its line worked — and whether each has been
+    /// deported to the accounting system (19.73).
+    /// </summary>
+    [HttpGet("shifts")]
+    public async Task<IActionResult> GetShifts(
+        [FromQuery] ReportName report,
+        CancellationToken cancellationToken)
+    {
+        return ToResponse(await deported.GetShiftsAsync(report, cancellationToken));
+    }
+
+    /// <summary>The months there is a report of, and whether each has been deported.</summary>
+    [HttpGet("months")]
+    public async Task<IActionResult> GetMonths(CancellationToken cancellationToken)
+    {
+        return Ok(await deported.GetMonthsAsync(cancellationToken));
+    }
+
+    /// <summary>Marks a shift's report as deported, or takes the mark back.</summary>
+    [HttpPut("shifts/{shiftReportId:int}/deported")]
+    public async Task<IActionResult> SetShiftDeported(
+        int shiftReportId,
+        [FromQuery] ReportName report,
+        SetDeportedRequest request,
+        CancellationToken cancellationToken)
+    {
+        return ToResponse(await deported.SetShiftAsync(
+            report, shiftReportId, request.Deported, CurrentUserId(), cancellationToken));
+    }
+
+    /// <summary>The same for a month's report. <c>month</c> is "2026-12".</summary>
+    [HttpPut("months/{month}/deported")]
+    public async Task<IActionResult> SetMonthDeported(
+        string month,
+        SetDeportedRequest request,
+        CancellationToken cancellationToken)
+    {
+        return ToResponse(await deported.SetMonthAsync(
+            month, request.Deported, CurrentUserId(), cancellationToken));
+    }
 
     /// <summary>Every Quality Control sample taken on one shift, with the totals (19.67).</summary>
     [HttpGet("quality-shift/{shiftReportId:int}")]
@@ -183,6 +229,9 @@ public class ReportsController(
             ? Excel(monthlyExcel.Build(report.Value!), $"Monthly report {report.Value!.Month:yyyy-MM}.xlsx")
             : ToResponse(report);
     }
+
+    private int CurrentUserId() =>
+        int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : 0;
 
     private FileContentResult Excel(byte[] file, string name) =>
         File(file, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", name);

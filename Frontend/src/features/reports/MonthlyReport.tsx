@@ -1,15 +1,24 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { useState, type ReactElement, type ReactNode } from 'react';
 import { useTranslation } from '../../hooks/useTranslation';
-import { today } from '../../lib/dates';
+import { ApiError } from '../../lib/apiClient';
+import { monthName } from '../../lib/dates';
 import type { TranslationKey } from '../../lib/i18n/en';
 import {
   reportsApi,
   type MonthlyFilter,
   type MonthlyKind,
   type MonthlyReportSectionDto,
+  type ReportMonthDto,
 } from './api';
+import { matches, type DeportedFilter } from './deportedFilter';
 import { ReportHeader } from './ReportHeader';
+import { ReportList } from './ReportList';
 
 const kinds: Record<MonthlyKind, TranslationKey> = {
   Roll: 'term.rolls',
@@ -30,46 +39,93 @@ const numbers: Record<MonthlyKind, TranslationKey> = {
  * the bags on them — a table each, never added together: the bags are made of the rolls and
  * the pallets of the bags, so one total would count the same plastic three times.
  *
+ * The months are the ones the factory worked in, each with its Deported mark (19.73). The mark
+ * is the whole month's, whatever the other filters are set to.
+ *
  * Filtered on the server rather than here, so the Excel file is the screen's own figures.
  */
 export function MonthlyReport(): ReactElement {
-  const { t } = useTranslation();
-  const [filter, setFilter] = useState<MonthlyFilter>(() => ({
-    month: today().slice(0, 7),
+  const { t, language } = useTranslation();
+  const queryClient = useQueryClient();
+  const [chosenMonth, setChosenMonth] = useState<string | null>(null);
+  const [deported, setDeported] = useState<DeportedFilter>('all');
+  const [parts, setParts] = useState<Omit<MonthlyFilter, 'month'>>({
     kind: null,
     typeId: null,
     colorId: null,
-  }));
+  });
+
+  const months = useQuery({ queryKey: ['report-months'], queryFn: reportsApi.months });
+  const deport = useMutation({
+    mutationFn: (change: { month: string; deported: boolean }) =>
+      reportsApi.setMonthDeported(change.month, change.deported),
+    onSuccess: (saved) => {
+      queryClient.setQueryData<ReportMonthDto[]>(['report-months'], (current) =>
+        current?.map((each) => (each.month === saved.month ? saved : each)),
+      );
+    },
+    onError: () => queryClient.invalidateQueries({ queryKey: ['report-months'] }),
+  });
+
+  const matching = (months.data ?? []).filter((each) => matches(each, deported));
+  const month = chosenMonth ?? matching[0]?.month.slice(0, 7) ?? '';
+  const filter: MonthlyFilter = { ...parts, month };
 
   const report = useQuery({
     queryKey: ['report-monthly', filter],
     queryFn: () => reportsApi.monthly(filter),
-    // An emptied month box is not a month; the last one read stays on screen.
+    // No month yet, or none that the Deported filter lets through.
     enabled: filter.month !== '',
     // The lists to choose from come with the report, so they stay while the next loads.
     placeholderData: keepPreviousData,
   });
 
-  const change = (part: Partial<MonthlyFilter>): void => {
-    setFilter((current) => ({ ...current, ...part }));
+  const change = (part: Partial<typeof parts>): void => {
+    setParts((current) => ({ ...current, ...part }));
   };
   const chosenId = (value: string): number | null =>
     value === '' ? null : Number(value);
 
   return (
     <>
-      <section className="card mb-4 grid gap-4 p-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Field id="month" label={t('monthlyRpt.month')}>
-          <input
-            id="month"
-            type="month"
-            className="field-input"
-            value={filter.month}
-            onChange={(event) => {
-              change({ month: event.target.value });
+      {months.isError && <p className="p-6 text-bad">{t('msg.reportFailed')}</p>}
+      {months.data?.length === 0 && (
+        <p className="card p-6 text-sm text-ink-muted">{t('reports.noShiftYet')}</p>
+      )}
+
+      {months.data !== undefined && months.data.length > 0 && (
+        <section className="card mb-4 p-4">
+          <ReportList
+            rows={matching.map((each) => ({
+              ...each,
+              key: each.month.slice(0, 7),
+              name: monthName(each.month, language),
+            }))}
+            filter={deported}
+            onFilter={(next) => {
+              setDeported(next);
+              setChosenMonth(null);
             }}
+            chosen={month === '' ? null : month}
+            onChoose={setChosenMonth}
+            onDeport={(key, mark) => {
+              // The month being read stays open though a filter takes its row away.
+              setChosenMonth(month);
+              deport.mutate({ month: key, deported: mark });
+            }}
+            saving={deport.isPending ? deport.variables.month : null}
+            error={
+              deport.isError
+                ? deport.error instanceof ApiError
+                  ? deport.error.message
+                  : t('reports.deportFailed')
+                : null
+            }
           />
-        </Field>
+        </section>
+      )}
+
+      <section className="card mb-4 grid gap-4 p-4 sm:grid-cols-3">
         <Field id="month-kind" label={t('field.category')}>
           <select
             id="month-kind"
@@ -126,12 +182,12 @@ export function MonthlyReport(): ReactElement {
         </Field>
       </section>
 
-      {report.isPending && filter.month !== '' && (
+      {(months.isPending || (report.isPending && month !== '')) && (
         <p className="p-6 text-ink-muted">{t('common.loading')}</p>
       )}
       {report.isError && <p className="p-6 text-bad">{t('msg.reportFailed')}</p>}
 
-      {report.data !== undefined && (
+      {report.data !== undefined && month !== '' && (
         <>
           <ReportHeader
             title={`${t('reports.monthly')} · ${report.data.month.slice(5, 7)}/${report.data.month.slice(0, 4)}`}

@@ -1636,6 +1636,21 @@ export const en = {
     'Container {0} is {1}, not {2}. Scan it under {1}.',
   'refusal.issue.leftoverOwnColour':
     '{0} comes back as its own colour. Choose that colour.',
+  'reports.deported': 'Deported',
+  'reports.notDeported': 'Not deported',
+  'reports.notFinished': 'Not finished yet',
+  'reports.noneMatch': 'There are no reports to show here.',
+  'reports.lineNeverWorked': 'This line has not worked on any shift yet.',
+  'reports.deportFailed': 'Could not save the Deported mark.',
+  'calendar.older': 'Earlier month',
+  'calendar.newer': 'Later month',
+  'refusal.reports.notOfAShift': 'This report is not of a shift.',
+  'refusal.reports.lineDidNotWork': 'The line did not work on this shift.',
+  'refusal.reports.shiftNotClosed':
+    'This shift is not closed yet, so its figures can still change. Deport the report once it is closed.',
+  'refusal.reports.monthNotWorked': 'No shift was worked in this month.',
+  'refusal.reports.monthNotFinished':
+    'This month is not finished. Deport its report once the month is over and all its shifts are closed.',
 } as const;
 
 /** Every key the screens may ask for. */

@@ -362,6 +362,32 @@ export interface MonthlyReportDto {
   types: { id: number; name: string }[];
 }
 
+/** The reports of one shift. The names are the server's. */
+export type ShiftReportName = 'Extruder' | 'Thermo' | 'Recycle' | 'Quality';
+
+/** Whether a report has been deported — entered into the accounting system (19.73). */
+export interface DeportedMark {
+  /** Until the shift is closed its figures can still change, so it cannot be deported. */
+  isFinished: boolean;
+  /** Null while it has not been deported. */
+  deportedAt: string | null;
+  deportedByName: string | null;
+}
+
+/** A shift the report's line worked. */
+export interface ReportShiftDto extends DeportedMark {
+  shiftReportId: number;
+  /** "yyyy-MM-dd" */
+  productionDate: string;
+  shiftName: string;
+}
+
+/** A month the factory worked in. */
+export interface ReportMonthDto extends DeportedMark {
+  /** The first day of the month. */
+  month: string;
+}
+
 /** The browser's own clock, so the times in a file read as the factory's. */
 const clock = (): string => `utcOffsetMinutes=${String(-new Date().getTimezoneOffset())}`;
 
@@ -374,6 +400,30 @@ function monthlyQuery(filter: MonthlyFilter): string {
 }
 
 export const reportsApi = {
+  /** Only the shifts the report's line worked, newest first. */
+  shifts: (report: ShiftReportName): Promise<ReportShiftDto[]> =>
+    apiRequest<ReportShiftDto[]>(`/api/reports/shifts?report=${report}`),
+
+  months: (): Promise<ReportMonthDto[]> =>
+    apiRequest<ReportMonthDto[]>('/api/reports/months'),
+
+  setShiftDeported: (
+    report: ShiftReportName,
+    shiftReportId: number,
+    deported: boolean,
+  ): Promise<ReportShiftDto> =>
+    apiRequest<ReportShiftDto>(
+      `/api/reports/shifts/${String(shiftReportId)}/deported?report=${report}`,
+      { method: 'PUT', body: { deported } },
+    ),
+
+  /** `month` is "2026-12". */
+  setMonthDeported: (month: string, deported: boolean): Promise<ReportMonthDto> =>
+    apiRequest<ReportMonthDto>(`/api/reports/months/${month}/deported`, {
+      method: 'PUT',
+      body: { deported },
+    }),
+
   qualityShift: (shiftReportId: number): Promise<QualityShiftReportDto> =>
     apiRequest<QualityShiftReportDto>(
       `/api/reports/quality-shift/${String(shiftReportId)}`,

@@ -2676,6 +2676,54 @@ namespace Colors.Infrastructure.Persistence.Migrations
                     b.ToTable("AuditLog", (string)null);
                 });
 
+            modelBuilder.Entity("Colors.Domain.Entities.System.DeportedReport", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTimeOffset>("ChangedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("ChangedByUserId")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("IsDeported")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateOnly?>("Month")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Report")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<int?>("ShiftReportId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ChangedByUserId");
+
+                    b.HasIndex("ShiftReportId");
+
+                    b.HasIndex("Report", "Month")
+                        .IsUnique()
+                        .HasDatabaseName("ux_deported_reports_month");
+
+                    b.HasIndex("Report", "ShiftReportId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_deported_reports_shift");
+
+                    b.ToTable("DeportedReports", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_deported_reports_shift_or_month", "(\"Report\" = 'Monthly') = (\"Month\" IS NOT NULL) AND (\"ShiftReportId\" IS NULL) = (\"Month\" IS NOT NULL)");
+                        });
+                });
+
             modelBuilder.Entity("Colors.Infrastructure.Identity.ApplicationRole", b =>
                 {
                     b.Property<int>("Id")
@@ -3914,6 +3962,20 @@ namespace Colors.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Stocktake");
+                });
+
+            modelBuilder.Entity("Colors.Domain.Entities.System.DeportedReport", b =>
+                {
+                    b.HasOne("Colors.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("ChangedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Colors.Domain.Entities.Shifts.ShiftReport", null)
+                        .WithMany()
+                        .HasForeignKey("ShiftReportId")
+                        .OnDelete(DeleteBehavior.Cascade);
                 });
 
             modelBuilder.Entity("Colors.Infrastructure.Identity.RefreshToken", b =>

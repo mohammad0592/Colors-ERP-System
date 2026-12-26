@@ -3,13 +3,19 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { LanguageProvider } from '../../lib/i18n/LanguageProvider';
-import type { MonthlyFilter, MonthlyReportDto } from './api';
+import type { MonthlyFilter, MonthlyReportDto, ReportMonthDto } from './api';
 import { MonthlyReport } from './MonthlyReport';
 
 const monthly = vi.fn<(filter: MonthlyFilter) => Promise<MonthlyReportDto>>();
 const monthlyExcel = vi.fn<(filter: MonthlyFilter) => Promise<void>>();
+const months = vi.fn<() => Promise<ReportMonthDto[]>>();
+const setMonthDeported =
+  vi.fn<(month: string, deported: boolean) => Promise<ReportMonthDto>>();
 vi.mock('./api', () => ({
   reportsApi: {
+    months: () => months(),
+    setMonthDeported: (month: string, deported: boolean) =>
+      setMonthDeported(month, deported),
     monthly: (filter: MonthlyFilter) => monthly(filter),
     monthlyExcel: (filter: MonthlyFilter) => monthlyExcel(filter),
   },
@@ -69,10 +75,27 @@ const report: MonthlyReportDto = {
   types: [{ id: 2, name: 'Normal' }],
 };
 
+const month = (day: string, over: Partial<ReportMonthDto> = {}): ReportMonthDto => ({
+  month: day,
+  isFinished: true,
+  deportedAt: null,
+  deportedByName: null,
+  ...over,
+});
+const deported = { deportedAt: '2026-12-02T09:00:00Z', deportedByName: 'Ahmad' };
+
 describe('the monthly report (section 19.69)', () => {
   beforeEach(() => {
     localStorage.setItem('colors.language', 'en');
     monthly.mockReset().mockResolvedValue(report);
+    months
+      .mockReset()
+      .mockResolvedValue([
+        month('2026-12-01', { isFinished: false }),
+        month('2026-11-01'),
+        month('2026-10-01', deported),
+      ]);
+    setMonthDeported.mockReset().mockResolvedValue(month('2026-11-01', deported));
     monthlyExcel.mockReset().mockResolvedValue(undefined);
     render(
       <QueryClientProvider client={new QueryClient()}>
@@ -112,5 +135,20 @@ describe('the monthly report (section 19.69)', () => {
 
     await userEvent.click(screen.getByRole('button', { name: /excel/i }));
     expect(monthlyExcel).toHaveBeenCalledWith(expect.objectContaining(chosen));
+  });
+
+  it('marks a whole month as deported, once it is over (section 19.73)', async () => {
+    await screen.findByText('SHN03W');
+    expect(monthly).toHaveBeenCalledWith(expect.objectContaining({ month: '2026-12' }));
+    expect(screen.getByRole('checkbox', { name: /December 2026/ })).toBeDisabled();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Not deported' }));
+    expect(screen.queryByText('October 2026')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('checkbox', { name: /November 2026/ }));
+
+    expect(setMonthDeported).toHaveBeenCalledWith('2026-11', true);
+    await waitFor(() => {
+      expect(screen.queryByText('November 2026')).not.toBeInTheDocument();
+    });
   });
 });

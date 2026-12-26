@@ -1,28 +1,35 @@
-import { useQuery, type UseQueryResult } from '@tanstack/react-query';
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type UseQueryResult,
+} from '@tanstack/react-query';
 import { useState, type ReactElement } from 'react';
 import { PageHeader } from '../../components/ui/PageHeader';
+import { WorkCalendar } from '../../components/ui/WorkCalendar';
 import { useTranslation } from '../../hooks/useTranslation';
 import { ApiError } from '../../lib/apiClient';
+import { weekdayName } from '../../lib/dates';
 import type { TranslationKey } from '../../lib/i18n/en';
-import { shiftReportsApi } from '../shifts/api';
 import { formatDate } from '../shifts/shiftFormat';
-import { reportsApi } from './api';
+import { reportsApi, type ReportShiftDto, type ShiftReportName } from './api';
+import { matches, type DeportedFilter } from './deportedFilter';
 import { ExtruderShiftReport } from './ExtruderShiftReport';
 import { MonthlyReport } from './MonthlyReport';
 import { QualityShiftReport } from './QualityShiftReport';
 import { RecycleShiftReport } from './RecycleShiftReport';
+import { ReportList } from './ReportList';
 import { ThermoShiftReport } from './ThermoShiftReport';
 
 /**
- * Reports (specification sections 13, 19.68 and 19.69).
+ * Reports (specification sections 13, 19.68, 19.69 and 19.73).
  *
- * Every one is a read over records that already exist — nothing here is stored, so a
+ * Every one is a read over records that already exist — no figure here is stored, so a
  * report cannot disagree with the data underneath it — and every one can be saved as an
- * Excel file.
+ * Excel file. The one thing kept is whether it has been deported to the accounting system.
  *
- * One for each line of a shift, and Quality Control's, share a shift picker that keeps its
- * value as the reader moves between them. The monthly report reads a month and has filters
- * of its own.
+ * One for each line of a shift, and Quality Control's, are picked from the shifts that line
+ * worked. The monthly report reads a month and has filters of its own.
  */
 type ReportName = 'extruder' | 'thermo' | 'recycle' | 'quality' | 'monthly';
 
@@ -36,15 +43,7 @@ const reports: { name: ReportName; label: TranslationKey }[] = [
 
 export function ReportsPage(): ReactElement {
   const { t } = useTranslation();
-  const [shiftReportId, setShiftReportId] = useState<number | null>(null);
   const [report, setReport] = useState<ReportName>('extruder');
-
-  // Newest first: the shift being asked about is nearly always the last one.
-  const shifts = useQuery({
-    queryKey: ['shift-reports', 'for-reports'],
-    queryFn: () => shiftReportsApi.list(),
-  });
-  const chosen = shiftReportId ?? shifts.data?.[0]?.id ?? null;
 
   return (
     <>
@@ -63,38 +62,124 @@ export function ReportsPage(): ReactElement {
         ))}
       </section>
 
-      {report === 'monthly' ? (
-        <MonthlyReport />
-      ) : (
-        <>
-          <section className="card mb-4 p-4">
-            <label className="field-label" htmlFor="report-shift">
-              {t('term.shift')}
-            </label>
-            <select
-              id="report-shift"
-              className="field-input max-w-md"
-              value={chosen ?? ''}
-              disabled={shifts.isPending}
-              onChange={(event) => {
-                setShiftReportId(Number(event.target.value));
-              }}
-            >
-              {(shifts.data ?? []).map((shift) => (
-                <option key={shift.id} value={shift.id}>
-                  {formatDate(shift.productionDate)} · shift {shift.shiftName} ·{' '}
-                  {shift.status}
-                </option>
-              ))}
-            </select>
+      {report === 'monthly' ? <MonthlyReport /> : <ShiftReports name={report} />}
+    </>
+  );
+}
 
-            {shifts.data?.length === 0 && (
-              <p className="mt-2 text-sm text-ink-muted">{t('reports.noShiftYet')}</p>
-            )}
-          </section>
+const serverNames: Record<Exclude<ReportName, 'monthly'>, ShiftReportName> = {
+  extruder: 'Extruder',
+  thermo: 'Thermo',
+  recycle: 'Recycle',
+  quality: 'Quality',
+};
 
-          {chosen !== null && <ShiftReport name={report} shiftReportId={chosen} />}
-        </>
+/**
+ * The shifts the report's line worked, on a calendar and in a list, and the report of the
+ * one chosen (specification section 19.73).
+ */
+function ShiftReports({ name }: { name: Exclude<ReportName, 'monthly'> }): ReactElement {
+  const { t, language } = useTranslation();
+  const queryClient = useQueryClient();
+  // Kept as the reader moves between the lines, which are usually read for one shift.
+  const [shiftReportId, setShiftReportId] = useState<number | null>(null);
+  const [filter, setFilter] = useState<DeportedFilter>('all');
+  const report = serverNames[name];
+
+  const shifts = useQuery({
+    queryKey: ['report-shifts', report],
+    queryFn: () => reportsApi.shifts(report),
+  });
+  const deport = useMutation({
+    mutationFn: (change: { report: ShiftReportName; id: number; deported: boolean }) =>
+      reportsApi.setShiftDeported(change.report, change.id, change.deported),
+    onSuccess: (saved, change) => {
+      queryClient.setQueryData<ReportShiftDto[]>(
+        ['report-shifts', change.report],
+        (current) =>
+          current?.map((shift) =>
+            shift.shiftReportId === saved.shiftReportId ? saved : shift,
+          ),
+      );
+    },
+    // Refused because the shift is not as this screen shows it: read it again.
+    onError: (_, change) =>
+      queryClient.invalidateQueries({ queryKey: ['report-shifts', change.report] }),
+  });
+
+  if (shifts.isPending) {
+    return <p className="p-6 text-ink-muted">{t('common.loading')}</p>;
+  }
+  if (shifts.isError) {
+    return <p className="p-6 text-bad">{t('msg.reportFailed')}</p>;
+  }
+  if (shifts.data.length === 0) {
+    return (
+      <p className="card p-6 text-sm text-ink-muted">{t('reports.lineNeverWorked')}</p>
+    );
+  }
+
+  const matching = shifts.data.filter((shift) => matches(shift, filter));
+  // The one picked, while this line worked on it. Otherwise the newest: the shift being
+  // asked about is nearly always the last one.
+  const chosen =
+    shifts.data.find((shift) => shift.shiftReportId === shiftReportId) ?? matching[0];
+
+  // A day is done once every report of it that is listed has been deported.
+  const days = new Map<string, boolean>();
+  for (const shift of matching) {
+    days.set(
+      shift.productionDate,
+      (days.get(shift.productionDate) ?? true) && shift.deportedAt !== null,
+    );
+  }
+
+  return (
+    <>
+      <section className="card mb-4 grid gap-6 p-4 lg:grid-cols-[20rem_1fr]">
+        <WorkCalendar
+          days={days}
+          chosen={chosen?.productionDate ?? null}
+          onChoose={(day) => {
+            const first = matching.find((shift) => shift.productionDate === day);
+            if (first !== undefined) setShiftReportId(first.shiftReportId);
+          }}
+        />
+        <ReportList
+          rows={matching.map((shift) => ({
+            ...shift,
+            key: String(shift.shiftReportId),
+            name: `${weekdayName(shift.productionDate, language)} · ${formatDate(shift.productionDate)} · ${t('term.shift')} ${shift.shiftName}`,
+          }))}
+          filter={filter}
+          onFilter={(next) => {
+            setFilter(next);
+            // What was being read may not be among these; start from the newest that is.
+            setShiftReportId(null);
+          }}
+          chosen={chosen === undefined ? null : String(chosen.shiftReportId)}
+          onChoose={(key) => {
+            setShiftReportId(Number(key));
+          }}
+          onDeport={(key, deported) => {
+            // Under a filter the row leaves the list once ticked. The report being read
+            // stays open, rather than another taking its place under the reader's eyes.
+            setShiftReportId(chosen?.shiftReportId ?? null);
+            deport.mutate({ report, id: Number(key), deported });
+          }}
+          saving={deport.isPending ? String(deport.variables.id) : null}
+          error={
+            deport.isError
+              ? deport.error instanceof ApiError
+                ? deport.error.message
+                : t('reports.deportFailed')
+              : null
+          }
+        />
+      </section>
+
+      {chosen !== undefined && (
+        <ShiftReport name={name} shiftReportId={chosen.shiftReportId} />
       )}
     </>
   );

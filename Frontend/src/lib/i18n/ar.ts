@@ -1586,4 +1586,19 @@ export const ar: Record<TranslationKey, string> = {
   'issue.containerScanUnder': 'مادة أخرى. امسحها تحت',
   'refusal.issue.containerOtherMaterial': 'الحاوية {0} هي {1} وليست {2}. امسحها تحت {1}.',
   'refusal.issue.leftoverOwnColour': '{0} تعود بلونها نفسه. اختر ذلك اللون.',
+  'reports.deported': 'مُرحَّل',
+  'reports.notDeported': 'غير مُرحَّل',
+  'reports.notFinished': 'لم ينتهِ بعد',
+  'reports.noneMatch': 'لا توجد تقارير لعرضها هنا.',
+  'reports.lineNeverWorked': 'لم يعمل هذا الخط في أي وردية بعد.',
+  'reports.deportFailed': 'تعذّر حفظ علامة الترحيل.',
+  'calendar.older': 'الشهر الأسبق',
+  'calendar.newer': 'الشهر الأحدث',
+  'refusal.reports.notOfAShift': 'هذا التقرير ليس لوردية.',
+  'refusal.reports.lineDidNotWork': 'لم يعمل الخط في هذه الوردية.',
+  'refusal.reports.shiftNotClosed':
+    'لم تُغلق هذه الوردية بعد، وقد تتغيّر أرقامها. رحّل التقرير بعد إغلاقها.',
+  'refusal.reports.monthNotWorked': 'لم تعمل أي وردية في هذا الشهر.',
+  'refusal.reports.monthNotFinished':
+    'لم ينتهِ هذا الشهر. رحّل تقريره بعد انتهاء الشهر وإغلاق جميع وردياته.',
 };
