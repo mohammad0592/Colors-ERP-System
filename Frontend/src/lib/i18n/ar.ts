@@ -1601,4 +1601,21 @@ export const ar: Record<TranslationKey, string> = {
   'refusal.reports.monthNotWorked': 'لم تعمل أي وردية في هذا الشهر.',
   'refusal.reports.monthNotFinished':
     'لم ينتهِ هذا الشهر. رحّل تقريره بعد انتهاء الشهر وإغلاق جميع وردياته.',
+  'shifts.pressure': 'الضغط',
+  'shifts.averageHeat': 'متوسط الحرارة',
+  'shifts.extruderSpeed': 'السرعة',
+  'shifts.tensionSpeed': 'سرعة الشد',
+  'shiftCfg.settingsRequired':
+    'القيم الأربع مطلوبة. لا يمكن تسجيل أي رول في هذه الوردية قبل حفظها.',
+  'shiftCfg.settingEmptied':
+    'لا يمكن ترك إعداد الماكينة فارغاً بعد حفظه. اكتب القيمة الصحيحة.',
+  'rolls.needsSettings':
+    'أدخل إعدادات الماكينة لهذه الوردية قبل تسجيل رول: الضغط ومتوسط الحرارة والسرعة وسرعة الشد.',
+  'rolls.openSettings': 'افتح إعدادات وردية البثق',
+  'refusal.roll.needsMachineSettings':
+    'أدخل أولاً إعدادات ماكينة {0} لهذه الوردية: الضغط ومتوسط الحرارة والسرعة وسرعة الشد.',
+  'refusal.shift.lineHasNoExtruderSettings':
+    '{0} لا يسجّل الضغط والحرارة والسرعة وسرعة الشد. هي تخص الخط الذي ينتج الرولات.',
+  'refusal.shift.badExtruderSetting':
+    'يجب أن يكون كل من الضغط ومتوسط الحرارة والسرعة وسرعة الشد أكبر من صفر. راجع القيم.',
 };

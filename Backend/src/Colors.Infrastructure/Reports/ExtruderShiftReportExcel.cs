@@ -19,7 +19,7 @@ namespace Colors.Infrastructure.Reports;
 public class ExtruderShiftReportExcel : IExtruderShiftReportExcel
 {
     /// <summary>Where the roll table starts; the shift's details sit above it.</summary>
-    public const int HeaderRow = 7;
+    public const int HeaderRow = 8;
 
     private static readonly XLColor HeaderFill = XLColor.FromHtml("#E8EEF7");
     private static readonly XLColor TotalFill = XLColor.FromHtml("#F3F4F6");
@@ -185,6 +185,12 @@ public class ExtruderShiftReportExcel : IExtruderShiftReportExcel
         Label(sheet, "K3", "Staff & workers · الموظفون والعمال", report.Workers.Count == 0 ? "—" : string.Join(", ", report.Workers));
         Label(sheet, "K4", "Trainees · المتدربون", report.Trainees.Count == 0 ? "—" : string.Join(", ", report.Trainees));
         Label(sheet, "K5", "Status · الحالة", report.Status);
+
+        // What the machine was set to (section 19.74), a row of its own under the rest.
+        Label(sheet, "A6", "Pressure · الضغط", Setting(report.Settings?.Pressure));
+        Label(sheet, "F6", "Average heat · متوسط الحرارة", Setting(report.Settings?.AverageHeat));
+        Label(sheet, "K6", "Speed · السرعة", Setting(report.Settings?.Speed));
+        Label(sheet, "S6", "Tension speed · سرعة الشد", Setting(report.Settings?.TensionSpeed));
 
         Label(sheet, "S3", "Rolls · الرولات", report.RollCount.ToString(CultureInfo.InvariantCulture));
         Label(sheet, "S4", "Measured / tested", $"{report.MeasuredCount} / {report.TestedCount}");
@@ -379,6 +385,9 @@ public class ExtruderShiftReportExcel : IExtruderShiftReportExcel
         (null, { } high) => $"≤ {Number(high)}",
         _ => "",
     };
+
+    /// <summary>A dash for a shift from before the settings were recorded.</summary>
+    private static string Setting(decimal? value) => value is null ? "—" : Number(value);
 
     private static string Number(decimal? value) =>
         value?.ToString("0.###", CultureInfo.InvariantCulture) ?? "";

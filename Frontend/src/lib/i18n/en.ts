@@ -1651,6 +1651,23 @@ export const en = {
   'refusal.reports.monthNotWorked': 'No shift was worked in this month.',
   'refusal.reports.monthNotFinished':
     'This month is not finished. Deport its report once the month is over and all its shifts are closed.',
+  'shifts.pressure': 'Pressure',
+  'shifts.averageHeat': 'Average heat',
+  'shifts.extruderSpeed': 'Speed',
+  'shifts.tensionSpeed': 'Tension speed',
+  'shiftCfg.settingsRequired':
+    'All four are required. No roll can be logged on this shift until they are saved.',
+  'shiftCfg.settingEmptied':
+    'A machine setting cannot be left empty once it is saved. Type the right figure.',
+  'rolls.needsSettings':
+    'Enter the machine settings for this shift before logging a roll: pressure, average heat, speed and tension speed.',
+  'rolls.openSettings': 'Open Extruder Shift Configuration',
+  'refusal.roll.needsMachineSettings':
+    'Enter the machine settings of {0} for this shift first: pressure, average heat, speed and tension speed.',
+  'refusal.shift.lineHasNoExtruderSettings':
+    '{0} does not record pressure, heat, speed and tension speed. They belong to the line that makes the rolls.',
+  'refusal.shift.badExtruderSetting':
+    'Pressure, average heat, speed and tension speed must each be above zero. Check the figures.',
 } as const;
 
 /** Every key the screens may ask for. */

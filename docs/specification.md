@@ -275,6 +275,7 @@ ShiftReport         Shift A · 04/08/2026 · Open · meter 12000 → 12850
 | **OperatorUserId** (FK, nullable) | the line's operator for the shift, chosen by the supervisor — only he fills the line in (19.10) |
 | Notes | the line's **Shift Report** — its daily report of the shift, written by its operator (19.36) |
 | MachineSpeed, FeedDistance, CycleTime | only where `RecordsMachineSettings` is true — cycles/hour, mm, **seconds** |
+| ExtruderPressure, ExtruderAverageHeat, ExtruderSpeed, ExtruderTensionSpeed | only where `MakesRolls` is true, and needed before a roll is logged (19.74) |
 
 ### Nothing on the shift says what is in the thermo
 
@@ -395,7 +396,7 @@ The database's restrict foreign keys are the backstop — even a bug in the chec
 **`ProductionLines`** — Id · Name · **RecordsMachineSettings** · **MakesRolls** · **FormsBags** · **TakesRawMaterial** · **Recycles** · IsActive
 Three rows: Extruder, Thermo, Recycler.
 
-`RecordsMachineSettings` is true for **Thermo only**. It decides whether a shift line asks for forming speed, feed distance and cycle time — the extruder and the recycler have no such settings, so their part of the shift never shows those boxes.
+`RecordsMachineSettings` is true for **Thermo only**. It decides whether a shift line asks for forming speed, feed distance and cycle time — the extruder and the recycler have no such settings, so their part of the shift never shows those boxes. The extruder has four of its own (19.74), asked for where `MakesRolls` is true.
 
 The other four say **what the line does**, and each one answers a question the system could not answer before:
 
@@ -1830,7 +1831,7 @@ The operators do **not** get this screen. Each of them gets a small screen showi
 
 ## 19. The next round
 
-Seventy-three changes, from watching the factory use the system. They are written here rather
+Seventy-four changes, from watching the factory use the system. They are written here rather
 than kept in a message so none of them is lost, and so the decisions behind them are
 recorded next to the rules they change.
 
@@ -3999,6 +4000,36 @@ This system sends nothing there itself; it is a tick somebody puts after enterin
 A report ticked while *Not deported* is chosen leaves the list, but stays open on the screen.
 
 **Table added:** `DeportedReports`.
+
+### 19.74 The extruder's machine settings, before its first roll
+
+**Built.** Extruder Shift Configuration has a **Machine settings** section with four figures:
+**Pressure**, **Average heat**, **Speed** and **Tension speed**. They are entered by the line's
+operator, the supervisor or the administrator, like the rest of the screen, and belong to that
+shift: the next one enters its own.
+
+**No roll is logged until all four are saved.** Written down afterwards they would be what
+somebody remembers, and a bad roll could not be traced to how the machine ran. The server refuses
+the roll; *Roll Production* says so before that, with a link to the screen where they are entered,
+and offers no *Log a roll* button until they are in.
+
+- **The rest of the screen can be saved without them.** The crew and the start time are often
+  entered while the machine is still warming up.
+- **Each must be above zero**, so nobody types 0 to get past the check.
+- **Once saved, a setting can be changed but not emptied.** Rolls were already made on the
+  strength of it. The shift keeps one set of figures: a change halfway through replaces the
+  earlier one.
+- **A shift already running** when this version starts needs them before its next roll. Its rolls
+  logged so far stay, and so do older shifts, whose settings show as a dash.
+
+They are printed on the **Extruder shift report**, on screen and in its Excel file.
+
+They are the extruder's own columns and not the thermo's (section 2): its speed is in cycles an
+hour, which an extruder does not have. **Still to answer:** the unit of each. They are shown
+without one until the factory says.
+
+**Columns added:** `ShiftLines.ExtruderPressure`, `ExtruderAverageHeat`, `ExtruderSpeed`,
+`ExtruderTensionSpeed`.
 
 ---
 

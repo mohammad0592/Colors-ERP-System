@@ -1,6 +1,7 @@
 using System.Globalization;
 using Colors.Application.Common.Models;
 using Colors.Application.Features.Reports;
+using Colors.Application.Features.ShiftReports;
 using Colors.Domain.Enums;
 using Colors.Infrastructure.Identity;
 using Colors.Infrastructure.Persistence;
@@ -181,7 +182,12 @@ public class ExtruderShiftReportService(ColorsDbContext db) : IExtruderShiftRepo
             rows.Sum(r => r.Weight ?? 0m),
             rows.Sum(r => r.Length ?? 0m),
             recipes,
-            await RawIssuedAsync(line.Id, cancellationToken)));
+            await RawIssuedAsync(line.Id, cancellationToken),
+            new ExtruderSettingsDto(
+                line.ExtruderPressure,
+                line.ExtruderAverageHeat,
+                line.ExtruderSpeed,
+                line.ExtruderTensionSpeed)));
     }
 
     /// <summary>

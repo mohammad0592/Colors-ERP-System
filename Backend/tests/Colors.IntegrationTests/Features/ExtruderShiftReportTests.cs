@@ -130,6 +130,10 @@ public class ExtruderShiftReportTests(DatabaseFixture fixture)
         var first = ExtruderShiftReportExcel.HeaderRow + 1;
         var totals = first + 3;
 
+        // What the machine was set to, above the rolls it made (section 19.74).
+        Assert.Equal("120", sheet.Cell("C6").GetString());
+        Assert.Equal("42.5", sheet.Cell("M6").GetString());
+
         Assert.Equal(report.Rolls[0].RollCode, sheet.Cell($"B{first}").GetString());
         // The out time in the factory's clock, not the server's.
         Assert.Equal(

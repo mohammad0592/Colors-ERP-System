@@ -1,4 +1,5 @@
 using Colors.Application.Common.Models;
+using Colors.Application.Features.ShiftReports;
 
 namespace Colors.Application.Features.Reports;
 
@@ -104,7 +105,9 @@ public sealed record ExtruderShiftReportDto(
     decimal TotalLength,
     IReadOnlyList<ExtruderReportRecipeDto> Recipes,
     // The raw material issued to the line this shift (section 19.38).
-    IReadOnlyList<ExtruderReportIssuedDto>? RawIssued = null);
+    IReadOnlyList<ExtruderReportIssuedDto>? RawIssued = null,
+    // What the machine was set to (section 19.74).
+    ExtruderSettingsDto? Settings = null);
 
 /// <summary>The extruder's report for one shift.</summary>
 public interface IExtruderShiftReportService

@@ -85,6 +85,29 @@ public class ShiftLine
     /// <summary>Seconds per forming cycle — 8 on the July form.</summary>
     public decimal? CycleTimeSeconds { get; set; }
 
+    // ---- machine settings, extruder only ----------------------------------
+    // What the extruder was set to while it made the shift's rolls (section 19.74). Columns
+    // of their own rather than the thermo's: its speed is cycles an hour, which an extruder
+    // does not have. Guarded by ProductionLine.MakesRolls.
+
+    public decimal? ExtruderPressure { get; set; }
+
+    public decimal? ExtruderAverageHeat { get; set; }
+
+    public decimal? ExtruderSpeed { get; set; }
+
+    public decimal? ExtruderTensionSpeed { get; set; }
+
+    /// <summary>
+    /// All four are in. No roll is logged before they are: written down afterwards they would
+    /// be what somebody remembers, and a bad roll could not be traced to how the machine ran.
+    /// </summary>
+    public bool HasExtruderSettings =>
+        ExtruderPressure is not null
+        && ExtruderAverageHeat is not null
+        && ExtruderSpeed is not null
+        && ExtruderTensionSpeed is not null;
+
     /// <summary>Who worked this line. A man works the extruder or the thermo, not "the shift".</summary>
     public List<ShiftWorker> Workers { get; set; } = [];
 

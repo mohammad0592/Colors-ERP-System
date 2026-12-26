@@ -1,5 +1,6 @@
 ﻿import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactElement } from 'react';
+import { Link } from 'react-router-dom';
 import { useTranslation } from '../../hooks/useTranslation';
 import { PageHeader } from '../../components/ui/PageHeader';
 import {
@@ -103,6 +104,7 @@ export function RollProductionPage(): ReactElement {
             shiftLineId: line.id,
             lineName: line.productionLineName,
             shiftLabel: `shift ${shift.shiftName}, ${formatDate(shift.productionDate)}`,
+            needsSettings: line.needsExtruderSettings,
           })),
       );
     },
@@ -146,7 +148,9 @@ export function RollProductionPage(): ReactElement {
             )}
             {canProduce && (
               <StartOnLineButton
-                lines={lines}
+                // Not offered until the machine settings are in: the server would refuse
+                // the roll after the whole form was filled (section 19.74).
+                lines={lines.filter((line) => !line.needsSettings)}
                 action="Log a roll"
                 onStart={(shiftLineId) => {
                   const line = lines.find((l) => l.shiftLineId === shiftLineId);
@@ -163,6 +167,18 @@ export function RollProductionPage(): ReactElement {
       {canProduce && lines.length === 0 && (
         <p className="mb-4 rounded-control border border-line bg-canvas px-4 py-3 text-sm text-ink-soft">
           {t('rolls.noShift')}
+        </p>
+      )}
+
+      {canProduce && lines.some((line) => line.needsSettings) && (
+        <p className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-control border border-s-4 border-warn/30 border-s-warn bg-warn-soft px-4 py-3 text-sm font-medium text-ink">
+          <span>{t('rolls.needsSettings')}</span>
+          <Link
+            to="/production/shift-config/extruder"
+            className="font-semibold text-brand-700 underline underline-offset-2"
+          >
+            {t('rolls.openSettings')}
+          </Link>
         </p>
       )}
 

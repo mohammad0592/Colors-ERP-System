@@ -72,6 +72,11 @@ public class ShiftLineConfiguration : IEntityTypeConfiguration<ShiftLine>
 
         builder.Property(e => e.DowntimeHours).HasPrecision(9, 2);
         builder.Property(e => e.CycleTimeSeconds).HasPrecision(9, 2);
+        builder.Property(e => e.ExtruderPressure).HasPrecision(9, 2);
+        builder.Property(e => e.ExtruderAverageHeat).HasPrecision(9, 2);
+        builder.Property(e => e.ExtruderSpeed).HasPrecision(9, 2);
+        builder.Property(e => e.ExtruderTensionSpeed).HasPrecision(9, 2);
+        builder.Ignore(e => e.HasExtruderSettings);
         builder.Property(e => e.Notes).HasMaxLength(1000);
 
         // Calculated on the entity, never stored.

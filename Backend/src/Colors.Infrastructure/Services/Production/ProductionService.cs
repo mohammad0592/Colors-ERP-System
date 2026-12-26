@@ -184,6 +184,16 @@ public class ProductionService(
             return InvalidRoll(ShiftWork.RefusalFor(shiftLine.ShiftReport));
         }
 
+        // How the machine is set comes before what it makes (section 19.74).
+        if (!shiftLine.HasExtruderSettings)
+        {
+            return InvalidRoll(
+                $"Enter the machine settings of {shiftLine.ProductionLine.Name} for this shift first: "
+                + "pressure, average heat, speed and tension speed.",
+                "roll.needsMachineSettings",
+                shiftLine.ProductionLine.Name);
+        }
+
         var (choiceError, choices) = await ChoicesAsync(
             request.RecipeVersionId, request.ColorId, request.ProductId, current: null, cancellationToken);
         if (choiceError is not null)

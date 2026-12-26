@@ -1,6 +1,7 @@
 import { apiDownload, apiRequest } from '../../lib/apiClient';
 import type { RollStatus } from '../production/api';
 import type { QualityRunDto } from '../quality/api';
+import type { ExtruderSettingsDto } from '../shifts/api';
 
 /**
  * Reports, mirroring Colors.Application.Features.Reports.
@@ -226,6 +227,8 @@ export interface ExtruderShiftReportDto {
   totalLength: number;
   recipes: ExtruderReportRecipeDto[];
   rawIssued: ExtruderReportIssuedDto[] | null;
+  /** What the machine was set to (section 19.74). */
+  settings: ExtruderSettingsDto | null;
 }
 
 export interface ThermoShiftReportDto {

@@ -3,6 +3,7 @@ import { useTranslation } from '../../hooks/useTranslation';
 import { ApiError } from '../../lib/apiClient';
 import { RollStatusBadge } from '../production/RollStatusBadge';
 import { ThicknessVerdict } from '../production/ThicknessVerdict';
+import { extruderSettings } from '../shifts/extruderSettings';
 import { formatDate } from '../shifts/shiftFormat';
 import { reportsApi, type ExtruderShiftReportDto } from './api';
 
@@ -92,6 +93,21 @@ export function ExtruderShiftReport({
           {num(report.actualProductionHours)} h {t('thermoRpt.producing')}
         </Figure>
       </section>
+
+      <Block title={t('shifts.machineSettings')}>
+        <dl className="grid grid-cols-2 gap-4 p-5 sm:grid-cols-4">
+          {extruderSettings.map(({ key, label }) => (
+            <div key={key}>
+              <dt className="text-xs font-semibold tracking-wider text-ink-muted uppercase">
+                {t(label)}
+              </dt>
+              <dd className="mt-1 text-lg font-bold text-ink tabular-nums">
+                {num(report.settings?.[key] ?? null)}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </Block>
 
       <section className="card mb-6 grid gap-4 p-5 sm:grid-cols-3">
         <People
