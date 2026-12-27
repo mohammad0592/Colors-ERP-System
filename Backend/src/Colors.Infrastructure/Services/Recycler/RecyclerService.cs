@@ -50,7 +50,10 @@ public class RecyclerService(
         var matching = db.RecycledContainers
             // Records from before containers have no code and nothing in them: nothing
             // on the store's shelves.
-            .Where(c => c.ColorId != null);
+            .Where(c => c.ColorId != null)
+            // One a stocktake still open gave its label is not stock yet (section 19.75).
+            .Where(c => c.CountedAtStocktake == null
+                        || c.CountedAtStocktake.Status == StocktakeStatus.Applied);
 
         if (filter.InStoreOnly)
         {
@@ -281,13 +284,30 @@ public class RecyclerService(
                 "recycler.beforeContainers");
         }
 
+        // Its weight is still being counted, on the Stocktaking screen (section 19.75).
+        if (container.CountedAtStocktake is { Status: StocktakeStatus.Counting })
+        {
+            return Invalid(
+                "This container is being counted in a stocktake. Change its weight there.",
+                "recycler.stillCounting");
+        }
+
         if (request.Weight <= 0)
         {
             return Invalid("Weigh the container.", "recycler.weighContainer");
         }
 
         // What has been issued out of it has gone to the extruder; the store cannot give
-        // back material it no longer holds.
+        // back material it no longer holds. The same for what a stocktake did not find.
+        var gone = container.Weight - container.RemainingWeight;
+        if (request.Weight < gone && container.StocktakeChange != 0)
+        {
+            return Invalid(
+                $"{gone:0.###} kg of this container was issued or taken off at a stocktake. Its weight cannot be less.",
+                "recycler.belowCounted",
+                gone.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture));
+        }
+
         if (request.Weight < container.Taken)
         {
             return Invalid(
@@ -425,6 +445,7 @@ public class RecyclerService(
             .Include(c => c.ShiftLine).ThenInclude(l => l!.ShiftReport).ThenInclude(r => r.Shift)
             .Include(c => c.ReturnedFromTicket).ThenInclude(t => t!.ShiftLine).ThenInclude(l => l.ProductionLine)
             .Include(c => c.ReturnedFromTicket).ThenInclude(t => t!.ShiftLine).ThenInclude(l => l.ShiftReport).ThenInclude(r => r.Shift)
+            .Include(c => c.CountedAtStocktake)
             .AsSplitQuery();
 
     private async Task<List<RecycledContainerDto>> ToDtosAsync(
@@ -444,12 +465,14 @@ public class RecyclerService(
         Dictionary<int, string> names,
         Dictionary<int, string> codes)
     {
-        // Where it was made: the recycler's line, or the line its ticket went to.
-        var line = c.ShiftLine ?? c.ReturnedFromTicket!.ShiftLine;
+        // Where it was made: the recycler's line, or the line its ticket went to. Neither for
+        // one a stocktake gave its label (section 19.75), which names the stocktake instead.
+        var line = c.ShiftLine ?? c.ReturnedFromTicket?.ShiftLine;
+        var code = codes.GetValueOrDefault(c.Id);
 
         return new RecycledContainerDto(
             c.Id,
-            codes.GetValueOrDefault(c.Id),
+            code,
             c.ColorId,
             c.Color?.Name,
             c.Weight,
@@ -457,9 +480,11 @@ public class RecyclerService(
             c.RemainingWeight <= 0,
             c.ReturnedFromTicketId is not null,
             c.ShiftLineId,
-            line.ProductionLine.Name,
-            line.ShiftReport.Shift.Name,
-            line.ShiftReport.ProductionDate,
+            line?.ProductionLine.Name ?? "Stocktaking",
+            line?.ShiftReport.Shift.Name ?? $"Stocktake {c.CountedAtStocktake?.Number}",
+            line?.ShiftReport.ProductionDate
+                ?? ContainerCode.DayOf(code)
+                ?? DateOnly.FromDateTime(c.RecordedAt.UtcDateTime),
             c.ReturnedFromTicket?.TicketNumber,
             names.GetValueOrDefault(c.RecordedByUserId, "—"),
             c.RecordedAt,
@@ -467,7 +492,9 @@ public class RecyclerService(
             c.EditedByUserId is null ? null : names.GetValueOrDefault(c.EditedByUserId.Value, "—"),
             c.EditedAt,
             c.MaterialId,
-            c.Material?.Name);
+            c.Material?.Name,
+            c.CountedAtStocktake?.Number,
+            c.StocktakeChange);
     }
 
     private async Task<Dictionary<int, string>> UserNamesAsync(

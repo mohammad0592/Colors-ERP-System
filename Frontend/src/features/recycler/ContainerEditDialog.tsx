@@ -35,7 +35,9 @@ export function ContainerEditDialog({
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
-  const taken = Math.round((container.weight - container.remainingWeight) * 1000) / 1000;
+  const gone = Math.round((container.weight - container.remainingWeight) * 1000) / 1000;
+  // What a stocktake added or took off was not issued to anybody (section 19.75).
+  const taken = Math.round((gone + container.stocktakeChange) * 1000) / 1000;
 
   async function save(): Promise<void> {
     setError(null);
@@ -98,7 +100,7 @@ export function ContainerEditDialog({
             id="container-weight"
             type="number"
             step="0.001"
-            min={taken}
+            min={Math.max(gone, 0)}
             className="field-input"
             value={weight}
             disabled={isSaving}

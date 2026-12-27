@@ -2,12 +2,15 @@ using System.Globalization;
 using Colors.Application.Common.Models;
 using Colors.Application.Features.Stocktaking;
 using Colors.Domain.Common;
+using Colors.Domain.Constants;
 using Colors.Domain.Entities.Packaging;
 using Colors.Domain.Entities.Production;
 using Colors.Domain.Entities.Stocktaking;
 using Colors.Domain.Enums;
 using Colors.Infrastructure.Identity;
 using Colors.Infrastructure.Persistence;
+using Colors.Infrastructure.Services.Inventory;
+using Colors.Infrastructure.Services.Recycler;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
@@ -26,9 +29,15 @@ namespace Colors.Infrastructure.Services.Stocktaking;
 /// pallets not shipped, cancelled or written off. A pallet scanned is there with the bags
 /// recorded on it, unless its bags were counted one by one — the recount — when those
 /// bags are what is on it.
+///
+/// Containers of recycled material are counted with them (section 19.75), each with the
+/// weight the system has for it or the one it was found to weigh. They are a material's stock
+/// as well as things with labels, so applying also moves the ledger, and once applied the
+/// store's figure for each recycled material is what the containers counted hold.
 /// </summary>
 public class StocktakeService(
     ColorsDbContext db,
+    StockLedger ledger,
     TimeProvider timeProvider,
     ILogger<StocktakeService> logger) : IStocktakeService
 {
@@ -126,13 +135,6 @@ public class StocktakeService(
         }
 
         var label = await LabelAsync(value, cancellationToken);
-        if (label is { ObjectType: BarcodeObjectType.Container })
-        {
-            return Invalid<StocktakeScanDto>(
-                "That is a container of recycled material. The stocktake counts rolls, bags and pallets.",
-                "stocktake.containerNotCounted");
-        }
-
         // Counted onto a pallet being recounted: only a bag goes on a pallet.
         int? recountOf = null;
         if (request.RecountPalletId is { } palletId)
@@ -250,9 +252,133 @@ public class StocktakeService(
                 .ExecuteUpdateAsync(u => u.SetProperty(s => s.RecountOfPalletId, (int?)null), cancellationToken);
         }
 
+        // A container this stocktake gave its label goes with its scan: it never joined the
+        // stock, and nothing else says it exists.
+        if (scan is { ObjectType: BarcodeObjectType.Container, ObjectId: { } containerId })
+        {
+            await DiscardContainersAsync(
+                db.RecycledContainers.Where(c => c.Id == containerId && c.CountedAtStocktakeId == id),
+                cancellationToken);
+        }
+
         db.StocktakeScans.Remove(scan);
         await db.SaveChangesAsync(cancellationToken);
         return Result<bool>.Success(true);
+    }
+
+    public async Task<Result<StocktakeScanDto>> SetWeightAsync(
+        int id,
+        int scanId,
+        StocktakeWeightRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var counting = await CountingAsync(id, cancellationToken);
+        if (!counting.IsSuccess)
+        {
+            return Refused<StocktakeScanDto>(counting);
+        }
+
+        var scan = await db.StocktakeScans.FirstOrDefaultAsync(s => s.Id == scanId && s.StocktakeId == id, cancellationToken);
+        if (scan is null)
+        {
+            return Result<StocktakeScanDto>.Failure(
+                ErrorCode.NotFound, "That scan is not in this stocktake.", "stocktake.scanNotFound");
+        }
+
+        if (scan.ObjectType != BarcodeObjectType.Container)
+        {
+            return Invalid<StocktakeScanDto>(
+                "Only a container of recycled material is weighed.", "stocktake.onlyContainersWeighed");
+        }
+
+        var weight = Kilograms(request.Weight);
+        if (weight < 0)
+        {
+            return Invalid<StocktakeScanDto>("A container cannot weigh less than nothing.", "stocktake.weightBelowZero");
+        }
+
+        var fresh = await db.RecycledContainers.FirstOrDefaultAsync(
+            c => c.Id == scan.ObjectId && c.CountedAtStocktakeId == id, cancellationToken);
+        if (fresh is not null)
+        {
+            // Its weight is all there is to it, so it always has one.
+            if (weight is not > 0)
+            {
+                return Invalid<StocktakeScanDto>("Weigh the container.", "recycler.weighContainer");
+            }
+
+            fresh.Weight = weight.Value;
+        }
+
+        scan.CountedWeight = weight;
+        await db.SaveChangesAsync(cancellationToken);
+        return Result<StocktakeScanDto>.Success((await ScanDtosAsync([scan], cancellationToken))[0]);
+    }
+
+    public async Task<Result<StocktakeScanDto>> AddContainerAsync(
+        int id,
+        StocktakeContainerRequest request,
+        int userId,
+        CancellationToken cancellationToken = default)
+    {
+        var counting = await CountingAsync(id, cancellationToken);
+        if (!counting.IsSuccess)
+        {
+            return Refused<StocktakeScanDto>(counting);
+        }
+
+        var weight = Kilograms(request.Weight)!.Value;
+        if (weight <= 0)
+        {
+            return Invalid<StocktakeScanDto>("Weigh the container.", "recycler.weighContainer");
+        }
+
+        var colour = await db.Colors.FirstOrDefaultAsync(c => c.Id == request.ColorId && c.IsActive, cancellationToken);
+        if (colour is null)
+        {
+            return Invalid<StocktakeScanDto>("Choose the colour of what is in the container.", "recycler.chooseColour");
+        }
+
+        if (!ContainerLabels.ValidOffset(request.UtcOffsetMinutes))
+        {
+            return Result<StocktakeScanDto>.Failure(ErrorCode.ValidationFailed, ContainerLabels.BadOffset);
+        }
+
+        var material = await RecycledPiles.ForColourAsync(db, colour.Id, cancellationToken);
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
+        // Its code now, so the label is stuck on while the man is standing at it; its stock
+        // only when the stocktake is applied, so nothing is left in it until then.
+        var container = new RecycledContainer
+        {
+            CountedAtStocktakeId = id,
+            ColorId = colour.Id,
+            MaterialId = material?.Id,
+            Weight = weight,
+            RemainingWeight = 0m,
+            RecordedByUserId = userId,
+            RecordedAt = timeProvider.GetUtcNow(),
+        };
+        db.RecycledContainers.Add(container);
+        await db.SaveChangesAsync(cancellationToken);
+        var code = await ContainerLabels.GiveCodeAsync(db, container, request.UtcOffsetMinutes, cancellationToken);
+
+        var scan = new StocktakeScan
+        {
+            StocktakeId = id,
+            Value = code,
+            ObjectType = BarcodeObjectType.Container,
+            ObjectId = container.Id,
+            CountedWeight = weight,
+            ScannedByUserId = userId,
+            ScannedAt = timeProvider.GetUtcNow(),
+        };
+        db.StocktakeScans.Add(scan);
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        return Result<StocktakeScanDto>.Success((await ScanDtosAsync([scan], cancellationToken))[0]);
     }
 
     // ---------- review and apply ----------
@@ -281,7 +407,10 @@ public class StocktakeService(
             plan.RollsScanned,
             plan.BagsScanned,
             plan.PalletsScanned,
-            plan.Lines.Select(l => l.ToDto()).ToList()));
+            plan.Lines.Select(l => l.ToDto()).ToList(),
+            plan.Containers.Expected,
+            plan.Containers.Scanned,
+            plan.Containers.Materials));
     }
 
     public async Task<Result<StocktakeDto>> ApplyAsync(
@@ -332,6 +461,32 @@ public class StocktakeService(
             FitToBags(pallet, context);
         }
 
+        // The recycled material's ledger, a movement for each container and why (section
+        // 19.75). What goes in before what goes out: the ledger refuses to pass below
+        // nothing, and would on the way to a total that is right.
+        foreach (var move in context.StockMoves.Where(m => m.Change != 0).OrderByDescending(m => m.Change))
+        {
+            var posted = await ledger.PostAsync(
+                move.MaterialId,
+                move.Change > 0 ? MovementTypeNames.AdjustmentIn : MovementTypeNames.AdjustmentOut,
+                Math.Abs(move.Change),
+                userId,
+                move.Note,
+                cancellationToken: cancellationToken);
+            if (!posted.IsSuccess)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                db.ChangeTracker.Clear();
+                return Result<StocktakeDto>.Failure(
+                    posted.ErrorCode, posted.Message ?? "The recycled material's stock could not be moved.");
+            }
+        }
+
+        // One left unticked never joined the stock: its label stops working.
+        await DiscardContainersAsync(
+            db.RecycledContainers.Where(c => c.CountedAtStocktakeId == id && c.RemainingWeight == 0),
+            cancellationToken);
+
         db.StocktakeChanges.AddRange(applying.Select(l => new StocktakeChange
         {
             StocktakeId = id,
@@ -367,6 +522,9 @@ public class StocktakeService(
             return Refused<StocktakeDto>(counting);
         }
 
+        await DiscardContainersAsync(
+            db.RecycledContainers.Where(c => c.CountedAtStocktakeId == id), cancellationToken);
+
         var stocktake = await db.Stocktakes.FirstAsync(s => s.Id == id, cancellationToken);
         stocktake.Status = StocktakeStatus.Cancelled;
         stocktake.CancelledByUserId = userId;
@@ -396,7 +554,7 @@ public class StocktakeService(
                     .OrderBy(c => c.Id)
                     .ToListAsync(cancellationToken))
                 .Select(c => new StocktakeReviewLineDto(
-                    string.Empty, c.Kind.ToString(), c.ObjectType.ToString(), c.Code, c.Description, c.Was, c.Now, true))
+                    string.Empty, c.Kind.ToString(), KindOf(c.ObjectType, c.ObjectId), c.Code, c.Description, c.Was, c.Now, true))
                 .ToList();
         }
 
@@ -413,12 +571,15 @@ public class StocktakeService(
         int PalletsExpected,
         int RollsScanned,
         int BagsScanned,
-        int PalletsScanned);
+        int PalletsScanned,
+        ContainerCount Containers);
+
+    private sealed record ContainerCount(int Expected, int Scanned, IReadOnlyList<StocktakeRecycledDto> Materials);
 
     /// <summary>One difference, and what applying it does.</summary>
     private sealed record PlanLine(
         string Group,
-        BarcodeObjectType ObjectType,
+        BarcodeObjectType? ObjectType,
         int ObjectId,
         string Code,
         string Description,
@@ -426,21 +587,32 @@ public class StocktakeService(
         string Now,
         Action<ApplyContext>? Apply)
     {
-        public string Key => $"{ObjectType}-{ObjectId.ToString(CultureInfo.InvariantCulture)}";
+        public string Key => $"{KindOf(ObjectType, ObjectId)}-{ObjectId.ToString(CultureInfo.InvariantCulture)}";
 
         public bool CanApply => Apply is not null;
 
-        /// <summary>Pallets before bags (see <see cref="ApplyAsync"/>), rolls last.</summary>
+        /// <summary>Pallets before bags (see <see cref="ApplyAsync"/>); the rest in any order.</summary>
         public int Order => ObjectType switch
         {
             BarcodeObjectType.Pallet => 0,
             BarcodeObjectType.Bag => 1,
-            _ => 2,
+            BarcodeObjectType.Roll => 2,
+            BarcodeObjectType.Container => 3,
+            _ => 4,
         };
 
         public StocktakeReviewLineDto ToDto() =>
-            new(Key, Group, ObjectId == 0 ? "Label" : ObjectType.ToString(), Code, Description, Was, Now, CanApply);
+            new(Key, Group, KindOf(ObjectType, ObjectId), Code, Description, Was, Now, CanApply);
     }
+
+    /// <summary>
+    /// What a line is about, as the screen names it. Without a label's kind it is a label
+    /// nobody knows, or a material's stock that is in no container.
+    /// </summary>
+    private static string KindOf(BarcodeObjectType? type, int objectId) =>
+        type?.ToString() ?? (objectId == 0 ? "Label" : "Material");
+
+    private sealed record StockMove(int MaterialId, decimal Change, string Note);
 
     private sealed class ApplyContext(DateTimeOffset now, int userId, string reason)
     {
@@ -453,6 +625,9 @@ public class StocktakeService(
 
         /// <summary>Bags going onto a pallet, added once every bag coming off one is saved.</summary>
         public List<BagPalletAssignment> PutOn { get; } = [];
+
+        /// <summary>What the recycled containers counted change in the store's ledger.</summary>
+        public List<StockMove> StockMoves { get; } = [];
     }
 
     private async Task<Plan> PlanAsync(int stocktakeId, CancellationToken cancellationToken)
@@ -462,7 +637,7 @@ public class StocktakeService(
 
         // Labels nobody knows: shown to be looked into, nothing to apply.
         lines.AddRange(scans.Where(s => s.ObjectType is null).Select(s => new PlanLine(
-            "Unknown", BarcodeObjectType.Bag, 0, s.Value, "No roll, bag or pallet has this label", "—", "—", null)));
+            "Unknown", null, 0, s.Value, "Nothing in the system has this label", "—", "—", null)));
 
         var scannedRolls = IdsOf(scans, BarcodeObjectType.Roll);
         var scannedBags = IdsOf(scans, BarcodeObjectType.Bag);
@@ -736,6 +911,8 @@ public class StocktakeService(
             }
         }
 
+        var containers = await PlanContainersAsync(stocktakeId, scans, lines, cancellationToken);
+
         return new Plan(
             lines
                 .OrderBy(l => GroupOrder(l.Group))
@@ -748,7 +925,165 @@ public class StocktakeService(
             expectedPallets.Count,
             scannedRolls.Count,
             scannedBags.Count,
-            scannedPallets.Count);
+            scannedPallets.Count,
+            containers);
+    }
+
+    /// <summary>
+    /// The containers of recycled material (section 19.75), and the stock that is in none.
+    ///
+    /// Each container is there with the weight the system has, there with the weight it was
+    /// found to have, or not there. What the ledger holds beyond all its containers is loose
+    /// stock — from before containers, or typed in by hand — which no ticket can ever take
+    /// from: the stocktake takes it off, and what of it is really in the store was given a
+    /// container during the count.
+    /// </summary>
+    private async Task<ContainerCount> PlanContainersAsync(
+        int stocktakeId,
+        List<StocktakeScan> scans,
+        List<PlanLine> lines,
+        CancellationToken cancellationToken)
+    {
+        var scanned = scans
+            .Where(s => s is { ObjectType: BarcodeObjectType.Container, ObjectId: not null })
+            .GroupBy(s => s.ObjectId!.Value)
+            .ToDictionary(g => g.Key, g => g.OrderByDescending(s => s.ScannedAt).First());
+        var scannedIds = scanned.Keys.ToList();
+
+        var containers = await db.RecycledContainers
+            .Include(c => c.Color)
+            .Include(c => c.Material)
+            .Where(c => c.ColorId != null && (c.RemainingWeight > 0 || scannedIds.Contains(c.Id)))
+            .ToListAsync(cancellationToken);
+        var codes = await CodesAsync(BarcodeObjectType.Container, containers.Select(c => c.Id), cancellationToken);
+        var counted = new Dictionary<int, decimal>();
+        // Read before anything is applied: the ledger is held against what they hold now.
+        var held = containers
+            .Where(c => c.MaterialId is not null)
+            .GroupBy(c => c.MaterialId!.Value)
+            .ToDictionary(g => g.Key, g => g.Sum(c => c.RemainingWeight));
+        var expected = containers.Count(c => c.RemainingWeight > 0);
+
+        foreach (var container in containers)
+        {
+            var code = codes.GetValueOrDefault(container.Id, $"Container {container.Id.ToString(CultureInfo.InvariantCulture)}");
+            var what = Words(container.Material?.Name ?? "Recycled material", container.Color?.Name);
+            var now = container.RemainingWeight;
+            var isThere = scanned.TryGetValue(container.Id, out var scan);
+            var found = !isThere ? 0m : scan!.CountedWeight ?? now;
+            if (container.MaterialId is { } materialId)
+            {
+                counted[materialId] = counted.GetValueOrDefault(materialId) + found;
+            }
+
+            if (container.CountedAtStocktakeId == stocktakeId)
+            {
+                lines.Add(new PlanLine("Found", BarcodeObjectType.Container, container.Id, code, what,
+                    "Had no label", $"In stock, {Kg(found)}", c =>
+                    {
+                        // Its own weight, all of it: nothing was there to be changed.
+                        container.RemainingWeight = container.Weight;
+                        Move(container, container.Weight, $"Container {code} found at {c.Reason}, with no label", c);
+                    }));
+            }
+            else if (!isThere)
+            {
+                lines.Add(new PlanLine("Missing", BarcodeObjectType.Container, container.Id, code, what,
+                    Kg(now), "Written off", c => CountAs(container, 0m, $"Container {code} not found at {c.Reason}", c)));
+            }
+            else if (found == now)
+            {
+                // Empty in the system and only scanned: nobody has said what is in it.
+                if (now == 0 && scan!.CountedWeight is null)
+                {
+                    lines.Add(new PlanLine("Attention", BarcodeObjectType.Container, container.Id, code, what,
+                        "Empty", "Weigh it to count what is in it", null));
+                }
+            }
+            else
+            {
+                lines.Add(new PlanLine(now == 0 ? "Found" : "Weighed", BarcodeObjectType.Container, container.Id, code, what,
+                    now == 0 ? "Empty" : Kg(now), found == 0 ? "Empty" : Kg(found), c =>
+                        CountAs(container, found, $"Container {code} weighed at {c.Reason}: {Kg(found)}, system had {Kg(now)}", c)));
+            }
+        }
+
+        var materials = await db.Materials.AsNoTracking()
+            .Where(m => m.IsRecycledOutput)
+            .OrderBy(m => m.Code)
+            .Select(m => new
+            {
+                m.Id,
+                m.Code,
+                m.Name,
+                InStock = db.MaterialInventory.Where(i => i.MaterialId == m.Id).Select(i => (decimal?)i.CurrentQuantity).FirstOrDefault() ?? 0m,
+            })
+            .ToListAsync(cancellationToken);
+        foreach (var material in materials)
+        {
+            var loose = material.InStock - held.GetValueOrDefault(material.Id);
+            if (loose == 0)
+            {
+                continue;
+            }
+
+            // Less than its containers hold should not happen: every container moves the
+            // ledger with it. If it ever has, the containers are what can be counted.
+            lines.Add(loose > 0
+                ? new PlanLine("Missing", null, material.Id, material.Code, Words(material.Name, "stock in no container"),
+                    Kg(loose), "Taken off", c => c.StockMoves.Add(new StockMove(
+                        material.Id, -loose, $"In no container at {c.Reason}")))
+                : new PlanLine("Found", null, material.Id, material.Code, Words(material.Name, "in containers, not in the stock"),
+                    "Not in the stock", Kg(-loose), c => c.StockMoves.Add(new StockMove(
+                        material.Id, -loose, $"In containers but not in the stock, put right at {c.Reason}"))));
+        }
+
+        return new ContainerCount(
+            expected,
+            scanned.Count,
+            materials
+                .Select(m => new StocktakeRecycledDto(m.Code, m.Name, m.InStock, counted.GetValueOrDefault(m.Id)))
+                .Where(m => m.InStock != 0 || m.Counted != 0)
+                .ToList());
+    }
+
+    /// <summary>What is in the container is now this, and the store moves by the difference.</summary>
+    private static void CountAs(RecycledContainer container, decimal weight, string note, ApplyContext context)
+    {
+        var change = weight - container.RemainingWeight;
+        container.RemainingWeight = weight;
+        container.StocktakeChange += change;
+        Move(container, change, note, context);
+    }
+
+    private static void Move(RecycledContainer container, decimal change, string note, ApplyContext context)
+    {
+        if (container.MaterialId is { } materialId)
+        {
+            context.StockMoves.Add(new StockMove(materialId, change, note));
+        }
+    }
+
+    /// <summary>
+    /// Containers a stocktake gave a label that never joined the stock, and their codes. Left
+    /// behind, each would be a label that scans as an empty container nobody ever filled.
+    /// </summary>
+    private async Task DiscardContainersAsync(
+        IQueryable<RecycledContainer> containers,
+        CancellationToken cancellationToken)
+    {
+        var discarded = await containers.ToListAsync(cancellationToken);
+        if (discarded.Count == 0)
+        {
+            return;
+        }
+
+        var ids = discarded.Select(c => c.Id).ToList();
+        db.Barcodes.RemoveRange(await db.Barcodes
+            .Where(b => b.ObjectType == BarcodeObjectType.Container && ids.Contains(b.ObjectId))
+            .ToListAsync(cancellationToken));
+        db.RecycledContainers.RemoveRange(discarded);
+        await db.SaveChangesAsync(cancellationToken);
     }
 
     /// <summary>Not shipped, cancelled or written off: in the warehouse, as far as the system knows.</summary>
@@ -828,8 +1163,9 @@ public class StocktakeService(
         "Missing" => 0,
         "Found" => 1,
         "Moved" => 2,
-        "Attention" => 3,
-        _ => 4,
+        "Weighed" => 3,
+        "Attention" => 4,
+        _ => 5,
     };
 
     // ---------- helpers ----------
@@ -839,7 +1175,7 @@ public class StocktakeService(
 
     private sealed record Label(BarcodeObjectType ObjectType, int ObjectId);
 
-    /// <summary>What a label names — a replaced one too: it is still that roll, bag or pallet.</summary>
+    /// <summary>What a label names — a replaced one too: it is still that roll, bag, pallet or container.</summary>
     private async Task<Label?> LabelAsync(string value, CancellationToken cancellationToken)
     {
         var barcode = await db.Barcodes.AsNoTracking()
@@ -907,7 +1243,7 @@ public class StocktakeService(
                     .Where(c => c.StocktakeId == stocktake.Id)
                     .OrderBy(c => c.Id)
                     .ToListAsync(cancellationToken))
-                .Select(c => new StocktakeChangeDto(c.Kind.ToString(), c.ObjectType.ToString(), c.Code, c.Description, c.Was, c.Now))
+                .Select(c => new StocktakeChangeDto(c.Kind.ToString(), KindOf(c.ObjectType, c.ObjectId), c.Code, c.Description, c.Was, c.Now))
                 .ToList()
             : [];
 
@@ -927,7 +1263,8 @@ public class StocktakeService(
             Count(null),
             await ScanDtosAsync(recent, cancellationToken),
             await RecountsAsync(stocktake.Id, cancellationToken),
-            changes);
+            changes,
+            Count(BarcodeObjectType.Container));
     }
 
     private async Task<IReadOnlyList<StocktakeRecountDto>> RecountsAsync(int stocktakeId, CancellationToken cancellationToken)
@@ -975,6 +1312,17 @@ public class StocktakeService(
         var pallets = await db.WoodenPallets.AsNoTracking().Where(p => palletIds.Contains(p.Id))
             .Select(p => new { p.Id, Product = p.Product != null ? p.Product.Name : null, Colour = p.Color != null ? p.Color.Name : null })
             .ToDictionaryAsync(p => p.Id, cancellationToken);
+        var containerIds = scans.Where(s => s.ObjectType == BarcodeObjectType.Container).Select(s => s.ObjectId!.Value).ToList();
+        var containers = await db.RecycledContainers.AsNoTracking().Where(c => containerIds.Contains(c.Id))
+            .Select(c => new
+            {
+                c.Id,
+                c.RemainingWeight,
+                c.CountedAtStocktakeId,
+                Material = c.Material != null ? c.Material.Name : null,
+                Colour = c.Color != null ? c.Color.Name : null,
+            })
+            .ToDictionaryAsync(c => c.Id, cancellationToken);
         var palletCodes = await CodesAsync(BarcodeObjectType.Pallet, palletIds, cancellationToken);
         var names = await UserNamesAsync(scans.Select(s => s.ScannedByUserId), cancellationToken);
 
@@ -988,9 +1336,16 @@ public class StocktakeService(
                     (s.Value, Words(b.Product, b.Colour, Spaced(b.Status.ToString()))),
                 BarcodeObjectType.Pallet when pallets.TryGetValue(s.ObjectId!.Value, out var p) =>
                     (s.Value, Words(p.Product, p.Colour)),
+                BarcodeObjectType.Container when containers.TryGetValue(s.ObjectId!.Value, out var c) =>
+                    (s.Value, Words(c.Material, c.Colour)),
                 null => (s.Value, "Unknown label"),
                 _ => (s.Value, string.Empty),
             };
+
+            var container = s.ObjectType == BarcodeObjectType.Container
+                ? containers.GetValueOrDefault(s.ObjectId!.Value)
+                : null;
+            var isNew = container is not null && container.CountedAtStocktakeId == s.StocktakeId;
 
             return new StocktakeScanDto(
                 s.Id,
@@ -1001,7 +1356,10 @@ public class StocktakeService(
                 s.IsRecount,
                 s.RecountOfPalletId is { } on ? palletCodes.GetValueOrDefault(on, $"Pallet {on.ToString(CultureInfo.InvariantCulture)}") : null,
                 names.GetValueOrDefault(s.ScannedByUserId, "—"),
-                s.ScannedAt);
+                s.ScannedAt,
+                isNew ? null : container?.RemainingWeight,
+                s.CountedWeight,
+                isNew);
         }).ToList();
     }
 
@@ -1022,6 +1380,13 @@ public class StocktakeService(
     private static string Spaced(object status) =>
         string.Concat((status.ToString() ?? string.Empty).Select((c, i) =>
             i > 0 && char.IsUpper(c) ? " " + char.ToLowerInvariant(c) : c.ToString()));
+
+    private static string Kg(decimal weight) =>
+        $"{weight.ToString("0.###", CultureInfo.InvariantCulture)} kg";
+
+    /// <summary>To the gram, as the store keeps it: a finer figure would never match again.</summary>
+    private static decimal? Kilograms(decimal? weight) =>
+        weight is { } value ? Math.Round(value, 3, MidpointRounding.AwayFromZero) : null;
 
     private static string Words(params string?[] parts) =>
         string.Join(" · ", parts.Where(p => !string.IsNullOrWhiteSpace(p)));

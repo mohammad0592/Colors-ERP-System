@@ -43,6 +43,8 @@ public class StocktakeScanConfiguration : IEntityTypeConfiguration<StocktakeScan
         builder.Property(e => e.Value).IsRequired().HasMaxLength(60);
         builder.Property(e => e.ObjectType).HasConversion<string>().HasMaxLength(20);
 
+        builder.Property(e => e.CountedWeight).HasPrecision(18, 3);
+
         // A label scanned twice is counted once.
         builder.HasIndex(e => new { e.StocktakeId, e.Value })
             .IsUnique()

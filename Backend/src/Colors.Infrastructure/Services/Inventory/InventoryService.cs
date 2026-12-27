@@ -43,6 +43,14 @@ public class InventoryService(
             })
             .ToListAsync(cancellationToken);
 
+        // Recycled material's figure is what its containers hold (sections 19.48 and 19.75).
+        // Both are shown, so stock that is in no container is seen rather than looked for.
+        var inContainers = await db.RecycledContainers
+            .Where(c => c.RemainingWeight > 0 && c.MaterialId != null)
+            .GroupBy(c => c.MaterialId!.Value)
+            .Select(g => new { MaterialId = g.Key, Weight = g.Sum(c => c.RemainingWeight), Count = g.Count() })
+            .ToDictionaryAsync(g => g.MaterialId, cancellationToken);
+
         return rows
             .Select(r => new MaterialStockDto(
                 r.Material.Id,
@@ -57,7 +65,10 @@ public class InventoryService(
                 (r.Inventory?.CurrentQuantity ?? 0m) < r.Material.MinQuantity,
                 r.Inventory?.LastUpdated,
                 r.Material.WeighedWhenIssued,
-                r.Material.IsRecycledOutput))
+                r.Material.IsRecycledOutput,
+                r.Material.IsRecycledOutput ? inContainers.GetValueOrDefault(r.Material.Id)?.Weight ?? 0m : null,
+                r.Material.IsRecycledOutput ? inContainers.GetValueOrDefault(r.Material.Id)?.Count ?? 0 : null,
+                r.Material.RecycledColorId))
             .Where(dto => !belowMinimumOnly || dto.IsBelowMinimum)
             .OrderBy(dto => dto.Code)
             .ToList();
@@ -344,13 +355,13 @@ public class InventoryService(
             return Invalid("Choose an active material.", "inventory.chooseActiveMaterial");
         }
 
-        // Recycled material is counted container by container (section 19.48): a count of
-        // the whole pile would change the store without changing any container, and the two
-        // would no longer agree. A container's own weight is corrected on the Recycler.
+        // Recycled material is counted container by container, in a stocktake (section 19.75):
+        // a count of the whole pile would change the store without changing any container, and
+        // the two would no longer agree.
         if (material.IsRecycledOutput)
         {
             return Invalid(
-                $"{material.Name} is counted by its containers. Correct a container's weight on the Recycler screen.",
+                $"{material.Name} is counted by its containers, in a stocktake. Scan them on the Stocktaking screen.",
                 "inventory.recycledByContainer",
                 material.Name);
         }

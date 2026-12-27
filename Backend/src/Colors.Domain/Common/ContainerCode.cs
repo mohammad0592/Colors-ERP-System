@@ -18,4 +18,15 @@ public static class ContainerCode
         var number = containerNumber.ToString("D2", CultureInfo.InvariantCulture);
         return $"C{number}{recordedAt.ToString("ddMMyyHHmm", CultureInfo.InvariantCulture)}";
     }
+
+    /// <summary>
+    /// The factory's day the container was recorded on, read back from its code. The server
+    /// keeps UTC, which is still yesterday for the first hours of the factory's day.
+    /// </summary>
+    public static DateOnly? DayOf(string? code) =>
+        code is { Length: > 10 }
+        && DateTime.TryParseExact(
+            code[^10..], "ddMMyyHHmm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var at)
+            ? DateOnly.FromDateTime(at)
+            : null;
 }

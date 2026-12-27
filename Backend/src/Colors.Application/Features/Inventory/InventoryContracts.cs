@@ -27,7 +27,12 @@ public sealed record MaterialStockDto(
     bool WeighedWhenIssued = false,
     // What the recycler makes, held in labelled containers (section 19.48):
     // issued by scanning them, never received or counted by hand.
-    bool IsRecycled = false);
+    bool IsRecycled = false,
+    // Recycled material only (section 19.75): how much of the stock is in containers, in how
+    // many, and the colour they are. What is in none is put right by the next stocktake.
+    decimal? InContainers = null,
+    int? Containers = null,
+    int? RecycledColorId = null);
 
 /// <summary>A line of the ledger — what moved, which way, who did it and why.</summary>
 public sealed record InventoryMovementDto(

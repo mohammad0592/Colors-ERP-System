@@ -1,5 +1,7 @@
 using Colors.Application.Features.MaterialIssue;
 using Colors.Application.Features.Recycler;
+using Colors.Application.Features.Stocktaking;
+using Colors.Domain.Constants;
 using Colors.Domain.Entities.MasterData;
 using Colors.Domain.Entities.Recipes;
 using Colors.Domain.Entities.Shifts;
@@ -8,11 +10,14 @@ using Colors.Infrastructure.Persistence.Seed;
 using Colors.Infrastructure.Services.Inventory;
 using Colors.Infrastructure.Services.MaterialIssue;
 using Colors.Infrastructure.Services.Recycler;
+using Colors.Infrastructure.Services.ShiftReports;
+using Colors.Infrastructure.Services.Stocktaking;
 using Colors.IntegrationTests.Common;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Colors.IntegrationTests.Features;
 
@@ -30,6 +35,26 @@ public class RecycledByColourTests : IAsyncLifetime
     public Task InitializeAsync() => _fixture.InitializeAsync();
 
     public Task DisposeAsync() => _fixture.DisposeAsync();
+
+    private static StocktakeService Stocktakes(ColorsDbContext db) =>
+        new(db, new StockLedger(db, TimeProvider.System), TimeProvider.System, NullLogger<StocktakeService>.Instance);
+
+    private static async Task<StocktakeDto> OpenStocktakeAsync(ColorsDbContext db, Setup s)
+    {
+        var closed = await new ShiftReportService(db, TimeProvider.System, NullLogger<ShiftReportService>.Instance)
+            .CloseAsync(s.Ids.ShiftReportId, s.Ids.UserId);
+        Assert.True(closed.IsSuccess, closed.Message);
+        var started = await Stocktakes(db).StartAsync(s.Ids.UserId);
+        Assert.True(started.IsSuccess, started.Message);
+        return started.Value!;
+    }
+
+    private static async Task<StocktakeScanDto> ScanAsync(ColorsDbContext db, int stocktakeId, string code, int userId)
+    {
+        var scanned = await Stocktakes(db).ScanAsync(stocktakeId, new StocktakeScanRequest(code), userId);
+        Assert.True(scanned.IsSuccess, scanned.Message);
+        return scanned.Value!;
+    }
 
     private static RecyclerService Recycler(ColorsDbContext db) =>
         new(db, new StockLedger(db, TimeProvider.System), TimeProvider.System);
@@ -180,6 +205,134 @@ public class RecycledByColourTests : IAsyncLifetime
         await AssertStockAsync(db, own.Black, 32m);
     }
 
+    /// <summary>
+    /// The count (section 19.75): scanned as it is, weighed, not found, and found with no
+    /// label. The store then says what the containers counted hold.
+    /// </summary>
+    [Fact]
+    public async Task A_stocktake_counts_the_containers_and_the_stock_follows()
+    {
+        await using var db = _fixture.CreateContext();
+        var s = await SetupAsync(db);
+        var own = await OwnMaterialsAsync(db, s);
+        var same = await FillAsync(db, s, s.White, 30m);
+        var lighter = await FillAsync(db, s, s.White, 25m);
+        var heavier = await FillAsync(db, s, s.Black, 20m);
+        var gone = await FillAsync(db, s, s.Black, 15m);
+        var leftAlone = await FillAsync(db, s, s.Green, 10m);
+        var emptied = await FillAsync(db, s, s.Green, 8m);
+        // 5 kg of the one that will not be found went out before, and all of the green one.
+        var ticket = await Issues(db).CreateAsync(
+            Take(s, (own.Black, gone.Id, 5m), (s.General, emptied.Id, 8m)), s.Ids.UserId);
+        Assert.True(ticket.IsSuccess, ticket.Message);
+        Assert.True((await Issues(db).CloseAsync(ticket.Value!.Id, s.Ids.UserId)).IsSuccess);
+
+        var count = await OpenStocktakeAsync(db, s);
+        var service = Stocktakes(db);
+        var scanned = await ScanAsync(db, count.Id, same.Barcode!, s.Ids.UserId);
+        Assert.Equal(("Container", 30m, false), (scanned.Kind, scanned.SystemWeight!.Value, scanned.IsNewContainer));
+        async Task WeighAsync(string code, decimal weight)
+        {
+            var scan = await ScanAsync(db, count.Id, code, s.Ids.UserId);
+            var weighed = await service.SetWeightAsync(count.Id, scan.Id, new StocktakeWeightRequest(weight));
+            Assert.True(weighed.IsSuccess, weighed.Message);
+            Assert.Equal(weight, weighed.Value!.CountedWeight);
+        }
+
+        await WeighAsync(lighter.Barcode!, 24.5m);
+        // More than ever went into it: the scale on the day was wrong.
+        await WeighAsync(heavier.Barcode!, 22m);
+        // Empty in the system: scanned, but nobody has said what is in it.
+        await ScanAsync(db, count.Id, emptied.Barcode!, s.Ids.UserId);
+        var fresh = await service.AddContainerAsync(count.Id, new StocktakeContainerRequest(s.White, 12m, 120), s.Ids.UserId);
+        Assert.True(fresh.IsSuccess, fresh.Message);
+        Assert.True(fresh.Value!.IsNewContainer);
+        Assert.StartsWith("C", fresh.Value.Code, StringComparison.Ordinal);
+
+        // Its label prints at once; the store does not have it yet.
+        await AssertStockAsync(db, own.White, 55m);
+        Assert.DoesNotContain(
+            (await Recycler(db).GetContainersAsync(new RecycledContainerFilter(InStoreOnly: false))).Items,
+            c => c.Barcode == fresh.Value.Code);
+
+        var review = (await service.ReviewAsync(count.Id)).Value!;
+        string? Group(string code) => review.Lines.SingleOrDefault(l => l.Code == code)?.Group;
+        Assert.Null(Group(same.Barcode!));
+        Assert.Equal("Weighed", Group(lighter.Barcode!));
+        Assert.Equal("Weighed", Group(heavier.Barcode!));
+        Assert.Equal("Missing", Group(gone.Barcode!));
+        Assert.Equal("Missing", Group(leftAlone.Barcode!));
+        Assert.Equal("Attention", Group(emptied.Barcode!));
+        Assert.Equal("Found", Group(fresh.Value.Code));
+        Assert.Equal((5, 5), (review.ContainersExpected, review.ContainersScanned));
+        var white = review.Recycled.Single(m => m.Code == "RECYCLE W");
+        Assert.Equal((55m, 66.5m), (white.InStock, white.Counted));
+
+        // The green one is left out: somebody will look again.
+        var applied = await service.ApplyAsync(
+            count.Id, new ApplyStocktakeRequest([review.Lines.Single(l => l.Code == leftAlone.Barcode).Key]), s.Ids.UserId);
+        Assert.True(applied.IsSuccess, applied.Message);
+        Assert.Contains(applied.Value!.Changes, c => c.Kind == "Container" && c.Code == gone.Barcode && c.Was == "10 kg");
+        db.ChangeTracker.Clear();
+        await AssertStockAsync(db, own.White, 66.5m);
+        await AssertStockAsync(db, own.Black, 22m);
+        await AssertStockAsync(db, s.General, 10m);
+
+        // What the recycler made on its shift is what it was, whatever was counted since.
+        Assert.Equal(
+            108m, (await db.RecycledContainers.Where(c => c.ShiftLineId == s.RecyclerLineId).SumAsync(c => c.Weight)));
+        var labelled = (await Recycler(db).GetByCodeAsync(fresh.Value.Code)).Value!;
+        Assert.Equal((12m, $"Stocktake {count.Number}"), (labelled.RemainingWeight, labelled.ShiftName));
+
+        // The one not found cannot be corrected to less than has left it.
+        Assert.Equal("recycler.belowCounted", (await Recycler(db).UpdateAsync(
+            gone.Id, new UpdateRecycledContainerRequest(s.Black, 14m, null), s.Ids.UserId)).MessageCode);
+
+        // Found next time: weighed, it is back.
+        var next = (await service.StartAsync(s.Ids.UserId)).Value!;
+        var back = await ScanAsync(db, next.Id, gone.Barcode!, s.Ids.UserId);
+        Assert.True((await service.SetWeightAsync(next.Id, back.Id, new StocktakeWeightRequest(10m))).IsSuccess);
+        var again = (await service.ReviewAsync(next.Id)).Value!;
+        var others = again.Lines.Where(l => l.Code != gone.Barcode).Select(l => l.Key).ToList();
+        Assert.True((await service.ApplyAsync(next.Id, new ApplyStocktakeRequest(others), s.Ids.UserId)).IsSuccess);
+        db.ChangeTracker.Clear();
+        await AssertStockAsync(db, own.Black, 32m);
+    }
+
+    [Fact]
+    public async Task A_container_labelled_in_a_stocktake_that_is_given_up_is_gone()
+    {
+        await using var db = _fixture.CreateContext();
+        var s = await SetupAsync(db);
+        var own = await OwnMaterialsAsync(db, s);
+        var count = await OpenStocktakeAsync(db, s);
+        var service = Stocktakes(db);
+        async Task<StocktakeScanDto> AddAsync(decimal weight)
+        {
+            var added = await service.AddContainerAsync(count.Id, new StocktakeContainerRequest(s.White, weight), s.Ids.UserId);
+            Assert.True(added.IsSuccess, added.Message);
+            return added.Value!;
+        }
+
+        Assert.Equal("recycler.weighContainer", (await service.AddContainerAsync(
+            count.Id, new StocktakeContainerRequest(s.White, 0m), s.Ids.UserId)).MessageCode);
+        var undone = await AddAsync(10m);
+        var kept = await AddAsync(11m);
+        // Its weight typed wrong the first time; never emptied, since it is all there is to it.
+        Assert.True((await service.SetWeightAsync(count.Id, kept.Id, new StocktakeWeightRequest(12m))).IsSuccess);
+        Assert.Equal("recycler.weighContainer",
+            (await service.SetWeightAsync(count.Id, kept.Id, new StocktakeWeightRequest(null))).MessageCode);
+
+        Assert.True((await service.RemoveScanAsync(count.Id, undone.Id)).IsSuccess);
+        Assert.Equal(12m, (await db.RecycledContainers.AsNoTracking().SingleAsync()).Weight);
+        Assert.False(await db.Barcodes.AnyAsync(b => b.Value == undone.Code));
+
+        Assert.True((await service.CancelAsync(count.Id, s.Ids.UserId)).IsSuccess);
+        Assert.False(await db.RecycledContainers.AnyAsync());
+        Assert.False(await db.Barcodes.AnyAsync(b => b.Value == kept.Code));
+        await AssertStockAsync(db, own.White, 0m);
+    }
+
     [Fact]
     public async Task A_database_already_in_use_is_moved_over_with_its_stock_and_formulas()
     {
@@ -259,6 +412,67 @@ public class RecycledByColourTests : IAsyncLifetime
         var cancelled = await Issues(after).CancelAsync(ticketId, new CancelTicketRequest("Wrong shift"), s.Ids.UserId);
         Assert.True(cancelled.IsSuccess, cancelled.Message);
         await AssertStockAsync(after, whiteId, 30m);
+        await AssertStockAsync(after, s.General, 10m);
+    }
+
+    /// <summary>
+    /// The factory had typed RECYCLE in by hand with 100 kg on it, so 19.72 left it apart from
+    /// the black containers. It is joined to them now, and a stocktake counts the 100 kg (19.75).
+    /// </summary>
+    [Fact]
+    public async Task Black_recycle_added_by_hand_with_stock_is_joined_to_its_containers()
+    {
+        Setup s;
+        int byHand;
+        await using (var db = _fixture.CreateContext())
+        {
+            s = await SetupAsync(db);
+            await FillAsync(db, s, s.Black, 20m);
+            await FillAsync(db, s, s.Green, 10m);
+            var gpps = await db.Materials.AsNoTracking().SingleAsync(m => m.Id == s.Ids.GppsId);
+            var recycle = new Material
+            {
+                Code = "RECYCLE", Name = "Typed by hand", CategoryId = gpps.CategoryId, BaseUnitId = gpps.BaseUnitId,
+            };
+            db.Materials.Add(recycle);
+            await db.SaveChangesAsync();
+            byHand = recycle.Id;
+            Assert.True((await new StockLedger(db, TimeProvider.System).PostAsync(
+                byHand, MovementTypeNames.Receive, 100m, s.Ids.UserId, "By hand")).IsSuccess);
+
+            var migrator = db.GetService<IMigrator>();
+            await migrator.MigrateAsync("SeededPeople");
+            await migrator.MigrateAsync("ExtruderSettings");
+            Assert.False(await db.Materials.Where(m => m.Id == byHand).Select(m => m.IsRecycledOutput).SingleAsync());
+            await migrator.MigrateAsync();
+        }
+
+        await using var after = _fixture.CreateContext();
+        var joined = await after.Materials.SingleAsync(m => m.Id == byHand);
+        Assert.True(joined.IsRecycledOutput);
+        Assert.Equal(s.Black, joined.RecycledColorId);
+        await AssertStockAsync(after, s.General, 10m);
+        // The 20 kg in the black container, and the 100 kg in none, which Inventory shows.
+        Assert.Equal(120m, await StockAsync(after, byHand));
+        var shown = (await new InventoryService(
+                after, new StockLedger(after, TimeProvider.System), NullLogger<InventoryService>.Instance)
+            .GetStockAsync()).Single(m => m.MaterialId == byHand);
+        Assert.Equal((120m, 20m, 1), (shown.CurrentQuantity, shown.InContainers!.Value, shown.Containers!.Value));
+
+        var stocktakes = Stocktakes(after);
+        var count = await OpenStocktakeAsync(after, s);
+        foreach (var code in await after.Barcodes.Select(b => b.Value).ToListAsync())
+        {
+            await ScanAsync(after, count.Id, code, s.Ids.UserId);
+        }
+
+        // 95 of the 100 kg is really there, and is given a container.
+        var found = await stocktakes.AddContainerAsync(
+            count.Id, new StocktakeContainerRequest(s.Black, 95m, 120), s.Ids.UserId);
+        Assert.True(found.IsSuccess, found.Message);
+        var applied = await stocktakes.ApplyAsync(count.Id, new ApplyStocktakeRequest(null), s.Ids.UserId);
+        Assert.True(applied.IsSuccess, applied.Message);
+        await AssertStockAsync(after, byHand, 115m);
         await AssertStockAsync(after, s.General, 10m);
     }
 

@@ -19,7 +19,12 @@ import { ContainerTable } from './ContainerTable';
  * colour it is and which containers hold it, so the storekeeper can find the black for a
  * black mix. A colour pressed narrows the list to its containers.
  */
-export function RecycledStockTab(): ReactElement {
+export function RecycledStockTab({
+  colour = null,
+}: {
+  /** The colour to open on: pressed on a white or black recycle in Inventory. */
+  colour?: number | null;
+}): ReactElement {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const { hasRole } = useAuth();
@@ -29,7 +34,7 @@ export function RecycledStockTab(): ReactElement {
     RoleNames.RecyclerOperator,
   );
 
-  const [colorId, setColorId] = useState<number | null>(null);
+  const [colorId, setColorId] = useState<number | null>(colour);
   const [showEmpty, setShowEmpty] = useState(false);
   const [search, setSearch] = useState('');
   const searched = useDebouncedValue(search);

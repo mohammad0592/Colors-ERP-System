@@ -31,6 +31,12 @@ public class StocktakeScan
     /// <summary>A bag scanned as part of a pallet's recount: the pallet it was found on.</summary>
     public int? RecountOfPalletId { get; set; }
 
+    /// <summary>
+    /// What a container of recycled material weighed when it was counted, in kilograms. Null
+    /// when it was only scanned: it is there, with the weight the system has for it.
+    /// </summary>
+    public decimal? CountedWeight { get; set; }
+
     public int ScannedByUserId { get; set; }
 
     public DateTimeOffset ScannedAt { get; set; }

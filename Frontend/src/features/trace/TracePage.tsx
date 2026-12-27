@@ -108,16 +108,28 @@ function Chain({ trace }: { trace: TraceDto }): ReactElement {
       {trace.container !== null && (
         <Step
           title={
-            trace.container.isLeftover
-              ? `${t('trace.leftoverOfTicket')} ${String(trace.container.ticketNumber)}`
-              : t('trace.filledOnRecycler')
+            trace.container.stocktakeNumber !== null
+              ? `${t('trace.foundAtStocktake')} ${String(trace.container.stocktakeNumber)}`
+              : trace.container.isLeftover
+                ? `${t('trace.leftoverOfTicket')} ${String(trace.container.ticketNumber)}`
+                : t('trace.filledOnRecycler')
           }
-          subtitle={`${trace.container.productionLineName} · shift ${trace.container.shiftName} · ${formatDate(trace.container.productionDate)}`}
+          subtitle={
+            trace.container.stocktakeNumber !== null
+              ? formatDate(trace.container.productionDate)
+              : `${trace.container.productionLineName} · shift ${trace.container.shiftName} · ${formatDate(trace.container.productionDate)}`
+          }
         >
           <Facts
             rows={[
               ['Colour', trace.container.colorName],
               ['Put in', `${String(trace.container.weight)} kg`],
+              [
+                'Stocktaking',
+                trace.container.stocktakeChange === 0
+                  ? null
+                  : `${trace.container.stocktakeChange > 0 ? '+' : '−'}${String(Math.abs(trace.container.stocktakeChange))} kg`,
+              ],
               [
                 'Left in it',
                 trace.container.isEmpty

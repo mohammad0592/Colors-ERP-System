@@ -36,6 +36,13 @@ export interface RecycledContainerDto {
   /** The material it is stocked as: white, black, or the general one (19.72). */
   materialId: number | null;
   materialName: string | null;
+  /**
+   * Given its label at this stocktake, having had none (section 19.75). It belongs to no
+   * shift: the date above is the day it was found.
+   */
+  stocktakeNumber: number | null;
+  /** What stocktakes have added to it, or taken off, in kg. */
+  stocktakeChange: number;
 }
 
 /** The form for one line of a shift, with the containers it has filled so far. */

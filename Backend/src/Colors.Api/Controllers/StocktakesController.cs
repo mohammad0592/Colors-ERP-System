@@ -7,8 +7,8 @@ using Microsoft.AspNetCore.Mvc;
 namespace Colors.Api.Controllers;
 
 /// <summary>
-/// Counting the warehouse's rolls, bags and pallets (specification section 19.66). The
-/// stocktaker scans; the administrator opens the count, reviews it and applies it.
+/// Counting the warehouse's rolls, bags and pallets (specification section 19.66), and its
+/// containers of recycled material (section 19.75). The stocktaker scans; the administrator opens the count, reviews it and applies it.
 /// </summary>
 [ApiController]
 [Route("api/stocktakes")]
@@ -34,6 +34,18 @@ public class StocktakesController(IStocktakeService stocktakes) : ApiControllerB
     [HttpPost("{id:int}/scans")]
     public async Task<IActionResult> Scan(int id, [FromBody] StocktakeScanRequest request, CancellationToken cancellationToken) =>
         ToResponse(await stocktakes.ScanAsync(id, request, CurrentUserId(), cancellationToken));
+
+    /// <summary>What a scanned container of recycled material weighed.</summary>
+    [HttpPut("{id:int}/scans/{scanId:int}/weight")]
+    public async Task<IActionResult> SetWeight(
+        int id, int scanId, [FromBody] StocktakeWeightRequest request, CancellationToken cancellationToken) =>
+        ToResponse(await stocktakes.SetWeightAsync(id, scanId, request, cancellationToken));
+
+    /// <summary>Recycled material found with no label: a container and its code.</summary>
+    [HttpPost("{id:int}/containers")]
+    public async Task<IActionResult> AddContainer(
+        int id, [FromBody] StocktakeContainerRequest request, CancellationToken cancellationToken) =>
+        ToResponse(await stocktakes.AddContainerAsync(id, request, CurrentUserId(), cancellationToken));
 
     [HttpPost("{id:int}/recounts")]
     public async Task<IActionResult> StartRecount(int id, [FromBody] StocktakeScanRequest request, CancellationToken cancellationToken) =>

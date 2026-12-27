@@ -1401,6 +1401,9 @@ namespace Colors.Infrastructure.Persistence.Migrations
                     b.Property<int?>("ColorId")
                         .HasColumnType("integer");
 
+                    b.Property<int?>("CountedAtStocktakeId")
+                        .HasColumnType("integer");
+
                     b.Property<DateTimeOffset?>("EditedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -1430,6 +1433,10 @@ namespace Colors.Infrastructure.Persistence.Migrations
                     b.Property<int?>("ShiftLineId")
                         .HasColumnType("integer");
 
+                    b.Property<decimal>("StocktakeChange")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)");
+
                     b.Property<decimal>("Weight")
                         .HasPrecision(18, 3)
                         .HasColumnType("numeric(18,3)");
@@ -1439,6 +1446,8 @@ namespace Colors.Infrastructure.Persistence.Migrations
                     b.HasIndex("ColorId")
                         .HasDatabaseName("ix_recycled_containers_in_store")
                         .HasFilter("\"RemainingWeight\" > 0");
+
+                    b.HasIndex("CountedAtStocktakeId");
 
                     b.HasIndex("EditedByUserId");
 
@@ -1456,9 +1465,9 @@ namespace Colors.Infrastructure.Persistence.Migrations
 
                     b.ToTable("RecycledContainers", null, t =>
                         {
-                            t.HasCheckConstraint("ck_recycled_containers_one_source", "(\"ShiftLineId\" IS NULL) <> (\"ReturnedFromTicketId\" IS NULL)");
+                            t.HasCheckConstraint("ck_recycled_containers_one_source", "num_nonnulls(\"ShiftLineId\", \"ReturnedFromTicketId\", \"CountedAtStocktakeId\") = 1");
 
-                            t.HasCheckConstraint("ck_recycled_containers_remaining", "\"RemainingWeight\" >= 0 AND \"RemainingWeight\" <= \"Weight\"");
+                            t.HasCheckConstraint("ck_recycled_containers_remaining", "\"RemainingWeight\" >= 0 AND \"RemainingWeight\" <= \"Weight\" + \"StocktakeChange\"");
 
                             t.HasCheckConstraint("ck_recycled_containers_weight_positive", "\"Weight\" > 0");
                         });
@@ -2576,7 +2585,6 @@ namespace Colors.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer");
 
                     b.Property<string>("ObjectType")
-                        .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
@@ -2602,6 +2610,10 @@ namespace Colors.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer");
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal?>("CountedWeight")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)");
 
                     b.Property<bool>("IsRecount")
                         .HasColumnType("boolean");
@@ -3474,6 +3486,11 @@ namespace Colors.Infrastructure.Persistence.Migrations
                         .HasForeignKey("ColorId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("Colors.Domain.Entities.Stocktaking.Stocktake", "CountedAtStocktake")
+                        .WithMany()
+                        .HasForeignKey("CountedAtStocktakeId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Colors.Infrastructure.Identity.ApplicationUser", null)
                         .WithMany()
                         .HasForeignKey("EditedByUserId")
@@ -3501,6 +3518,8 @@ namespace Colors.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Color");
+
+                    b.Navigation("CountedAtStocktake");
 
                     b.Navigation("Material");
 

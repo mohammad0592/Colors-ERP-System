@@ -1,8 +1,9 @@
 import { apiDownload, apiRequest } from '../../lib/apiClient';
 
 /**
- * Counting the warehouse's rolls, bags and pallets, mirroring
- * Colors.Application.Features.Stocktaking (specification section 19.66).
+ * Counting the warehouse's rolls, bags, pallets and containers of recycled material,
+ * mirroring Colors.Application.Features.Stocktaking (specification sections 19.66 and
+ * 19.75).
  */
 
 export type StocktakeStatus = 'Counting' | 'Applied' | 'Cancelled';
@@ -21,14 +22,20 @@ export interface StocktakeSummaryDto {
 export interface StocktakeScanDto {
   id: number;
   value: string;
-  /** Roll, Bag or Pallet; null for a label the system does not know. */
-  kind: 'Roll' | 'Bag' | 'Pallet' | null;
+  /** Roll, Bag, Pallet or Container; null for a label the system does not know. */
+  kind: 'Roll' | 'Bag' | 'Pallet' | 'Container' | null;
   code: string;
   description: string;
   isRecount: boolean;
   recountOfPallet: string | null;
   scannedByName: string;
   scannedAt: string;
+  /** What the system says is in a container, in kg. Null for one labelled in this count. */
+  systemWeight: number | null;
+  /** What the container weighed, when it was weighed. */
+  countedWeight: number | null;
+  /** This stocktake gave it its label: it had none (section 19.75). */
+  isNewContainer: boolean;
 }
 
 export interface StocktakeRecountDto {
@@ -59,13 +66,15 @@ export interface StocktakeDto {
   bagsScanned: number;
   palletsScanned: number;
   unknownScanned: number;
+  containersScanned: number;
   recentScans: StocktakeScanDto[];
   recounts: StocktakeRecountDto[];
   changes: StocktakeChangeDto[];
 }
 
-/** Written off, back in stock, moved — or only to be looked at. */
-export type ReviewGroup = 'Missing' | 'Found' | 'Moved' | 'Attention' | 'Unknown';
+/** Written off, back in stock, moved, another weight — or only to be looked at. */
+export type ReviewGroup =
+  'Missing' | 'Found' | 'Moved' | 'Weighed' | 'Attention' | 'Unknown';
 
 export interface StocktakeReviewLineDto {
   key: string;
@@ -87,7 +96,18 @@ export interface StocktakeReviewDto {
   rollsScanned: number;
   bagsScanned: number;
   palletsScanned: number;
+  containersExpected: number;
+  containersScanned: number;
+  recycled: StocktakeRecycledDto[];
   lines: StocktakeReviewLineDto[];
+}
+
+/** A recycled material: its stock in Inventory now, and what the counted containers hold. */
+export interface StocktakeRecycledDto {
+  code: string;
+  name: string;
+  inStock: number;
+  counted: number;
 }
 
 const base = '/api/stocktakes';
@@ -111,6 +131,28 @@ export const stocktakeApi = {
     apiRequest<StocktakeScanDto>(`${base}/${String(id)}/scans`, {
       method: 'POST',
       body: { value, recountPalletId },
+    }),
+
+  /** What a scanned container weighed; null takes the weight back. */
+  setWeight: (
+    id: number,
+    scanId: number,
+    weight: number | null,
+  ): Promise<StocktakeScanDto> =>
+    apiRequest<StocktakeScanDto>(`${base}/${String(id)}/scans/${String(scanId)}/weight`, {
+      method: 'PUT',
+      body: { weight },
+    }),
+
+  /** Recycled material found with no label: a container and its code. */
+  addContainer: (
+    id: number,
+    body: { colorId: number; weight: number },
+  ): Promise<StocktakeScanDto> =>
+    apiRequest<StocktakeScanDto>(`${base}/${String(id)}/containers`, {
+      method: 'POST',
+      // The container's code carries the time on the factory's clock; the server keeps UTC.
+      body: { ...body, utcOffsetMinutes: -new Date().getTimezoneOffset() },
     }),
 
   /** Counts a pallet and starts counting its bags one by one. */

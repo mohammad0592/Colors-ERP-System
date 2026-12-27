@@ -1,6 +1,7 @@
 using Colors.Domain.Entities.Inventory;
 using Colors.Domain.Entities.MasterData;
 using Colors.Domain.Entities.Shifts;
+using Colors.Domain.Entities.Stocktaking;
 
 namespace Colors.Domain.Entities.Production;
 
@@ -15,9 +16,11 @@ namespace Colors.Domain.Entities.Production;
 /// <b>The scrap going in is still not weighed</b> (section 11): it sits in two silos and is
 /// drawn out to be ground, so there is no moment when a shift's scrap is on a scale.
 ///
-/// A container comes from one of two places, and exactly one is set:
+/// A container comes from one of three places, and exactly one is set:
 /// <see cref="ShiftLineId"/> when the recycler filled it, <see cref="ReturnedFromTicketId"/>
-/// when it holds recycled material left over from an issue ticket and weighed back in.
+/// when it holds recycled material left over from an issue ticket and weighed back in,
+/// <see cref="CountedAtStocktakeId"/> when a stocktake found the material in no container
+/// and gave it one (section 19.75).
 /// Rows recorded before containers existed carry a shift line, no colour and no code; they
 /// stay as the record of what those shifts produced.
 /// </summary>
@@ -34,6 +37,15 @@ public class RecycledContainer
     public int? ReturnedFromTicketId { get; set; }
 
     public MaterialIssueTicket? ReturnedFromTicket { get; set; }
+
+    /// <summary>
+    /// The stocktake that found it standing in the store with no label (section 19.75). It
+    /// has its code at once, so the label can be stuck on, but nothing is in the store until
+    /// the stocktake is applied: until then <see cref="RemainingWeight"/> is zero.
+    /// </summary>
+    public int? CountedAtStocktakeId { get; set; }
+
+    public Stocktake? CountedAtStocktake { get; set; }
 
     /// <summary>The colour of what is in it. Empty only on records from before containers.</summary>
     public int? ColorId { get; set; }
@@ -58,6 +70,13 @@ public class RecycledContainer
     /// </summary>
     public decimal RemainingWeight { get; set; }
 
+    /// <summary>
+    /// What stocktakes have added to it, or taken off when it was not found or weighed less
+    /// (section 19.75). Apart from <see cref="Weight"/>, which is what the recycler made on
+    /// a shift and stays so in the reports, whatever is counted months later.
+    /// </summary>
+    public decimal StocktakeChange { get; set; }
+
     public int RecordedByUserId { get; set; }
 
     public DateTimeOffset RecordedAt { get; set; }
@@ -69,6 +88,6 @@ public class RecycledContainer
 
     public DateTimeOffset? EditedAt { get; set; }
 
-    /// <summary>What has been issued out of it — the floor its weight cannot be corrected below.</summary>
-    public decimal Taken => Weight - RemainingWeight;
+    /// <summary>What has been issued out of it.</summary>
+    public decimal Taken => Weight + StocktakeChange - RemainingWeight;
 }

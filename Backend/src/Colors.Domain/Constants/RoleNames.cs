@@ -55,8 +55,8 @@ public static class RoleNames
     public const string LabelPrinter = "LabelPrinter";
 
     /// <summary>
-    /// Counts the warehouse in a stocktake (section 19.66): scans the rolls, bags and pallets
-    /// in an open count. Changes nothing in stock — the administrator reviews and applies.
+    /// Counts the warehouse in a stocktake (section 19.66): scans the rolls, bags, pallets
+    /// and recycle containers in an open count. Changes nothing in stock — the administrator reviews and applies.
     /// </summary>
     public const string Stocktaker = "Stocktaker";
 

@@ -72,13 +72,23 @@ export function ContainerTable({
             </td>
             <td className="px-4 py-3 whitespace-nowrap text-ink-soft">
               {showShift
-                ? `${c.shiftName} · ${formatDate(c.productionDate)}`
+                ? `${
+                    c.stocktakeNumber === null
+                      ? c.shiftName
+                      : `${t('stocktake.title')} ${String(c.stocktakeNumber)}`
+                  } · ${formatDate(c.productionDate)}`
                 : formatMoment(c.recordedAt)}
             </td>
             <td className="px-4 py-3 text-ink-soft">
               {c.recordedByName}
               {c.notes !== null && (
                 <span className="block text-xs text-ink-muted">{c.notes}</span>
+              )}
+              {c.stocktakeChange !== 0 && (
+                <span className="block text-xs text-ink-muted">
+                  {t('recycler.stocktakeChange')} {c.stocktakeChange > 0 ? '+' : '−'}
+                  {Math.abs(c.stocktakeChange)} kg
+                </span>
               )}
               {c.editedByName !== null && c.editedAt !== null && (
                 <span className="block text-xs text-ink-muted">

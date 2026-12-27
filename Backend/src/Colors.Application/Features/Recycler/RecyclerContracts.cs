@@ -34,7 +34,12 @@ public sealed record RecycledContainerDto(
     DateTimeOffset? EditedAt,
     // The material its weight is stocked as: white, black, or the general one (19.72).
     int? MaterialId = null,
-    string? MaterialName = null);
+    string? MaterialName = null,
+    // Given its label at a stocktake, having had none (section 19.75): the stocktake's
+    // number. The line and shift above then name the stocktake, and the date its day.
+    int? StocktakeNumber = null,
+    // What stocktakes have added to it, or taken off.
+    decimal StocktakeChange = 0m);
 
 /// <summary>A material the recycler fills: one colour's own, or the one for the rest (section 19.72).</summary>
 public sealed record RecycledPileDto(int? ColorId, string Name);

@@ -661,7 +661,6 @@ export const ar: Record<TranslationKey, string> = {
   'inventory.rawMaterials': 'المواد الخام',
   'inventory.packingMaterials': 'مواد التغليف',
   'inventory.recycledTab': 'مواد معاد تدويرها',
-  'inventory.byColour': 'حسب اللون ←',
   'inventory.belowMinimum': 'أقل من الحد الأدنى',
   'inventory.allMaterials': 'كل المواد',
   'inventory.history': 'السجل',
@@ -1141,7 +1140,7 @@ export const ar: Record<TranslationKey, string> = {
   'refusal.inventory.recycledFromRecycler':
     '{0} تأتي من آلة إعادة التدوير، في حاويات بملصقات. سجّلها في شاشة إعادة التدوير.',
   'refusal.inventory.recycledByContainer':
-    '{0} تُعدّ بحاوياتها. صحّح وزن الحاوية في شاشة إعادة التدوير.',
+    '{0} تُعدّ بحاوياتها أثناء الجرد. امسحها في شاشة الجرد.',
   'refusal.roll.notFound': 'هذا الرول غير موجود.',
   'refusal.shift.activeLine': 'كل خط يجب أن يكون خط إنتاج مفعّلاً.',
   'refusal.shift.alreadyClosed': 'هذه الوردية مغلقة مسبقاً.',
@@ -1457,7 +1456,7 @@ export const ar: Record<TranslationKey, string> = {
   'nav.stocktaking': 'الجرد',
   'page.stocktaking.title': 'الجرد',
   'page.stocktaking.subtitle':
-    'عُدّ الرولات والأكياس والمشاتيح في المستودع، ثم صحّح النظام.',
+    'عُدّ الرولات والأكياس والمشاتيح وحاويات المواد المعاد تدويرها في المستودع، ثم صحّح النظام.',
   'status.pallet.writtenOff': 'مشطوب',
   'status.roll.writtenOff': 'مشطوب',
   'stocktake.start': 'ابدأ جرداً',
@@ -1472,7 +1471,7 @@ export const ar: Record<TranslationKey, string> = {
   'stocktake.pallets': 'المشاتيح',
   'stocktake.unknown': 'ملصقات غير معروفة',
   'stocktake.recountStarted': 'إعادة عد',
-  'stocktake.unknownLabel': 'لا يوجد رول أو كيس أو مشتاح بهذا الملصق',
+  'stocktake.unknownLabel': 'لا يوجد شيء في النظام بهذا الملصق',
   'stocktake.counted': 'تم عدّه',
   'stocktake.on': 'على',
   'stocktake.recountingNow': 'إعادة عد',
@@ -1480,7 +1479,8 @@ export const ar: Record<TranslationKey, string> = {
   'stocktake.finishRecount': 'إنهاء إعادة العد',
   'stocktake.scanPalletToRecount': 'امسح المشتاح لإعادة عدّه',
   'stocktake.scanBagsOn': 'امسح الأكياس على',
-  'stocktake.scanAnything': 'امسح رولاً أو كيساً منفرداً أو مشتاحاً',
+  'stocktake.scanAnything':
+    'امسح رولاً أو كيساً منفرداً أو مشتاحاً أو حاوية مواد معاد تدويرها',
   'stocktake.recountPallet': 'إعادة عد مشتاح',
   'stocktake.review': 'مراجعة الفروقات',
   'stocktake.cancel': 'إلغاء الجرد',
@@ -1500,9 +1500,9 @@ export const ar: Record<TranslationKey, string> = {
   'stocktake.group.movedNote': 'عُثر عليه منفرداً أو على مشتاح غير الذي يذكره النظام.',
   'stocktake.group.attention': 'للمراجعة — لا يتغير',
   'stocktake.group.attentionNote':
-    'مُسح، لكنه ملغى أو مُتلف أو في الثيرمو أو على مشتاح لمنتج آخر. يجب أن يراجعه أحد.',
+    'مُسح، لكنه ملغى أو مُتلف أو في الثيرمو أو على مشتاح لمنتج آخر، أو حاوية يقول النظام إنها فارغة. يجب أن يراجعه أحد.',
   'stocktake.group.unknown': 'ملصقات غير معروفة — لا تتغير',
-  'stocktake.group.unknownNote': 'لا يوجد رول أو كيس أو مشتاح في النظام بهذه الملصقات.',
+  'stocktake.group.unknownNote': 'لا يوجد شيء في النظام بهذه الملصقات.',
   'stocktake.working': 'مقارنة العد بالنظام…',
   'stocktake.expectedNote': 'الممسوح / الموجود في المستودع حسب النظام.',
   'stocktake.noDifferences': 'لا فروقات — المستودع يطابق النظام.',
@@ -1527,8 +1527,6 @@ export const ar: Record<TranslationKey, string> = {
     'هناك وردية مفتوحة. اجرد المستودع بين الورديات، بعد إغلاقها.',
   'refusal.stocktake.alreadyCounting': 'هناك جرد قيد العد بالفعل. أنهِه أو ألغِه أولاً.',
   'refusal.stocktake.scanEmpty': 'امسح ملصقاً أو اكتب رمزه.',
-  'refusal.stocktake.containerNotCounted':
-    'هذه حاوية مواد معاد تدويرها. الجرد يعدّ الرولات والأكياس والمشاتيح.',
   'refusal.stocktake.notRecounting': 'هذا المشتاح لا يُعاد عدّه.',
   'refusal.stocktake.onlyBagsOnPallet':
     'تُعدّ الأكياس فقط على المشتاح. أنهِ إعادة العد لمسح غيرها.',
@@ -1618,4 +1616,31 @@ export const ar: Record<TranslationKey, string> = {
     '{0} لا يسجّل الضغط والحرارة والسرعة وسرعة الشد. هي تخص الخط الذي ينتج الرولات.',
   'refusal.shift.badExtruderSetting':
     'يجب أن يكون كل من الضغط ومتوسط الحرارة والسرعة وسرعة الشد أكبر من صفر. راجع القيم.',
+  'stocktake.containers': 'حاويات معاد تدويرها',
+  'stocktake.group.weighed': 'وُزنت — وزن غير الذي يذكره النظام',
+  'stocktake.group.weighedNote':
+    'حاويات مواد معاد تدويرها تم وزنها. يصبح المخزون هو الوزن المعدود.',
+  'stocktake.systemSays': 'النظام يقول',
+  'stocktake.weighed': 'الوزن الفعلي (كغم)',
+  'stocktake.saveWeight': 'حفظ الوزن',
+  'stocktake.weigh': 'الوزن',
+  'stocktake.weighHint': 'تم عدّها. اكتب وزناً فقط إذا وُزنت وكان الوزن مختلفاً.',
+  'stocktake.weighEmpty': 'النظام يقول إنها فارغة. زِنها، وإلا فلن تُحسب.',
+  'stocktake.newContainer': 'حاوية بلا ملصق',
+  'stocktake.newContainerNote':
+    'للمواد المعاد تدويرها التي لا ملصق عليها. تحصل على رمز وملصق يوضع عليها، وتدخل المخزون عند تطبيق الجرد.',
+  'stocktake.addContainer': 'عُدّها واطبع ملصقها',
+  'stocktake.recycledNote':
+    'بعد تطبيق كل ما يلي، يصبح المخزون هو ما في الحاويات المعدودة.',
+  'stocktake.inInventory': 'في المخزون الآن',
+  'stocktake.inCounted': 'في الحاويات المعدودة',
+  'recycler.stocktakeChange': 'الجرد:',
+  'trace.foundAtStocktake': 'وُجدت بلا ملصق في الجرد',
+  'inventory.inContainers': 'في',
+  'inventory.inNoContainer': 'ليست في أي حاوية',
+  'refusal.recycler.stillCounting': 'هذه الحاوية قيد العد في جرد. غيّر وزنها هناك.',
+  'refusal.recycler.belowCounted':
+    '{0} كغم من هذه الحاوية صُرفت أو خُصمت في جرد. لا يمكن أن يكون وزنها أقل.',
+  'refusal.stocktake.onlyContainersWeighed': 'تُوزن حاويات المواد المعاد تدويرها فقط.',
+  'refusal.stocktake.weightBelowZero': 'لا يمكن أن يكون وزن الحاوية أقل من صفر.',
 };

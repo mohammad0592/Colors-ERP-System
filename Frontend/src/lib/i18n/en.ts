@@ -666,7 +666,6 @@ export const en = {
   'inventory.rawMaterials': 'Raw materials',
   'inventory.packingMaterials': 'Packing materials',
   'inventory.recycledTab': 'Recycled material',
-  'inventory.byColour': 'by colour →',
   'inventory.belowMinimum': 'Below minimum',
   'inventory.allMaterials': 'All materials',
   'inventory.history': 'History',
@@ -1167,7 +1166,7 @@ export const en = {
   'refusal.inventory.recycledFromRecycler':
     '{0} comes from the recycler, in labelled containers. Record it on the Recycler screen.',
   'refusal.inventory.recycledByContainer':
-    "{0} is counted by its containers. Correct a container's weight on the Recycler screen.",
+    '{0} is counted by its containers, in a stocktake. Scan them on the Stocktaking screen.',
   'refusal.roll.notFound': 'This roll does not exist.',
   'refusal.shift.activeLine': 'Every line must be an active production line.',
   'refusal.shift.alreadyClosed': 'This shift is already closed.',
@@ -1500,7 +1499,7 @@ export const en = {
   'nav.stocktaking': 'Stocktaking',
   'page.stocktaking.title': 'Stocktaking',
   'page.stocktaking.subtitle':
-    'Count the rolls, bags and pallets in the warehouse, then put the system right.',
+    'Count the rolls, bags, pallets and recycle containers in the warehouse, then put the system right.',
   'status.pallet.writtenOff': 'Written off',
   'status.roll.writtenOff': 'Written off',
   'stocktake.start': 'Start a stocktake',
@@ -1516,7 +1515,7 @@ export const en = {
   'stocktake.pallets': 'Pallets',
   'stocktake.unknown': 'Unknown labels',
   'stocktake.recountStarted': 'Recounting',
-  'stocktake.unknownLabel': 'no roll, bag or pallet has this label',
+  'stocktake.unknownLabel': 'nothing in the system has this label',
   'stocktake.counted': 'counted',
   'stocktake.on': 'on',
   'stocktake.recountingNow': 'Recounting',
@@ -1524,7 +1523,7 @@ export const en = {
   'stocktake.finishRecount': 'Finish recount',
   'stocktake.scanPalletToRecount': 'Scan the pallet to recount',
   'stocktake.scanBagsOn': 'Scan the bags on',
-  'stocktake.scanAnything': 'Scan a roll, a loose bag or a pallet',
+  'stocktake.scanAnything': 'Scan a roll, a loose bag, a pallet or a recycle container',
   'stocktake.recountPallet': 'Recount a pallet',
   'stocktake.review': 'Review differences',
   'stocktake.cancel': 'Cancel stocktake',
@@ -1545,9 +1544,9 @@ export const en = {
   'stocktake.group.movedNote': 'Found loose or on another pallet than the system says.',
   'stocktake.group.attention': 'To look at — not changed',
   'stocktake.group.attentionNote':
-    'Scanned, but cancelled, scrapped, in the thermo or on a pallet of another product. Someone should look at these.',
+    'Scanned, but cancelled, scrapped, in the thermo, on a pallet of another product, or a container the system says is empty. Someone should look at these.',
   'stocktake.group.unknown': 'Unknown labels — not changed',
-  'stocktake.group.unknownNote': 'No roll, bag or pallet in the system has these labels.',
+  'stocktake.group.unknownNote': 'Nothing in the system has these labels.',
   'stocktake.working': 'Comparing the count with the system…',
   'stocktake.expectedNote': 'Scanned / in the warehouse according to the system.',
   'stocktake.noDifferences': 'No differences — the warehouse matches the system.',
@@ -1573,8 +1572,6 @@ export const en = {
   'refusal.stocktake.alreadyCounting':
     'A stocktake is already being counted. Finish or cancel it first.',
   'refusal.stocktake.scanEmpty': 'Scan a label, or type its code.',
-  'refusal.stocktake.containerNotCounted':
-    'That is a container of recycled material. The stocktake counts rolls, bags and pallets.',
   'refusal.stocktake.notRecounting': 'That pallet is not being recounted.',
   'refusal.stocktake.onlyBagsOnPallet':
     'Only bags are counted onto a pallet. Finish the recount to scan anything else.',
@@ -1668,6 +1665,36 @@ export const en = {
     '{0} does not record pressure, heat, speed and tension speed. They belong to the line that makes the rolls.',
   'refusal.shift.badExtruderSetting':
     'Pressure, average heat, speed and tension speed must each be above zero. Check the figures.',
+  'stocktake.containers': 'Recycle containers',
+  'stocktake.group.weighed': 'Weighed — another weight than the system says',
+  'stocktake.group.weighedNote':
+    'Recycle containers that were weighed. The stock becomes the weight counted.',
+  'stocktake.systemSays': 'the system says',
+  'stocktake.weighed': 'What it weighed (kg)',
+  'stocktake.saveWeight': 'Save the weight',
+  'stocktake.weigh': 'Weight',
+  'stocktake.weighHint':
+    'It is counted already. Type a weight only if it was weighed and is different.',
+  'stocktake.weighEmpty': 'The system says it is empty. Weigh it, or it is not counted.',
+  'stocktake.newContainer': 'Container with no label',
+  'stocktake.newContainerNote':
+    'For recycled material that has no label. It gets a code and a label to stick on it, and joins the stock when the stocktake is applied.',
+  'stocktake.addContainer': 'Count it and print its label',
+  'stocktake.recycledNote':
+    'Once everything below is applied, Inventory says what the counted containers hold.',
+  'stocktake.inInventory': 'In Inventory now',
+  'stocktake.inCounted': 'In the counted containers',
+  'recycler.stocktakeChange': 'Stocktaking:',
+  'trace.foundAtStocktake': 'Found with no label at Stocktake',
+  'inventory.inContainers': 'in',
+  'inventory.inNoContainer': 'in no container',
+  'refusal.recycler.stillCounting':
+    'This container is being counted in a stocktake. Change its weight there.',
+  'refusal.recycler.belowCounted':
+    '{0} kg of this container was issued or taken off at a stocktake. Its weight cannot be less.',
+  'refusal.stocktake.onlyContainersWeighed':
+    'Only a container of recycled material is weighed.',
+  'refusal.stocktake.weightBelowZero': 'A container cannot weigh less than nothing.',
 } as const;
 
 /** Every key the screens may ask for. */

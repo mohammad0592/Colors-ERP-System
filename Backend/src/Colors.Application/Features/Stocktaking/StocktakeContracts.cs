@@ -2,8 +2,9 @@ using Colors.Application.Common.Models;
 
 namespace Colors.Application.Features.Stocktaking;
 
-// Counting the warehouse's rolls, bags and pallets (specification section 19.66): the
-// warehouse is scanned, the differences reviewed, then applied at once.
+// Counting the warehouse's rolls, bags and pallets (specification section 19.66), and its
+// containers of recycled material (section 19.75): the warehouse is scanned, the
+// differences reviewed, then applied at once.
 
 /// <summary>A stocktake in the list.</summary>
 public sealed record StocktakeSummaryDto(
@@ -21,7 +22,7 @@ public sealed record StocktakeSummaryDto(
 public sealed record StocktakeScanDto(
     int Id,
     string Value,
-    // "Roll", "Bag", "Pallet"; null for a label the system does not know.
+    // "Roll", "Bag", "Pallet", "Container"; null for a label the system does not know.
     string? Kind,
     // The roll code, or the label; and what it is.
     string Code,
@@ -30,7 +31,12 @@ public sealed record StocktakeScanDto(
     bool IsRecount,
     string? RecountOfPallet,
     string ScannedByName,
-    DateTimeOffset ScannedAt);
+    DateTimeOffset ScannedAt,
+    // A container's: what the system says is in it, what it weighed if it was weighed, and
+    // whether this stocktake gave it its label.
+    decimal? SystemWeight = null,
+    decimal? CountedWeight = null,
+    bool IsNewContainer = false);
 
 /// <summary>A stocktake with its running counts and its latest scans.</summary>
 public sealed record StocktakeDto(
@@ -50,12 +56,22 @@ public sealed record StocktakeDto(
     // Pallets whose bags are being counted one by one, with how many so far.
     IReadOnlyList<StocktakeRecountDto> Recounts,
     // Once applied: what it changed.
-    IReadOnlyList<StocktakeChangeDto> Changes);
+    IReadOnlyList<StocktakeChangeDto> Changes,
+    int ContainersScanned = 0);
 
 public sealed record StocktakeRecountDto(int PalletId, string PalletCode, int BagsScanned, int BagsRecorded);
 
 /// <summary>What was scanned or typed. A bag with a pallet named is counted onto that pallet.</summary>
 public sealed record StocktakeScanRequest(string Value, int? RecountPalletId = null);
+
+/// <summary>What a scanned container weighed. Null takes the weight back: it was only scanned.</summary>
+public sealed record StocktakeWeightRequest(decimal? Weight);
+
+/// <summary>
+/// Recycled material found in the store with no label on it (section 19.75): its colour and
+/// weight. It is given a container's code, to be printed and stuck on.
+/// </summary>
+public sealed record StocktakeContainerRequest(int ColorId, decimal Weight, int UtcOffsetMinutes = 0);
 
 /// <summary>
 /// One difference the review found (section 19.66). <c>Key</c> names it when applying, to
@@ -64,7 +80,7 @@ public sealed record StocktakeScanRequest(string Value, int? RecountPalletId = n
 /// </summary>
 public sealed record StocktakeReviewLineDto(
     string Key,
-    // "Missing", "Found", "Moved", "Attention", "Unknown"
+    // "Missing", "Found", "Moved", "Weighed", "Attention", "Unknown"
     string Group,
     string Kind,
     string Code,
@@ -83,7 +99,16 @@ public sealed record StocktakeReviewDto(
     int RollsScanned,
     int BagsScanned,
     int PalletsScanned,
-    IReadOnlyList<StocktakeReviewLineDto> Lines);
+    IReadOnlyList<StocktakeReviewLineDto> Lines,
+    int ContainersExpected,
+    int ContainersScanned,
+    IReadOnlyList<StocktakeRecycledDto> Recycled);
+
+/// <summary>
+/// One recycled material: what Inventory says of it now, and what the containers counted
+/// hold — which is what Inventory will say once every line of it is applied (section 19.75).
+/// </summary>
+public sealed record StocktakeRecycledDto(string Code, string Name, decimal InStock, decimal Counted);
 
 /// <summary>Applies the review, less the lines left out by key.</summary>
 public sealed record ApplyStocktakeRequest(IReadOnlyList<string>? Excluded);
@@ -110,6 +135,23 @@ public interface IStocktakeService
     Task<Result<StocktakeScanDto>> ScanAsync(
         int id,
         StocktakeScanRequest request,
+        int userId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Writes down what a scanned container weighed. Changes nothing in stock.</summary>
+    Task<Result<StocktakeScanDto>> SetWeightAsync(
+        int id,
+        int scanId,
+        StocktakeWeightRequest request,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Gives recycled material found without a label a container and its code, counted. It
+    /// joins the stock when the stocktake is applied, and is gone if it is cancelled.
+    /// </summary>
+    Task<Result<StocktakeScanDto>> AddContainerAsync(
+        int id,
+        StocktakeContainerRequest request,
         int userId,
         CancellationToken cancellationToken = default);
 

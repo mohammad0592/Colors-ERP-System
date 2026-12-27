@@ -17,7 +17,11 @@ public class StocktakeChange
 
     public StocktakeChangeKind Kind { get; set; }
 
-    public BarcodeObjectType ObjectType { get; set; }
+    /// <summary>
+    /// Null for recycled stock that was in no container (section 19.75): that is a material's
+    /// figure in the store, not a thing with a label, and <see cref="ObjectId"/> names the material.
+    /// </summary>
+    public BarcodeObjectType? ObjectType { get; set; }
 
     public int ObjectId { get; set; }
 

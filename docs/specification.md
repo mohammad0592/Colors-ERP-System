@@ -1831,7 +1831,7 @@ The operators do **not** get this screen. Each of them gets a small screen showi
 
 ## 19. The next round
 
-Seventy-four changes, from watching the factory use the system. They are written here rather
+Seventy-five changes, from watching the factory use the system. They are written here rather
 than kept in a message so none of them is lost, and so the decisions behind them are
 recorded next to the rules they change.
 
@@ -3268,7 +3268,7 @@ weight cannot be made less than what has already been issued out of it.
 
 **Never by hand.** Recycled material is no longer received on the Receive screen nor counted
 with a stock count: either would change the store without changing any container, and the
-two would stop agreeing.
+two would stop agreeing. It is counted in a stocktake, container by container (19.75).
 
 **Before containers.** The recycler's earlier records stay as what those shifts produced —
 no colour, no code, nothing left in them. The loose recycled stock from before was in no
@@ -3734,7 +3734,8 @@ pallets sent out with nobody dispatching them, bags never scanned onto a pallet 
 left, rolls formed without being put into the thermo. A **stocktake** puts it right by
 counting what is really in the warehouse.
 
-**Three steps, and only the last changes anything.**
+**Three steps, and only the last changes anything.** *(Since 19.75 the containers of recycled
+material are counted too.)*
 
 1. **Count.** The administrator opens a stocktake on the **Stocktaking** screen (under
    Operations). Everyone counting scans every roll, loose bag and pallet in the warehouse,
@@ -3963,7 +3964,7 @@ and how much black, and each is always what its own containers have left in them
 containers goes to the two new materials, by adjustments both ledgers show. A material the
 factory had already added by hand under one of these codes is kept as it was typed; and if that
 is RECYCLE or RECYCLE W with stock on it, its colour stays in Recycled Material, since loose
-stock is in no container and could never be issued.
+stock is in no container and could never be issued. *(Joined to its colour since 19.75.)*
 
 **Columns added:** `Materials.RecycledColorId`, `RecycledContainers.MaterialId`.
 
@@ -4030,6 +4031,54 @@ without one until the factory says.
 
 **Columns added:** `ShiftLines.ExtruderPressure`, `ExtruderAverageHeat`, `ExtruderSpeed`,
 `ExtruderTensionSpeed`.
+
+### 19.75 Recycle containers counted in the stocktake, and the stock with them
+
+**Built.** RECYCLE, RECYCLE W and Recycled Material in **Inventory** are what the recycler's
+containers hold, and a **stocktake** (19.66) is where that is counted. Before, a stocktake refused
+a container, and nothing could put the figure right when a container was missing.
+
+**Counting.** Containers are scanned with the rolls, bags and pallets.
+
+- **Scanned**, a container is there with the weight the system has. If it was weighed and is
+  different, the real weight is typed.
+- **Empty in the system** but standing there full: it has to be weighed. Only scanned, it is shown
+  *to look at* and nothing changes.
+- **With no label:** *Container with no label* asks its colour and weight, gives it a code and
+  opens its label to be stuck on. It joins the stock when the stocktake is applied; if the scan is
+  taken back, the line unticked or the stocktake cancelled, it is gone and its label stops working.
+
+**Reviewing.** A table shows, for each recycled material, **what Inventory says now** and **what the
+counted containers hold**. The differences are listed and ticked like the rest:
+
+| Found | Applying it |
+|---|---|
+| Container not scanned | written off: nothing left in it, and its weight leaves the stock |
+| Another weight | the container and the stock take the weight counted |
+| Empty in the system, weighed | back in stock with that weight |
+| No label | joins the stock |
+| **Stock in no container** | taken off the stock |
+
+*Stock in no container* is what a material's figure holds beyond all its containers: typed in by
+hand, or from before containers. No ticket can take from it. What of it is really in the store is
+given a container during the count.
+
+Applied with every line ticked, Inventory says exactly what the counted containers hold. **Each
+change is a movement of its own** in the ledger, naming the container and the stocktake.
+
+**What the recycler made stays as it was.** A container keeps the weight it was filled with, which
+the reports read; what stocktakes added or took off is kept beside it and shown on the container.
+
+**In Inventory**, each recycled material says how many containers it is in, which opens them, and
+how much of it is **in no container**. Raw and packing materials keep the *Stock count* button.
+
+**RECYCLE and RECYCLE W added by hand** with stock on them had been left apart from their
+containers (19.72). They are joined to them by the migration: what is in the white and black
+containers moves to them from Recycled Material, and the stock they had stays, shown as in no
+container, until the next stocktake. From then on they are issued by scanning containers only.
+
+**Columns added:** `RecycledContainers.CountedAtStocktakeId`, `RecycledContainers.StocktakeChange`,
+`StocktakeScans.CountedWeight`. `StocktakeChanges.ObjectType` may be empty, for stock in no container.
 
 ---
 

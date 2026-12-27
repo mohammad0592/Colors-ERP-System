@@ -669,7 +669,9 @@ public class ProducedStockService(ColorsDbContext db) : IProducedStockService
             return Gone(barcode);
         }
 
-        var report = (container.ShiftLine ?? container.ReturnedFromTicket!.ShiftLine).ShiftReport;
+        // One a stocktake gave its label belongs to no shift (section 19.75): the label then
+        // carries its day alone.
+        var report = (container.ShiftLine ?? container.ReturnedFromTicket?.ShiftLine)?.ShiftReport;
 
         return Result<BarcodeLabelDto>.Success(new BarcodeLabelDto(
             barcode,
@@ -682,8 +684,10 @@ public class ProducedStockService(ColorsDbContext db) : IProducedStockService
             null,
             container.RemainingWeight > 0 ? container.RemainingWeight : container.Weight,
             null,
-            report.Shift.Name,
-            report.ProductionDate,
+            report?.Shift.Name,
+            report?.ProductionDate
+                ?? ContainerCode.DayOf(barcode)
+                ?? DateOnly.FromDateTime(container.RecordedAt.UtcDateTime),
             container.RecordedAt,
             null,
             null));

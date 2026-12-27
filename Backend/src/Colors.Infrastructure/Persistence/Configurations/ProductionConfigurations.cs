@@ -374,21 +374,23 @@ public class RecycledContainerConfiguration : IEntityTypeConfiguration<RecycledC
             // nothing is written (specification section 11).
             t.HasCheckConstraint("ck_recycled_containers_weight_positive", "\"Weight\" > 0");
 
-            // What is left in it is never below nothing and never more than went in: the
-            // last guard against two tablets issuing the same container at once
+            // What is left in it is never below nothing and never more than went in, or was
+            // counted into it at a stocktake: the last guard against two tablets issuing the same container at once
             // (section 19.48).
             t.HasCheckConstraint(
                 "ck_recycled_containers_remaining",
-                "\"RemainingWeight\" >= 0 AND \"RemainingWeight\" <= \"Weight\"");
+                "\"RemainingWeight\" >= 0 AND \"RemainingWeight\" <= \"Weight\" + \"StocktakeChange\"");
 
-            // Filled by the recycler, or left over from a ticket — one or the other.
+            // Filled by the recycler, left over from a ticket, or found at a stocktake — one
+            // of the three.
             t.HasCheckConstraint(
                 "ck_recycled_containers_one_source",
-                "(\"ShiftLineId\" IS NULL) <> (\"ReturnedFromTicketId\" IS NULL)");
+                "num_nonnulls(\"ShiftLineId\", \"ReturnedFromTicketId\", \"CountedAtStocktakeId\") = 1");
         });
 
         builder.Property(e => e.Weight).HasPrecision(18, 3);
         builder.Property(e => e.RemainingWeight).HasPrecision(18, 3);
+        builder.Property(e => e.StocktakeChange).HasPrecision(18, 3);
         builder.Property(e => e.Notes).HasMaxLength(500);
         builder.Ignore(e => e.Taken);
 
@@ -408,6 +410,11 @@ public class RecycledContainerConfiguration : IEntityTypeConfiguration<RecycledC
         builder.HasOne(e => e.ReturnedFromTicket)
             .WithMany()
             .HasForeignKey(e => e.ReturnedFromTicketId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne(e => e.CountedAtStocktake)
+            .WithMany()
+            .HasForeignKey(e => e.CountedAtStocktakeId)
             .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasOne(e => e.Material)

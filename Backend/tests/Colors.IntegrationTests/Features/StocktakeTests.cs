@@ -7,6 +7,7 @@ using Colors.Domain.Entities.Recipes;
 using Colors.Domain.Enums;
 using Colors.Infrastructure.Persistence;
 using Colors.Infrastructure.Services.Barcodes;
+using Colors.Infrastructure.Services.Inventory;
 using Colors.Infrastructure.Services.Pallets;
 using Colors.Infrastructure.Services.Production;
 using Colors.Infrastructure.Services.ShiftReports;
@@ -37,7 +38,7 @@ public sealed class StocktakeDatabaseCollection : ICollectionFixture<DatabaseFix
 public class StocktakeTests(DatabaseFixture fixture)
 {
     private static StocktakeService Stocktakes(ColorsDbContext db) =>
-        new(db, TimeProvider.System, NullLogger<StocktakeService>.Instance);
+        new(db, new StockLedger(db, TimeProvider.System), TimeProvider.System, NullLogger<StocktakeService>.Instance);
 
     private static ShiftReportService Shifts(ColorsDbContext db) =>
         new(db, TimeProvider.System, NullLogger<ShiftReportService>.Instance);
@@ -154,7 +155,7 @@ public class StocktakeTests(DatabaseFixture fixture)
                 new OpenShiftReportRequest(day, shift.Id, ids.UserId, lines), ids.UserId);
             Assert.Equal("shift.stocktakeCounting", opened.MessageCode);
 
-            // A container, or a label the system does not know.
+            // A label the system does not know.
             var unknown = await ScanAsync(db, started.Value!.Id, "NOT-A-LABEL-1", ids.UserId);
             Assert.Null(unknown.Kind);
             var review = (await service.ReviewAsync(started.Value.Id)).Value!;

@@ -3,7 +3,8 @@ using Colors.Domain.Enums;
 namespace Colors.Domain.Entities.Stocktaking;
 
 /// <summary>
-/// A count of the rolls, bags and pallets in the warehouse (specification section 19.66).
+/// A count of the rolls, bags and pallets in the warehouse (specification section 19.66),
+/// and of the containers of recycled material (section 19.75).
 ///
 /// The system had drifted from the floor while it was being tried out: pallets sent out
 /// with nobody dispatching them, bags never put on a pallet, rolls formed without being

@@ -37,6 +37,7 @@ export function InventoryPage(): ReactElement {
   const queryClient = useQueryClient();
   const { hasRole } = useAuth();
   const canAdjust = hasRole(RoleNames.Administrator, RoleNames.Supervisor);
+  const canCount = hasRole(RoleNames.Administrator, RoleNames.Stocktaker);
   const canReceive = hasRole(
     RoleNames.Administrator,
     RoleNames.InventoryManagerP,
@@ -56,6 +57,8 @@ export function InventoryPage(): ReactElement {
     seesRaw ? 'raw' : seesPacking ? 'packing' : 'Roll',
   );
   const [lowOnly, setLowOnly] = useState(false);
+  // The colour the Recycled material tab opens on.
+  const [recycledColour, setRecycledColour] = useState<number | null>(null);
   const [adjusting, setAdjusting] = useState<MaterialStockDto | null>(null);
   const [historyFor, setHistoryFor] = useState<MaterialStockDto | null>(null);
   // A delivery booked by mistake, taken back out (section 19.27).
@@ -105,6 +108,7 @@ export function InventoryPage(): ReactElement {
     setSection(next);
     setLowOnly(false);
     setHistoryFor(null);
+    setRecycledColour(null);
   }
 
   const tabs: { key: Section; label: string }[] = [
@@ -160,7 +164,7 @@ export function InventoryPage(): ReactElement {
         <ProducedStockTab key={producedKind} kind={producedKind} />
       )}
 
-      {section === 'recycled' && <RecycledStockTab />}
+      {section === 'recycled' && <RecycledStockTab colour={recycledColour} />}
 
       {isMaterials && (
         <>
@@ -221,15 +225,13 @@ export function InventoryPage(): ReactElement {
                         </span>
                       )}
                       {row.isRecycled && (
-                        <button
-                          type="button"
-                          className="ms-2 text-xs font-medium text-brand-700 hover:underline"
-                          onClick={() => {
+                        <RecycledIn
+                          row={row}
+                          onOpen={() => {
                             show('recycled');
+                            setRecycledColour(row.recycledColorId);
                           }}
-                        >
-                          {t('inventory.byColour')}
-                        </button>
+                        />
                       )}
                     </td>
                     <td className="px-4 py-3 text-ink-soft">{row.categoryName}</td>
@@ -250,7 +252,16 @@ export function InventoryPage(): ReactElement {
                             );
                           }}
                         />
-                        {/* Recycled material is counted by its containers (19.48). */}
+                        {/* Recycled material is counted by its containers, in a stocktake
+                            (section 19.75). */}
+                        {row.isRecycled && canCount && (
+                          <Link
+                            to="/stocktaking"
+                            className="flex min-h-9 items-center rounded-control border border-line px-3 text-sm font-medium whitespace-nowrap text-ink-soft transition-colors hover:border-brand-200 hover:bg-brand-50 hover:text-brand-700"
+                          >
+                            {t('nav.stocktaking')}
+                          </Link>
+                        )}
                         {canAdjust && !row.isRecycled && (
                           <Action
                             label={t('inventory.stockCount')}
@@ -410,6 +421,37 @@ export function InventoryPage(): ReactElement {
         />
       )}
     </>
+  );
+}
+
+/**
+ * What a recycled material's figure is made of: its containers (section 19.75). Stock in no
+ * container cannot be issued, so it is said beside the figure that includes it.
+ */
+function RecycledIn({
+  row,
+  onOpen,
+}: {
+  row: MaterialStockDto;
+  onOpen: () => void;
+}): ReactElement {
+  const { t } = useTranslation();
+  const loose = Math.round((row.currentQuantity - (row.inContainers ?? 0)) * 1000) / 1000;
+
+  return (
+    <span className="mt-0.5 block text-xs font-medium">
+      <button type="button" className="text-brand-700 hover:underline" onClick={onOpen}>
+        {t('inventory.inContainers')} {row.containers ?? 0}{' '}
+        {row.containers === 1
+          ? t('recycler.containerOne')
+          : t('recycler.containersCount')}
+      </button>
+      {loose > 0 && (
+        <span className="mt-1 block w-fit rounded-control bg-warn-soft px-2 py-0.5 text-warn">
+          {loose} {row.baseUnitSymbol} {t('inventory.inNoContainer')}
+        </span>
+      )}
+    </span>
   );
 }
 

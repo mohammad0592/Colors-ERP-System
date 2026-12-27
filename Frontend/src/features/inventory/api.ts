@@ -31,6 +31,13 @@ export interface MaterialStockDto {
    * scanning them, never received or counted by hand.
    */
   isRecycled: boolean;
+  /**
+   * Recycled material only (section 19.75): how much of the stock is in containers, in how
+   * many, and their colour. What is in none is put right by the next stocktake.
+   */
+  inContainers: number | null;
+  containers: number | null;
+  recycledColorId: number | null;
 }
 
 export interface InventoryMovementDto {

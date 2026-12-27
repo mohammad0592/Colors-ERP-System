@@ -8,17 +8,21 @@ import { useTranslation } from '../../hooks/useTranslation';
 import { ApiError } from '../../lib/apiClient';
 import type { TranslationKey } from '../../lib/i18n/en';
 import { RoleNames } from '../../lib/roles';
+import { LabelPrintScreen } from '../labels/LabelPrintScreen';
 import { formatMoment } from '../shifts/shiftFormat';
 import {
   stocktakeApi,
   type ReviewGroup,
   type StocktakeDto,
   type StocktakeReviewLineDto,
+  type StocktakeScanDto,
   type StocktakeSummaryDto,
 } from './api';
+import { ContainerWeight, NewContainerDialog } from './ContainerCounting';
 
 /**
- * Counting the warehouse's rolls, bags and pallets (specification section 19.66).
+ * Counting the warehouse's rolls, bags and pallets (specification section 19.66), and its
+ * containers of recycled material (section 19.75).
  *
  * Three steps, and only the last changes anything. The administrator opens a count
  * between shifts; the stocktakers scan everything in the warehouse — a pallet with its
@@ -212,6 +216,10 @@ function CountPanel({
   const [mode, setMode] = useState<'scan' | 'pickPallet'>('scan');
   const [recounting, setRecounting] = useState<{ id: number; code: string } | null>(null);
   const [last, setLast] = useState<{ ok: boolean; text: string } | null>(null);
+  // The container just scanned, so its weight can be typed while it is on the scale.
+  const [container, setContainer] = useState<StocktakeScanDto | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [printing, setPrinting] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
 
   function refresh(): void {
@@ -225,6 +233,7 @@ function CountPanel({
     }
 
     setBusy(true);
+    setContainer(null);
     try {
       if (mode === 'pickPallet') {
         const recount = await stocktakeApi.recount(stocktake.id, code);
@@ -236,6 +245,7 @@ function CountPanel({
         });
       } else {
         const scan = await stocktakeApi.scan(stocktake.id, code, recounting?.id ?? null);
+        setContainer(scan.kind === 'Container' ? scan : null);
         setLast({
           ok: scan.kind !== null,
           text:
@@ -263,10 +273,11 @@ function CountPanel({
 
   return (
     <>
-      <div className="mb-4 grid gap-3 sm:grid-cols-4">
+      <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-5">
         <Count label={t('term.rolls')} value={stocktake.rollsScanned} />
         <Count label={t('term.bags')} value={stocktake.bagsScanned} />
         <Count label={t('stocktake.pallets')} value={stocktake.palletsScanned} />
+        <Count label={t('stocktake.containers')} value={stocktake.containersScanned} />
         <Count label={t('stocktake.unknown')} value={stocktake.unknownScanned} warn />
       </div>
 
@@ -322,7 +333,34 @@ function CountPanel({
         </p>
       )}
 
+      {container !== null && (
+        <ContainerWeight
+          key={container.id}
+          stocktakeId={stocktake.id}
+          scan={container}
+          onSaved={(saved) => {
+            setContainer(null);
+            setLast({
+              ok: true,
+              text: `${t('recycler.container')} ${saved.code} ${t('stocktake.counted')} · ${weightWords(saved)}`,
+            });
+            refresh();
+          }}
+        />
+      )}
+
       <div className="mb-5 flex flex-wrap gap-2">
+        {recounting === null && mode === 'scan' && (
+          <button
+            type="button"
+            className="min-h-touch rounded-control border border-line px-4 text-sm font-semibold text-ink-soft hover:bg-canvas"
+            onClick={() => {
+              setAdding(true);
+            }}
+          >
+            {t('stocktake.newContainer')}
+          </button>
+        )}
         {recounting === null && (
           <button
             type="button"
@@ -407,13 +445,38 @@ function CountPanel({
                 {scan.isRecount && ` · ${t('stocktake.recounted')}`}
                 {scan.recountOfPallet !== null &&
                   ` · ${t('stocktake.on')} ${scan.recountOfPallet}`}
+                {scan.kind === 'Container' && ` · ${weightWords(scan)}`}
               </span>
+              {scan.kind === 'Container' && (
+                <>
+                  <button
+                    type="button"
+                    className="text-xs font-medium text-brand-700 hover:underline"
+                    onClick={() => {
+                      setLast(null);
+                      setContainer(scan);
+                    }}
+                  >
+                    {t('stocktake.weigh')}
+                  </button>
+                  <button
+                    type="button"
+                    className="text-xs font-medium text-brand-700 hover:underline"
+                    onClick={() => {
+                      setPrinting(scan.code);
+                    }}
+                  >
+                    {t('recycler.label')}
+                  </button>
+                </>
+              )}
               <span className="text-xs text-ink-muted">{scan.scannedByName}</span>
               <button
                 type="button"
                 title={t('stocktake.undoScan')}
                 className="rounded px-2 text-ink-muted hover:bg-bad-soft hover:text-bad"
                 onClick={() => {
+                  setContainer((current) => (current?.id === scan.id ? null : current));
                   void stocktakeApi.removeScan(stocktake.id, scan.id).then(refresh);
                 }}
               >
@@ -422,6 +485,36 @@ function CountPanel({
             </li>
           ))}
         </ul>
+      )}
+
+      {adding && (
+        <NewContainerDialog
+          stocktakeId={stocktake.id}
+          onClose={() => {
+            setAdding(false);
+          }}
+          onAdded={(scan) => {
+            setAdding(false);
+            setContainer(null);
+            setLast({
+              ok: true,
+              text: `${t('recycler.container')} ${scan.code} ${t('stocktake.counted')} · ${weightWords(scan)}`,
+            });
+            // Its label at once, to be stuck on while the man is standing at it.
+            setPrinting(scan.code);
+            refresh();
+          }}
+        />
+      )}
+
+      {printing !== null && (
+        <LabelPrintScreen
+          barcodes={[printing]}
+          headline={printing}
+          onClose={() => {
+            setPrinting(null);
+          }}
+        />
       )}
 
       {confirm !== null && (
@@ -444,6 +537,11 @@ const GROUPS: { group: ReviewGroup; title: TranslationKey; note: TranslationKey 
   },
   { group: 'Found', title: 'stocktake.group.found', note: 'stocktake.group.foundNote' },
   { group: 'Moved', title: 'stocktake.group.moved', note: 'stocktake.group.movedNote' },
+  {
+    group: 'Weighed',
+    title: 'stocktake.group.weighed',
+    note: 'stocktake.group.weighedNote',
+  },
   {
     group: 'Attention',
     title: 'stocktake.group.attention',
@@ -501,6 +599,14 @@ function ReviewPanel({
       await queryClient.invalidateQueries({ queryKey: ['stocktakes'] });
       // Statuses changed across the stock lists.
       void queryClient.invalidateQueries({ queryKey: ['produced-stock'] });
+      for (const key of [
+        'inventory',
+        'inventory-movements',
+        'recycled-stock',
+        'recycled-containers',
+      ]) {
+        void queryClient.invalidateQueries({ queryKey: [key] });
+      }
     } catch (caught) {
       setError(
         caught instanceof ApiError ? caught.message : t('common.somethingWentWrong'),
@@ -526,7 +632,7 @@ function ReviewPanel({
 
   return (
     <>
-      <div className="mb-5 grid gap-3 sm:grid-cols-3">
+      <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Count
           label={t('term.rolls')}
           value={data.rollsScanned}
@@ -538,8 +644,57 @@ function ReviewPanel({
           value={data.palletsScanned}
           of={data.palletsExpected}
         />
+        <Count
+          label={t('stocktake.containers')}
+          value={data.containersScanned}
+          of={data.containersExpected}
+        />
       </div>
       <p className="mb-5 text-xs text-ink-muted">{t('stocktake.expectedNote')}</p>
+
+      {data.recycled.length > 0 && (
+        <section className="mb-6">
+          <h3 className="mb-1 text-sm font-bold text-ink">
+            {t('recycler.recycledMaterial')}
+          </h3>
+          <p className="mb-2 text-xs text-ink-muted">{t('stocktake.recycledNote')}</p>
+          <div className="overflow-x-auto rounded-control border border-line">
+            <table className="w-full text-start text-sm">
+              <thead>
+                <tr className="border-b border-line text-xs text-ink-muted">
+                  <th className="px-3 py-2 text-start font-semibold">
+                    {t('term.material')}
+                  </th>
+                  <th className="px-3 py-2 text-end font-semibold">
+                    {t('stocktake.inInventory')}
+                  </th>
+                  <th className="px-3 py-2 text-end font-semibold">
+                    {t('stocktake.inCounted')}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.recycled.map((material) => (
+                  <tr key={material.code} className="border-b border-line last:border-0">
+                    <td className="px-3 py-2 text-ink-soft">
+                      <span className="font-mono text-xs font-semibold text-ink">
+                        {material.code}
+                      </span>{' '}
+                      {material.name}
+                    </td>
+                    <td className="px-3 py-2 text-end text-ink-muted tabular-nums">
+                      {material.inStock} kg
+                    </td>
+                    <td className="px-3 py-2 text-end font-semibold text-ink tabular-nums">
+                      {material.counted} kg
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
 
       {data.lines.length === 0 && (
         <p className="mb-5 rounded-control border border-s-4 border-ok/30 border-s-ok bg-ok-soft px-4 py-3 text-sm font-medium text-ok">
@@ -605,7 +760,7 @@ function ReviewPanel({
                         )}
                       </td>
                       <td className="px-3 py-2 text-xs font-semibold whitespace-nowrap text-ink-muted">
-                        {line.kind}
+                        {kindWord(line.kind, t)}
                       </td>
                       <td className="px-3 py-2 font-mono text-xs font-semibold whitespace-nowrap text-ink">
                         {line.code}
@@ -714,7 +869,9 @@ function AppliedPanel({
                   <td className="px-3 py-2 text-xs font-semibold text-ink-muted">
                     {change.group}
                   </td>
-                  <td className="px-3 py-2 text-xs text-ink-muted">{change.kind}</td>
+                  <td className="px-3 py-2 text-xs text-ink-muted">
+                    {kindWord(change.kind, t)}
+                  </td>
                   <td className="px-3 py-2 font-mono text-xs font-semibold text-ink">
                     {change.code}
                   </td>
@@ -863,13 +1020,26 @@ function Alert({ children }: { children: string }): ReactElement {
   );
 }
 
-function kindWord(
-  kind: 'Roll' | 'Bag' | 'Pallet',
-  t: (key: TranslationKey) => string,
-): string {
-  return kind === 'Roll'
-    ? t('term.roll')
-    : kind === 'Bag'
-      ? t('term.bag')
-      : t('term.pallet');
+const KINDS: Record<string, TranslationKey> = {
+  Roll: 'term.roll',
+  Bag: 'term.bag',
+  Pallet: 'term.pallet',
+  Container: 'recycler.container',
+  Material: 'term.material',
+  Label: 'recycler.label',
+};
+
+function kindWord(kind: string, t: (key: TranslationKey) => string): string {
+  const key = KINDS[kind];
+  return key === undefined ? kind : t(key);
+}
+
+/** What a container was counted as: "30 kg", or "25 → 24.5 kg" once weighed. */
+function weightWords(scan: StocktakeScanDto): string {
+  if (scan.countedWeight === null || scan.countedWeight === scan.systemWeight) {
+    return `${String(scan.systemWeight ?? 0)} kg`;
+  }
+  return scan.systemWeight === null
+    ? `${String(scan.countedWeight)} kg`
+    : `${String(scan.systemWeight)} → ${String(scan.countedWeight)} kg`;
 }

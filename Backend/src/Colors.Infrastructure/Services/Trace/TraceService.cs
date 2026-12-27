@@ -230,6 +230,7 @@ public class TraceService(ColorsDbContext db) : ITraceService
             .Include(c => c.ShiftLine).ThenInclude(l => l!.ShiftReport).ThenInclude(r => r.Shift)
             .Include(c => c.ReturnedFromTicket).ThenInclude(t => t!.ShiftLine).ThenInclude(l => l.ProductionLine)
             .Include(c => c.ReturnedFromTicket).ThenInclude(t => t!.ShiftLine).ThenInclude(l => l.ShiftReport).ThenInclude(r => r.Shift)
+            .Include(c => c.CountedAtStocktake)
             .AsSplitQuery()
             .FirstOrDefaultAsync(c => c.Id == containerId, cancellationToken);
 
