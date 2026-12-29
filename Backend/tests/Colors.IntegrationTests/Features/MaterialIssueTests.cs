@@ -328,7 +328,7 @@ public class MaterialIssueTests(DatabaseFixture fixture)
     // ---------- corrections (section 19.27) ----------
 
     private static InventoryService NewInventory(ColorsDbContext db) =>
-        new(db, new StockLedger(db, TimeProvider.System), NullLogger<InventoryService>.Instance);
+        new(db, new StockLedger(db, TimeProvider.System), FactoryData.Clock, NullLogger<InventoryService>.Instance);
 
     private static Task<int> LastDeliveryAsync(ColorsDbContext db, int materialId) =>
         db.MaterialInventoryMovements
@@ -356,7 +356,7 @@ public class MaterialIssueTests(DatabaseFixture fixture)
         Assert.Equal("stock.alreadyReversed", twice.MessageCode);
 
         // The list shows the wrong delivery as reversed, beside what reversed it.
-        var movements = (await inventory.GetMovementsAsync(ids.GppsId)).Items;
+        var movements = (await inventory.GetMovementsAsync(new MovementFilter(ids.GppsId))).Items;
         Assert.Contains(movements, m => m.Id == wrong && m.IsReversed);
         Assert.Contains(movements, m => m.ReversesMovementId == wrong);
     }
@@ -422,7 +422,7 @@ public class MaterialIssueTests(DatabaseFixture fixture)
         Assert.All(stock, row => Assert.False(row.IssuedOnTickets));
 
         var moves = await Pages.AllAsync(page =>
-            inventory.GetMovementsAsync(scope: MaterialScope.PackingOnly, page: page));
+            inventory.GetMovementsAsync(new MovementFilter(Scope: MaterialScope.PackingOnly), page));
         Assert.Contains(moves, move => move.MaterialId == ids.LargeBagsId);
         Assert.DoesNotContain(moves, move => move.MaterialId == ids.GppsId);
 

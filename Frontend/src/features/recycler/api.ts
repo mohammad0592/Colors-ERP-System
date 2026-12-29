@@ -91,19 +91,17 @@ export const recyclerApi = {
 
   /** Every container, leftovers too — the store's view, by colour or code. */
   containers: (
-    filter: { inStoreOnly: boolean; colorId: number | null; search: string },
+    filter: {
+      inStoreOnly: boolean;
+      colorId: string;
+      search: string;
+      /** The days they were filled (section 19.78). */
+      from: string | null;
+      to: string | null;
+    },
     after: string | null,
   ): Promise<RecyclerPage> =>
-    apiRequest<RecyclerPage>(
-      `/api/recycler/containers?${pageQuery(
-        {
-          inStoreOnly: filter.inStoreOnly,
-          colorId: filter.colorId,
-          search: filter.search.trim() === '' ? null : filter.search.trim(),
-        },
-        after,
-      )}`,
-    ),
+    apiRequest<RecyclerPage>(`/api/recycler/containers?${pageQuery(filter, after)}`),
 
   stock: (): Promise<RecycledStockDto> =>
     apiRequest<RecycledStockDto>('/api/recycler/stock'),

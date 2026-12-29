@@ -219,7 +219,7 @@ public class ReportsTests(DatabaseFixture fixture)
         await db.SaveChangesAsync();
 
         // Two containers this shift, 175 kg between them (section 19.48).
-        var recycler = new RecyclerService(db, new StockLedger(db, TimeProvider.System), TimeProvider.System);
+        var recycler = new RecyclerService(db, new StockLedger(db, TimeProvider.System), TimeProvider.System, FactoryData.Clock);
         var colour = await TestSequences.ColourAsync(db);
         await recycler.AddAsync(new AddRecycledContainerRequest(shiftLine.Id, colour.Id, 100m, null), ids.UserId);
         await recycler.AddAsync(new AddRecycledContainerRequest(shiftLine.Id, colour.Id, 75m, null), ids.UserId);
@@ -306,7 +306,7 @@ public class ReportsTests(DatabaseFixture fixture)
         var line = await RecyclerLineAsync(db, ids, "RCR1");
         var first = await TestSequences.ColourAsync(db);
         var second = await TestSequences.ColourAsync(db);
-        var recycler = new RecyclerService(db, new StockLedger(db, TimeProvider.System), TimeProvider.System);
+        var recycler = new RecyclerService(db, new StockLedger(db, TimeProvider.System), TimeProvider.System, FactoryData.Clock);
         await recycler.AddAsync(new AddRecycledContainerRequest(line, first.Id, 100m, "Full"), ids.UserId);
         await recycler.AddAsync(new AddRecycledContainerRequest(line, first.Id, 75m, null), ids.UserId);
         await recycler.AddAsync(new AddRecycledContainerRequest(line, second.Id, 20m, null), ids.UserId);

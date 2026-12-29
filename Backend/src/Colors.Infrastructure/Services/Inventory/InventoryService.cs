@@ -1,8 +1,11 @@
-﻿using Colors.Application.Common.Models;
+﻿using System.Globalization;
+using Colors.Application.Common.Models;
 using Colors.Application.Features.Inventory;
 using Colors.Domain.Constants;
+using Colors.Domain.Entities.Inventory;
 using Colors.Infrastructure.Identity;
 using Colors.Infrastructure.Persistence;
+using Colors.Infrastructure.Services.ShiftSchedule;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
@@ -20,6 +23,7 @@ namespace Colors.Infrastructure.Services.Inventory;
 public class InventoryService(
     ColorsDbContext db,
     StockLedger ledger,
+    FactoryClock clock,
     ILogger<InventoryService> logger) : IInventoryService
 {
     public async Task<IReadOnlyList<MaterialStockDto>> GetStockAsync(
@@ -68,7 +72,8 @@ public class InventoryService(
                 r.Material.IsRecycledOutput,
                 r.Material.IsRecycledOutput ? inContainers.GetValueOrDefault(r.Material.Id)?.Weight ?? 0m : null,
                 r.Material.IsRecycledOutput ? inContainers.GetValueOrDefault(r.Material.Id)?.Count ?? 0 : null,
-                r.Material.RecycledColorId))
+                r.Material.RecycledColorId,
+                r.Material.CategoryId))
             .Where(dto => !belowMinimumOnly || dto.IsBelowMinimum)
             .OrderBy(dto => dto.Code)
             .ToList();
@@ -115,20 +120,55 @@ public class InventoryService(
             units.OrderByDescending(u => u.QuantityInBaseUnit).ToList());
     }
 
+    /// <summary>The movements of the materials a person deals with (section 19.37).</summary>
+    private IQueryable<MaterialInventoryMovement> Movements(MaterialScope scope) =>
+        db.MaterialInventoryMovements
+            .Where(m => scope == MaterialScope.All
+                        || m.Material.Category.IssuedOnTickets == (scope == MaterialScope.RawOnly));
+
+    /// <summary>Those of some days, by the factory's clock. No day at an end is no limit there.</summary>
+    private IQueryable<MaterialInventoryMovement> Between(
+        IQueryable<MaterialInventoryMovement> movements,
+        DateOnly? from,
+        DateOnly? to)
+    {
+        if (from is not null)
+        {
+            var start = clock.StartOf(from.Value);
+            movements = movements.Where(m => m.MovementDate >= start);
+        }
+
+        // Up to the start of the day after, so the last day is in, to its last second.
+        if (to is not null && to < DateOnly.MaxValue)
+        {
+            var end = clock.StartOf(to.Value.AddDays(1));
+            movements = movements.Where(m => m.MovementDate < end);
+        }
+
+        return movements;
+    }
+
     public async Task<Page<InventoryMovementDto>> GetMovementsAsync(
-        int? materialId = null,
-        MaterialScope scope = MaterialScope.All,
+        MovementFilter filter,
         PageRequest? page = null,
         CancellationToken cancellationToken = default)
     {
         page ??= new PageRequest();
 
-        var matching = db.MaterialInventoryMovements
+        var matching = Between(Movements(filter.Scope), filter.From, filter.To)
             .Include(m => m.Material).ThenInclude(m => m.BaseUnit)
             .Include(m => m.MovementType)
-            .Where(m => materialId == null || m.MaterialId == materialId)
-            .Where(m => scope == MaterialScope.All
-                        || m.Material.Category.IssuedOnTickets == (scope == MaterialScope.RawOnly));
+            .Where(m => filter.MaterialId == null || m.MaterialId == filter.MaterialId)
+            .Where(m => filter.CategoryId == null || m.Material.CategoryId == filter.CategoryId)
+            .Where(m => filter.MovementTypeId == null || m.MovementTypeId == filter.MovementTypeId)
+            .Where(m => filter.UserId == null || m.UserId == filter.UserId);
+
+        var pattern = SearchPattern.Contains(filter.Search);
+        if (pattern is not null)
+        {
+            matching = matching.Where(m => EF.Functions.ILike(m.Material.Name, pattern)
+                                           || EF.Functions.ILike(m.Material.Code, pattern));
+        }
 
         var total = await matching.CountAsync(cancellationToken);
 
@@ -180,6 +220,143 @@ public class InventoryService(
             .ToList();
 
         return new Page<InventoryMovementDto>(items, next, total);
+    }
+
+    public async Task<MovementChoicesDto> GetMovementChoicesAsync(
+        MaterialScope scope = MaterialScope.All,
+        CancellationToken cancellationToken = default)
+    {
+        var movements = Movements(scope);
+
+        var types = await db.MovementTypes
+            .Where(t => movements.Any(m => m.MovementTypeId == t.Id))
+            .OrderBy(t => t.Id)
+            .Select(t => new FilterChoiceDto(t.Id, t.Name))
+            .ToListAsync(cancellationToken);
+        var users = await db.Set<ApplicationUser>()
+            .Where(u => movements.Any(m => m.UserId == u.Id))
+            .OrderBy(u => u.FullName)
+            .Select(u => new FilterChoiceDto(u.Id, u.FullName))
+            .ToListAsync(cancellationToken);
+        var first = await movements.MinAsync(m => (DateTimeOffset?)m.MovementDate, cancellationToken);
+
+        return new MovementChoicesDto(types, users, first is null ? null : clock.DayOf(first.Value).Year);
+    }
+
+    public async Task<IReadOnlyList<MaterialPeriodDto>> GetPeriodAsync(
+        DateOnly? from,
+        DateOnly? to,
+        MaterialScope scope = MaterialScope.All,
+        CancellationToken cancellationToken = default)
+    {
+        // Worked back from what the store holds now rather than added up from the first
+        // movement: the figure on the shelf is the one people check, so the days before it
+        // are made to lead to it.
+        var materials = await db.Materials
+            .Where(m => m.IsActive)
+            .Where(m => scope == MaterialScope.All
+                        || m.Category.IssuedOnTickets == (scope == MaterialScope.RawOnly))
+            .Select(m => new
+            {
+                m.Id,
+                Now = db.MaterialInventory
+                    .Where(i => i.MaterialId == m.Id)
+                    .Select(i => (decimal?)i.CurrentQuantity)
+                    .FirstOrDefault() ?? 0m,
+            })
+            .ToListAsync(cancellationToken);
+
+        var during = await SumsAsync(Between(Movements(scope), from, to), cancellationToken);
+        // What has moved since, taken off to get back to the last day asked for.
+        var since = to is null || to == DateOnly.MaxValue
+            ? []
+            : await SumsAsync(Between(Movements(scope), to.Value.AddDays(1), null), cancellationToken);
+
+        return materials
+            .Select(m =>
+            {
+                var after = since.GetValueOrDefault(m.Id) ?? new Sums(0m, 0m, 0);
+                var inside = during.GetValueOrDefault(m.Id) ?? new Sums(0m, 0m, 0);
+                return new MaterialPeriodDto(m.Id, inside.EndingAt(m.Now - after.In + after.Out));
+            })
+            .ToList();
+    }
+
+    public async Task<Result<IReadOnlyList<MaterialHistoryRowDto>>> GetHistoryAsync(
+        int materialId,
+        bool byYear = false,
+        DateOnly? from = null,
+        DateOnly? to = null,
+        MaterialScope scope = MaterialScope.All,
+        CancellationToken cancellationToken = default)
+    {
+        var known = await db.Materials.AnyAsync(
+            m => m.Id == materialId
+                 && (scope == MaterialScope.All
+                     || m.Category.IssuedOnTickets == (scope == MaterialScope.RawOnly)),
+            cancellationToken);
+        if (!known)
+        {
+            return Result<IReadOnlyList<MaterialHistoryRowDto>>.Failure(
+                ErrorCode.NotFound, "This material does not exist.");
+        }
+
+        var now = await db.MaterialInventory
+            .Where(i => i.MaterialId == materialId)
+            .Select(i => (decimal?)i.CurrentQuantity)
+            .FirstOrDefaultAsync(cancellationToken) ?? 0m;
+
+        // Three figures of each movement, not the movement: which month one falls in is asked
+        // of the factory's clock, which the database does not know.
+        var moved = await Between(db.MaterialInventoryMovements.Where(m => m.MaterialId == materialId), from, null)
+            .Select(m => new { m.MovementDate, m.MovementType.Direction, m.Quantity })
+            .ToListAsync(cancellationToken);
+
+        var days = moved.Select(m => (Day: clock.DayOf(m.MovementDate), m.Direction, m.Quantity)).ToList();
+
+        // Back from today: each row ends where the one after it began.
+        var closing = now - days
+            .Where(d => to is not null && d.Day > to)
+            .Sum(d => d.Quantity * d.Direction);
+        var rows = new List<MaterialHistoryRowDto>();
+        foreach (var period in days
+                     .Where(d => to is null || d.Day <= to)
+                     .GroupBy(d => d.Day.ToString(byYear ? "yyyy" : "yyyy-MM", CultureInfo.InvariantCulture))
+                     .OrderByDescending(g => g.Key, StringComparer.Ordinal))
+        {
+            var balance = new Sums(
+                    period.Where(d => d.Direction > 0).Sum(d => d.Quantity),
+                    period.Where(d => d.Direction < 0).Sum(d => d.Quantity),
+                    period.Count())
+                .EndingAt(closing);
+            rows.Add(new MaterialHistoryRowDto(period.Key, balance));
+            closing = balance.Opening;
+        }
+
+        return Result<IReadOnlyList<MaterialHistoryRowDto>>.Success(rows);
+    }
+
+    /// <summary>What came in and went out of one material, neither with a sign.</summary>
+    private sealed record Sums(decimal In, decimal Out, int Count)
+    {
+        public StockBalanceDto EndingAt(decimal closing) => new(closing - In + Out, In, Out, closing, Count);
+    }
+
+    private static async Task<Dictionary<int, Sums>> SumsAsync(
+        IQueryable<MaterialInventoryMovement> movements,
+        CancellationToken cancellationToken)
+    {
+        var sums = await movements
+            .GroupBy(m => new { m.MaterialId, m.MovementType.Direction })
+            .Select(g => new { g.Key.MaterialId, g.Key.Direction, Quantity = g.Sum(m => m.Quantity), Count = g.Count() })
+            .ToListAsync(cancellationToken);
+
+        return sums
+            .GroupBy(s => s.MaterialId)
+            .ToDictionary(g => g.Key, g => new Sums(
+                g.Where(s => s.Direction > 0).Sum(s => s.Quantity),
+                g.Where(s => s.Direction < 0).Sum(s => s.Quantity),
+                g.Sum(s => s.Count)));
     }
 
     public async Task<Result<bool>> ReverseDeliveryAsync(

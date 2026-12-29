@@ -28,6 +28,15 @@ export function today(): string {
   return isoDay(new Date());
 }
 
+/** "2026-08-03" to "03/08/2026". Never uses the browser's locale: the order matters. */
+export function formatDate(isoDate: string): string {
+  const parts = isoDate.split('-');
+  if (parts.length !== 3) {
+    return isoDate;
+  }
+  return `${parts[2] ?? ''}/${parts[1] ?? ''}/${parts[0] ?? ''}`;
+}
+
 /**
  * The names of days and months in the language on the screen. The numbers stay 0–9 in
  * Arabic too, as they are everywhere else in the system.

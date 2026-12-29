@@ -1,0 +1,291 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, useLocation } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { LanguageProvider } from '../../lib/i18n/LanguageProvider';
+import type { MaterialStockDto } from './api';
+import { InventoryPage } from './InventoryPage';
+
+const store = vi.hoisted(() => ({
+  stock: vi.fn(),
+  period: vi.fn(),
+  history: vi.fn(),
+  movements: vi.fn(),
+  movementChoices: vi.fn(),
+}));
+const made = vi.hoisted(() => ({ list: vi.fn(), summary: vi.fn(), choices: vi.fn() }));
+vi.mock('./api', () => ({ inventoryApi: store }));
+vi.mock('../labels/api', async (original) => ({
+  ...(await original<object>()),
+  producedStockApi: made,
+}));
+vi.mock('../../hooks/useAuth', () => ({ useAuth: () => ({ hasRole: () => true }) }));
+
+function material(id: number, more: Partial<MaterialStockDto>): MaterialStockDto {
+  return {
+    materialId: id,
+    code: `RM${String(id)}`,
+    name: `Material ${String(id)}`,
+    categoryName: 'Polymer',
+    categoryId: 1,
+    issuedOnTickets: true,
+    baseUnitName: 'Kilogram',
+    baseUnitSymbol: 'kg',
+    currentQuantity: 100,
+    minQuantity: 10,
+    isBelowMinimum: false,
+    lastUpdated: null,
+    weighedWhenIssued: false,
+    isRecycled: false,
+    inContainers: null,
+    containers: null,
+    recycledColorId: null,
+    ...more,
+  };
+}
+
+const none = { opening: 100, in: 0, out: 0, closing: 100, movements: 0 };
+
+function Address(): React.ReactElement {
+  return <output aria-label="address">{useLocation().search}</output>;
+}
+
+function open(at = '/inventory'): ReturnType<typeof userEvent.setup> {
+  render(
+    <QueryClientProvider
+      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+    >
+      <LanguageProvider>
+        <MemoryRouter initialEntries={[at]}>
+          <InventoryPage />
+          <Address />
+        </MemoryRouter>
+      </LanguageProvider>
+    </QueryClientProvider>,
+  );
+  return userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+}
+
+const address = (): string => screen.getByLabelText('address').textContent;
+const names = async (): Promise<string[]> =>
+  within(await screen.findByRole('table', { name: 'Materials' }))
+    .getAllByRole('row')
+    .slice(1)
+    .map((row) => within(row).getAllByRole('cell')[1]?.textContent ?? '');
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: new Date(2026, 11, 29, 10), shouldAdvanceTime: true });
+  Element.prototype.scrollIntoView = vi.fn();
+  store.stock.mockResolvedValue([
+    material(1, { name: 'GPPS' }),
+    material(2, {
+      name: 'Talc',
+      categoryId: 2,
+      categoryName: 'Additive',
+      currentQuantity: 4,
+      isBelowMinimum: true,
+    }),
+    material(3, {
+      name: 'White Masterbatch',
+      categoryId: 2,
+      categoryName: 'Additive',
+      currentQuantity: 0,
+    }),
+    material(9, { name: 'Large Bags', issuedOnTickets: false }),
+  ]);
+  store.period.mockResolvedValue([
+    {
+      materialId: 1,
+      balance: { opening: 60, in: 540, out: 500, closing: 100, movements: 4 },
+    },
+    { materialId: 2, balance: none },
+    { materialId: 3, balance: none },
+  ]);
+  store.history.mockResolvedValue([
+    {
+      period: '2026-12',
+      balance: { opening: 60, in: 540, out: 500, closing: 100, movements: 4 },
+    },
+    {
+      period: '2026-11',
+      balance: { opening: 80, in: 0, out: 20, closing: 60, movements: 1 },
+    },
+  ]);
+  store.movements.mockResolvedValue({ items: [], next: null, total: 0 });
+  store.movementChoices.mockResolvedValue({
+    types: [{ id: 1, name: 'Receive' }],
+    users: [{ id: 7, name: 'Storekeeper' }],
+    firstYear: 2025,
+  });
+  made.list.mockResolvedValue({ items: [], next: null, total: 0 });
+  made.choices.mockResolvedValue({
+    statuses: ['Available', 'Needs test'],
+    types: [{ id: 3, name: 'Absorbent' }],
+    colours: [{ id: 5, name: 'Black' }],
+    shifts: [{ id: 1, name: 'A' }],
+    firstYear: 2026,
+  });
+  const totals = {
+    count: 40,
+    weight: 4000,
+    length: 0,
+    pieces: 0,
+    bags: 0,
+    unweighed: 2,
+  };
+  made.summary.mockResolvedValue({
+    totals,
+    groups: [
+      { key: '3', name: 'Absorbent', totals: { ...totals, count: 30 } },
+      { key: '4', name: 'Normal', totals: { ...totals, count: 10 } },
+    ],
+  });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('the materials in Inventory', () => {
+  it('are searched, and narrowed by category and by how much is left', async () => {
+    const user = open();
+    expect(await names()).toHaveLength(3);
+    expect(screen.getByRole('button', { name: 'Below minimum (1)' })).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText('Category'), 'Additive');
+    expect(await names()).toEqual(['TalcLow', 'White Masterbatch']);
+
+    await user.click(screen.getByRole('button', { name: 'None left (1)' }));
+    expect(await names()).toEqual(['White Masterbatch']);
+
+    await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+    await user.click(screen.getByRole('button', { name: /^All materials/ }));
+    await user.type(screen.getByLabelText('Search material or code'), 'gpp');
+    await waitFor(async () => {
+      expect(await names()).toEqual(['GPPS']);
+    });
+    // The movements under the table are those of the same materials.
+    expect(store.movements).toHaveBeenLastCalledWith(
+      expect.objectContaining({ search: 'gpp', scope: 'RawOnly' }),
+      null,
+    );
+  });
+
+  it('say what each did in the month chosen, and which did not move', async () => {
+    const user = open();
+    await names();
+    await user.click(screen.getByRole('button', { name: 'Month' }));
+
+    const row = await screen.findByRole('row', { name: /GPPS/ });
+    expect(within(row).getByText('+540')).toBeInTheDocument();
+    expect(within(row).getByText('−500')).toBeInTheDocument();
+    expect(store.period).toHaveBeenLastCalledWith('RawOnly', '2026-12-01', '2026-12-31');
+
+    await user.click(await screen.findByRole('button', { name: 'Did not move (2)' }));
+    expect(await names()).toEqual(['TalcLow', 'White Masterbatch']);
+
+    // Back a month; there is none after this one.
+    expect(screen.getByRole('button', { name: 'The one after' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'The one before' }));
+    expect(store.period).toHaveBeenLastCalledWith('RawOnly', '2026-11-01', '2026-11-30');
+
+    // Without days nothing "did not move", so that choice goes with them.
+    await user.click(screen.getByRole('button', { name: 'All time' }));
+    expect(await names()).toHaveLength(3);
+  });
+
+  it('open one month by month, and a month pressed shows its movements', async () => {
+    const user = open('/inventory?period=month.2026-12');
+    await names();
+    await user.click(screen.getByRole('button', { name: 'History — GPPS' }));
+
+    // The whole year, to compare the month with.
+    await waitFor(() => {
+      expect(store.history).toHaveBeenLastCalledWith(
+        1,
+        false,
+        '2026-01-01',
+        '2026-12-31',
+      );
+    });
+    await user.click(await screen.findByRole('button', { name: 'November 2026' }));
+    await waitFor(() => {
+      expect(store.movements).toHaveBeenLastCalledWith(
+        expect.objectContaining({ materialId: 1, from: '2026-11-01', to: '2026-11-30' }),
+        null,
+      );
+    });
+  });
+
+  it('filter their movements by type and by person', async () => {
+    const user = open();
+    await names();
+    await screen.findByRole('option', { name: 'Receive' });
+    await user.selectOptions(screen.getByLabelText('Movement'), 'Receive');
+    await user.selectOptions(screen.getByLabelText('By'), 'Storekeeper');
+    await waitFor(() => {
+      expect(store.movements).toHaveBeenLastCalledWith(
+        expect.objectContaining({ movementTypeId: '1', userId: '7' }),
+        null,
+      );
+    });
+  });
+});
+
+describe('the rolls, bags and pallets in Inventory', () => {
+  it('keep the filters in the address, and the days from tab to tab', async () => {
+    const user = open('/inventory?tab=Roll&period=year.2026&colour=5');
+    await waitFor(() => {
+      expect(made.list).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          kind: 'Roll',
+          colorId: '5',
+          from: '2026-01-01',
+          to: '2026-12-31',
+        }),
+        false,
+        null,
+      );
+    });
+    expect(await screen.findByText('40')).toBeInTheDocument();
+    expect(screen.getByText(/2 not weighed yet/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Bags' }));
+    expect(address()).toBe('?tab=Bag&period=year.2026');
+  });
+
+  it('show the totals by type, and a type pressed opens its list', async () => {
+    const user = open('/inventory?tab=Roll');
+    await user.click(await screen.findByRole('button', { name: 'Totals' }));
+
+    const row = await screen.findByRole('row', { name: /Absorbent/ });
+    expect(within(row).getByText('75')).toBeInTheDocument();
+    await user.click(within(row).getByRole('button', { name: 'Absorbent' }));
+
+    await waitFor(() => {
+      expect(made.list).toHaveBeenLastCalledWith(
+        expect.objectContaining({ typeId: '3' }),
+        false,
+        null,
+      );
+    });
+    expect(screen.queryByRole('table', { name: 'Totals' })).not.toBeInTheDocument();
+  });
+
+  it('ask the age only of what is still in the warehouse', async () => {
+    const user = open('/inventory?tab=Bag');
+    await user.selectOptions(await screen.findByLabelText('Age'), '61-90 days');
+    await waitFor(() => {
+      expect(made.list).toHaveBeenLastCalledWith(
+        expect.objectContaining({ age: '61-90', inStoreOnly: true, status: '' }),
+        false,
+        null,
+      );
+    });
+    expect(screen.getByLabelText('Status')).toHaveDisplayValue('In the warehouse now');
+
+    await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(address()).toBe('?tab=Bag');
+  });
+});

@@ -18,6 +18,21 @@ public sealed class FactoryClock(TimeProvider timeProvider, TimeZoneInfo zone)
     public DateOnly Today => DateOnly.FromDateTime(Now);
 
     /// <summary>
+    /// The moment a factory day starts, in UTC as everything is stored. A movement at 01:00
+    /// on the first of the month belongs to that month, though in UTC it is still the last
+    /// day of the one before.
+    /// </summary>
+    public DateTimeOffset StartOf(DateOnly day)
+    {
+        var midnight = day.ToDateTime(TimeOnly.MinValue);
+        return new DateTimeOffset(midnight, zone.GetUtcOffset(midnight)).ToUniversalTime();
+    }
+
+    /// <summary>The factory day a moment falls on.</summary>
+    public DateOnly DayOf(DateTimeOffset moment) =>
+        DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(moment, zone).DateTime);
+
+    /// <summary>
     /// The zone named in configuration, or the machine's own. An unknown name stops the
     /// API starting, saying which name — far better than shifts opening hours late.
     /// </summary>

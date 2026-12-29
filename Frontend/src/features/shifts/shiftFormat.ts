@@ -1,20 +1,13 @@
 import { today } from '../../lib/dates';
 
+export { formatDate } from '../../lib/dates';
+
 /**
  * Small shared helpers for the shift screens.
  *
  * The factory writes dates day/month/year — that is what the roll codes and the paper
  * forms use — so every date shown here follows the same order.
  */
-
-/** "2026-08-03" to "03/08/2026". Never uses the browser's locale: the order matters. */
-export function formatDate(isoDate: string): string {
-  const parts = isoDate.split('-');
-  if (parts.length !== 3) {
-    return isoDate;
-  }
-  return `${parts[2] ?? ''}/${parts[1] ?? ''}/${parts[0] ?? ''}`;
-}
 
 /**
  * A moment, day and clock time: "06/12/2026, 23:06". `formatDate` is for a bare day

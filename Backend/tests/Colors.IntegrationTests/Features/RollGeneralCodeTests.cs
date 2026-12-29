@@ -1,3 +1,4 @@
+using Colors.Application.Features.Inventory;
 using Colors.Application.Features.MasterData;
 using Colors.Application.Features.Production;
 using Colors.Domain.Entities.Recipes;
@@ -77,7 +78,7 @@ public class RollGeneralCodeTests(DatabaseFixture fixture)
         Assert.Equal("SHRGC1W", (await NewProduction(db).GetRollAsync(roll.Value.Id)).Value!.GeneralCode);
 
         // Inventory's Rolls tab shows the roll's own code, and none where it has none.
-        var stock = await new ProducedStockService(db).GetAsync("Roll", search: family.Name);
+        var stock = await new ProducedStockService(db, FactoryData.Clock).GetAsync(new ProducedStockFilter("Roll", Search: family.Name));
         Assert.Equal("SHRGC1W", stock.Items.Single(i => i.Id == roll.Value.Id).GeneralCode);
         Assert.Null(stock.Items.Single(i => i.Id == plain.Value.Id).GeneralCode);
     }

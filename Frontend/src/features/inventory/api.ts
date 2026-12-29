@@ -1,5 +1,5 @@
 import { apiRequest } from '../../lib/apiClient';
-import { pageQuery, type Page } from '../../lib/paging';
+import { pageQuery, query, type Page } from '../../lib/paging';
 
 /**
  * The store, mirroring the C# records in Colors.Application.Features.Inventory.
@@ -38,6 +38,53 @@ export interface MaterialStockDto {
   inContainers: number | null;
   containers: number | null;
   recycledColorId: number | null;
+  categoryId: number;
+}
+
+/** What there was, what came in and went out, and what was left (section 19.78). */
+export interface StockBalanceDto {
+  opening: number;
+  in: number;
+  out: number;
+  closing: number;
+  movements: number;
+}
+
+export interface MaterialPeriodDto {
+  materialId: number;
+  balance: StockBalanceDto;
+}
+
+/** One month ("2026-12") or year ("2026") of one material. */
+export interface MaterialHistoryRowDto {
+  period: string;
+  balance: StockBalanceDto;
+}
+
+/** One thing to pick in a filter. */
+export interface FilterChoiceDto {
+  id: number;
+  name: string;
+}
+
+export interface MovementChoicesDto {
+  types: FilterChoiceDto[];
+  users: FilterChoiceDto[];
+  firstYear: number | null;
+}
+
+/** Raw material or packing, the two sections the materials are shown in. */
+export type MaterialScope = 'RawOnly' | 'PackingOnly';
+
+export interface MovementFilter {
+  scope: MaterialScope;
+  materialId: string | number | null;
+  categoryId: string;
+  search: string;
+  movementTypeId: string;
+  userId: string;
+  from: string | null;
+  to: string | null;
 }
 
 export interface InventoryMovementDto {
@@ -79,17 +126,38 @@ export const inventoryApi = {
       `/api/inventory/materials/${String(materialId)}/units`,
     ),
 
-  /**
-   * One page of the movements, newest first (section 19.41). `scope` keeps to the
-   * section on screen — raw or packing — so a page is never full of the other kind.
-   */
+  /** One page of the movements, newest first (section 19.41), filtered on the server. */
   movements: (
-    materialId: number | null,
-    scope: 'RawOnly' | 'PackingOnly',
+    filter: MovementFilter,
     after: string | null,
   ): Promise<Page<InventoryMovementDto>> =>
     apiRequest<Page<InventoryMovementDto>>(
-      `/api/inventory/movements?${pageQuery({ materialId, scope }, after)}`,
+      `/api/inventory/movements?${pageQuery({ ...filter }, after)}`,
+    ),
+
+  /** What the movements can be filtered by: only what has moved, and who moved it. */
+  movementChoices: (scope: MaterialScope): Promise<MovementChoicesDto> =>
+    apiRequest<MovementChoicesDto>(`/api/inventory/movements/choices?scope=${scope}`),
+
+  /** What each material did over some days (section 19.78). */
+  period: (
+    scope: MaterialScope,
+    from: string | null,
+    to: string | null,
+  ): Promise<MaterialPeriodDto[]> =>
+    apiRequest<MaterialPeriodDto[]>(
+      `/api/inventory/period?${query({ scope, from, to })}`,
+    ),
+
+  /** One material month by month or year by year, newest first. */
+  history: (
+    materialId: number,
+    byYear: boolean,
+    from: string | null,
+    to: string | null,
+  ): Promise<MaterialHistoryRowDto[]> =>
+    apiRequest<MaterialHistoryRowDto[]>(
+      `/api/inventory/materials/${String(materialId)}/history?${query({ byYear, from, to })}`,
     ),
 
   receive: (body: {

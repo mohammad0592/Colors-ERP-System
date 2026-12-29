@@ -3,6 +3,7 @@ using Colors.Domain.Entities.MasterData;
 using Colors.Domain.Entities.Shifts;
 using Colors.Infrastructure.Identity;
 using Colors.Infrastructure.Persistence;
+using Colors.Infrastructure.Services.ShiftSchedule;
 using Microsoft.EntityFrameworkCore;
 
 namespace Colors.IntegrationTests.Common;
@@ -17,6 +18,9 @@ namespace Colors.IntegrationTests.Common;
 /// </summary>
 public static class FactoryData
 {
+    /// <summary>The factory's clock, on UTC, so no test depends on where it is run.</summary>
+    public static readonly FactoryClock Clock = new(TimeProvider.System, TimeZoneInfo.Utc);
+
     public sealed record Ids(
         int UserId,
         int ShiftReportId,

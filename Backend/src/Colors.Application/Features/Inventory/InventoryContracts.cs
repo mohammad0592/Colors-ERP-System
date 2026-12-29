@@ -32,7 +32,8 @@ public sealed record MaterialStockDto(
     // many, and the colour they are. What is in none is put right by the next stocktake.
     decimal? InContainers = null,
     int? Containers = null,
-    int? RecycledColorId = null);
+    int? RecycledColorId = null,
+    int CategoryId = 0);
 
 /// <summary>A line of the ledger — what moved, which way, who did it and why.</summary>
 public sealed record InventoryMovementDto(
@@ -52,6 +53,45 @@ public sealed record InventoryMovementDto(
     // (section 19.27).
     bool IsReversed = false,
     int? ReversesMovementId = null);
+
+/// <summary>
+/// Which movements to list (section 19.78). Everything left out is not filtered on. The days
+/// are the factory's, both ends included.
+/// </summary>
+public sealed record MovementFilter(
+    int? MaterialId = null,
+    MaterialScope Scope = MaterialScope.All,
+    int? CategoryId = null,
+    // A material's name or code.
+    string? Search = null,
+    int? MovementTypeId = null,
+    int? UserId = null,
+    DateOnly? From = null,
+    DateOnly? To = null);
+
+/// <summary>What the movements can be filtered by: only what has moved, and who moved it.</summary>
+public sealed record MovementChoicesDto(
+    IReadOnlyList<FilterChoiceDto> Types,
+    IReadOnlyList<FilterChoiceDto> Users,
+    // The year of the first movement, so the screen offers no year before it.
+    int? FirstYear);
+
+/// <summary>
+/// What a material did in some days: what there was, what came in, what went out, and what
+/// was left (section 19.78).
+/// </summary>
+public sealed record StockBalanceDto(
+    decimal Opening,
+    decimal In,
+    decimal Out,
+    decimal Closing,
+    int Movements);
+
+/// <summary>One material's balance over the days asked for.</summary>
+public sealed record MaterialPeriodDto(int MaterialId, StockBalanceDto Balance);
+
+/// <summary>One month ("2026-12") or year ("2026") of one material.</summary>
+public sealed record MaterialHistoryRowDto(string Period, StockBalanceDto Balance);
 
 /// <summary>Takes back a delivery booked in by mistake, with why (section 19.27).</summary>
 public sealed record ReverseDeliveryRequest(string Reason);
@@ -115,13 +155,37 @@ public interface IInventoryService
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// The movements, newest first, a page at a time (section 19.41). <paramref name="scope"/>
-    /// as above; the Inventory screen also uses it to keep to the section it shows.
+    /// The movements, newest first, a page at a time (section 19.41). The Inventory screen
+    /// also uses the filter's scope to keep to the section it shows.
     /// </summary>
     Task<Page<InventoryMovementDto>> GetMovementsAsync(
-        int? materialId = null,
-        MaterialScope scope = MaterialScope.All,
+        MovementFilter filter,
         PageRequest? page = null,
+        CancellationToken cancellationToken = default);
+
+    Task<MovementChoicesDto> GetMovementChoicesAsync(
+        MaterialScope scope = MaterialScope.All,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Every active material's balance over some days (section 19.78). No start is from the
+    /// beginning, no end is until now.
+    /// </summary>
+    Task<IReadOnlyList<MaterialPeriodDto>> GetPeriodAsync(
+        DateOnly? from,
+        DateOnly? to,
+        MaterialScope scope = MaterialScope.All,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// One material month by month, or year by year, newest first: the ones in which it moved.
+    /// </summary>
+    Task<Result<IReadOnlyList<MaterialHistoryRowDto>>> GetHistoryAsync(
+        int materialId,
+        bool byYear = false,
+        DateOnly? from = null,
+        DateOnly? to = null,
+        MaterialScope scope = MaterialScope.All,
         CancellationToken cancellationToken = default);
 
     /// <summary>

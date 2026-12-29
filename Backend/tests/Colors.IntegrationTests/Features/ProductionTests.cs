@@ -468,7 +468,7 @@ public class ProductionTests(DatabaseFixture fixture)
         Assert.True(roll.IsSuccess, roll.Message);
         Assert.Null(roll.Value!.ProductId);
 
-        var label = await new Colors.Infrastructure.Services.Inventory.ProducedStockService(db)
+        var label = await new Colors.Infrastructure.Services.Inventory.ProducedStockService(db, FactoryData.Clock)
             .GetLabelAsync(roll.Value.Barcode);
         Assert.True(label.IsSuccess, label.Message);
         Assert.Null(label.Value!.ProductName);

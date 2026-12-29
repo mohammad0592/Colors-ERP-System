@@ -1831,7 +1831,7 @@ The operators do **not** get this screen. Each of them gets a small screen showi
 
 ## 19. The next round
 
-Seventy-seven changes, from watching the factory use the system. They are written here rather
+Seventy-eight changes, from watching the factory use the system. They are written here rather
 than kept in a message so none of them is lost, and so the decisions behind them are
 recorded next to the rules they change.
 
@@ -4138,6 +4138,54 @@ weight for good. If it cannot be deleted, the screen says so.
 **A closed stocktake** that was applied shows its changes and then what it counted, with the same
 filters and nothing to delete. It does not show a status, or the weight the system had, because
 the system only knows today's.
+
+### 19.78 Filtering what Inventory shows
+
+Inventory listed what there is and little else: a search and a status for rolls, bags and
+pallets, one switch for low stock, and movements that could be narrowed to one material.
+None of it could answer *what did we use in November*, or *how many black bags were made
+this year*.
+
+**The days** are chosen the same way on every tab: all time, a day, a week, a month, a
+year, or from one day to another, with arrows to the one before and after. A week starts on
+Sunday. Nothing after today can be reached. Moving to another tab keeps the days and drops
+the other filters, which mean nothing there.
+
+**What the days mean** depends on what is being looked at:
+
+| Tab | The days are |
+|---|---|
+| Raw and packing materials | when stock moved, by the factory's own clock |
+| Rolls, bags, pallets | the production day, so a night shift stays whole (section 19.69) |
+| Recycled containers | the production day the container was filled on |
+
+**Materials** are filtered by search, category, and how they stand: in stock, below the
+minimum, none left. With days chosen the table shows the *opening* quantity, what came
+*in*, what went *out* and the *closing* quantity, and two more choices appear: moved, and
+did not move. The opening and closing are worked back from the quantity held now, so they
+always agree with it. History opens one material month by month or year by year; pressing a
+month shows its movements. The movements follow the same filters, and add the kind of
+movement and the person.
+
+**Rolls, bags and pallets** are filtered by recipe or product, colour, shift, status and
+age, and searched by what is written on them — a roll by its general code too (section
+19.55). *In the warehouse now* is offered among the statuses, because it is the question
+asked most and it is several statuses at once. The choices listed are only those some of
+the stock actually has. Age is in steps of 0–30, 31–60, 61–90, 91–180 and 181 days or more,
+and choosing one also chooses *in the warehouse now* unless a status is already set: a roll
+that was formed long ago is not old stock. *Oldest first* puts what should be used first at
+the top.
+
+**Totals.** A line over the list says how many match and how much they are, over everything
+that matches and not only the rows loaded so far. *Totals* splits it by type, colour, month,
+year, shift, status or age, with each one's share. Pressing one opens the list of it. A roll
+not weighed yet is counted but has no weight, and the line says how many those are. For
+pallets, the bags, pieces and weight are what stands on them now, so one that has left has
+none.
+
+**The filters are kept in the page's address.** Opening a roll's history and coming back
+finds the list as it was, and a filtered page can be sent to somebody as a link. Who may see
+which tab is unchanged (sections 19.32 and 19.37), and the server holds every filter to it.
 
 ---
 

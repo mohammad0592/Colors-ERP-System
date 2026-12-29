@@ -107,7 +107,10 @@ public sealed record RecycledStockDto(
 public sealed record RecycledContainerFilter(
     bool InStoreOnly = true,
     int? ColorId = null,
-    string? Search = null);
+    string? Search = null,
+    // The days it was filled, or weighed back in, both ends included (section 19.78).
+    DateOnly? From = null,
+    DateOnly? To = null);
 
 /// <summary>
 /// The recycler and its containers (specification sections 11 and 19.48).

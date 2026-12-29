@@ -32,6 +32,98 @@ public sealed record ProducedStockItemDto(
     // kind with no code.
     string? GeneralCode = null);
 
+/// <summary>
+/// What the list of rolls, bags and pallets is narrowed to (section 19.78). Everything left
+/// out is not filtered on.
+/// </summary>
+public sealed record ProducedStockFilter(
+    // Roll, Bag or Pallet; null means all three.
+    string? Kind = null,
+    string? Status = null,
+    // Matches a barcode, a roll code, a colour or a product.
+    string? Search = null,
+    // Ready to be used: a roll for the thermo, a bag for a pallet, a pallet for more bags.
+    bool AvailableOnly = false,
+    // In the warehouse, ready or not: what a stocktake would expect to find.
+    bool InStoreOnly = false,
+    // The recipe of a roll, the product of a bag or a pallet.
+    int? TypeId = null,
+    int? ColorId = null,
+    int? ShiftId = null,
+    // The production day, both ends included.
+    DateOnly? From = null,
+    DateOnly? To = null,
+    // One of StockAge's keys.
+    string? Age = null,
+    bool OldestFirst = false);
+
+/// <summary>
+/// How long ago something was made, in the steps stock is usually looked at by
+/// (section 19.78). Kept here once, so the group a person presses and the list it opens can
+/// never disagree about where 30 days ends.
+/// </summary>
+public static class StockAge
+{
+    /// <summary>One step, in days since the production day; the last has no end.</summary>
+    public sealed record Step(string Key, int FromDays, int? ToDays);
+
+    public static readonly IReadOnlyList<Step> Steps =
+    [
+        new("0-30", 0, 30),
+        new("31-60", 31, 60),
+        new("61-90", 61, 90),
+        new("91-180", 91, 180),
+        new("181+", 181, null),
+    ];
+
+    public static Step? Find(string? key) => Steps.FirstOrDefault(s => s.Key == key?.Trim());
+}
+
+/// <summary>What the totals of the produced stock are split by.</summary>
+public enum ProducedGrouping
+{
+    Type,
+    Colour,
+    Shift,
+    Status,
+    Month,
+    Year,
+    Age,
+}
+
+/// <summary>
+/// One group. <c>Key</c> is what the list is filtered on to show it: an id, a status,
+/// "2026-12", "2026", or an age. Both are empty for pallets with nothing on them, which have
+/// no product or colour yet.
+/// </summary>
+public sealed record ProducedGroupDto(string Key, string Name, ProducedTotalsDto Totals);
+
+/// <summary>
+/// Rolls have a weight and a length, bags a weight and pieces, and a pallet what stands on it
+/// now. A roll not weighed yet is counted in <c>Unweighed</c>, or its missing weight would
+/// look like a light roll.
+/// </summary>
+public sealed record ProducedTotalsDto(
+    int Count,
+    decimal Weight,
+    decimal Length,
+    long Pieces,
+    int Bags,
+    int Unweighed);
+
+public sealed record ProducedSummaryDto(ProducedTotalsDto Totals, IReadOnlyList<ProducedGroupDto> Groups);
+
+/// <summary>One thing to pick in a filter.</summary>
+public sealed record FilterChoiceDto(int Id, string Name);
+
+public sealed record ProducedChoicesDto(
+    IReadOnlyList<string> Statuses,
+    IReadOnlyList<FilterChoiceDto> Types,
+    IReadOnlyList<FilterChoiceDto> Colours,
+    IReadOnlyList<FilterChoiceDto> Shifts,
+    // The year the first was made, so the screen offers no year before it.
+    int? FirstYear);
+
 /// <summary>Everything printed on one label (specification section 12).</summary>
 public sealed record BarcodeLabelDto(
     string Barcode,
@@ -69,17 +161,25 @@ public sealed record BarcodeLabelDto(
 public interface IProducedStockService
 {
     /// <summary>
-    /// <paramref name="kind"/> is Roll, Bag or Pallet; null means all three.
-    /// <paramref name="search"/> matches a barcode, a roll code, a colour or a product.
-    /// Newest first, a page at a time, searched and filtered over every row (section 19.41).
+    /// Newest first unless asked otherwise, a page at a time, searched and filtered over
+    /// every row (section 19.41).
     /// </summary>
     Task<Page<ProducedStockItemDto>> GetAsync(
-        string? kind = null,
-        string? status = null,
-        string? search = null,
-        bool availableOnly = false,
+        ProducedStockFilter filter,
         PageRequest? page = null,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// How much of one kind matches the filter, altogether and group by group
+    /// (section 19.78). The same filter as the list, so the two always agree.
+    /// </summary>
+    Task<ProducedSummaryDto> GetSummaryAsync(
+        ProducedStockFilter filter,
+        ProducedGrouping groupBy,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>What one kind can be filtered by: only what some of it actually is.</summary>
+    Task<ProducedChoicesDto> GetChoicesAsync(string kind, CancellationToken cancellationToken = default);
 
     /// <summary>Every status the kind can be in, as the list shows them, for its filter.</summary>
     IReadOnlyList<string> GetStatuses(string? kind = null);

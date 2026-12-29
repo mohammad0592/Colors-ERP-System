@@ -41,17 +41,13 @@ public class RecyclerController(IRecyclerService recycler) : ApiControllerBase
     /// <summary>Every container, leftovers too — the store's view, by colour or code.</summary>
     [HttpGet("containers")]
     public async Task<IActionResult> GetContainers(
-        [FromQuery] bool inStoreOnly = true,
-        [FromQuery] int? colorId = null,
-        [FromQuery] string? search = null,
+        [FromQuery] RecycledContainerFilter filter,
         [FromQuery] string? after = null,
         [FromQuery] int size = PageRequest.DefaultSize,
         CancellationToken cancellationToken = default)
     {
         return Ok(await recycler.GetContainersAsync(
-            new RecycledContainerFilter(inStoreOnly, colorId, search),
-            new PageRequest(after, size),
-            cancellationToken));
+            filter, new PageRequest(after, size), cancellationToken));
     }
 
     /// <summary>The recycled material in the store, colour by colour.</summary>

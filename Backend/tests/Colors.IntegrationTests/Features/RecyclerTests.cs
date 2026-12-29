@@ -26,7 +26,7 @@ namespace Colors.IntegrationTests.Features;
 public class RecyclerTests(DatabaseFixture fixture)
 {
     private static RecyclerService NewService(ColorsDbContext db) =>
-        new(db, new StockLedger(db, TimeProvider.System), TimeProvider.System);
+        new(db, new StockLedger(db, TimeProvider.System), TimeProvider.System, FactoryData.Clock);
 
     /// <summary>
     /// A recycling line on this shift, plus the material its output goes into.
@@ -135,7 +135,7 @@ public class RecyclerTests(DatabaseFixture fixture)
         Assert.Contains(draft.Value.Piles, p => p.ColorId is null);
 
         // The label names it and says what is in it.
-        var label = await new ProducedStockService(db).GetLabelAsync(first.Barcode!);
+        var label = await new ProducedStockService(db, FactoryData.Clock).GetLabelAsync(first.Barcode!);
         Assert.True(label.IsSuccess, label.Message);
         Assert.Equal("Container", label.Value!.Kind);
         Assert.Equal(black.Name, label.Value.ColorName);
@@ -372,7 +372,7 @@ public class RecyclerTests(DatabaseFixture fixture)
         Assert.Equal(before + 20m, Of(await recycler.GetStockAsync()));
 
         var inventory = new InventoryService(
-            db, new StockLedger(db, TimeProvider.System), NullLogger<InventoryService>.Instance);
+            db, new StockLedger(db, TimeProvider.System), FactoryData.Clock, NullLogger<InventoryService>.Instance);
         var unit = await db.Materials.Where(m => m.Id == materialId).Select(m => m.BaseUnitId).FirstAsync();
 
         var received = await inventory.ReceiveAsync(new ReceiveMaterialRequest(materialId, unit, 50m, null), ids.UserId);

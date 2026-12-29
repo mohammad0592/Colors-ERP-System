@@ -8,6 +8,7 @@ using Colors.Domain.Enums;
 using Colors.Infrastructure.Identity;
 using Colors.Infrastructure.Persistence;
 using Colors.Infrastructure.Services.Inventory;
+using Colors.Infrastructure.Services.ShiftSchedule;
 using Microsoft.EntityFrameworkCore;
 
 namespace Colors.Infrastructure.Services.Recycler;
@@ -27,7 +28,8 @@ namespace Colors.Infrastructure.Services.Recycler;
 public class RecyclerService(
     ColorsDbContext db,
     StockLedger ledger,
-    TimeProvider timeProvider) : IRecyclerService
+    TimeProvider timeProvider,
+    FactoryClock clock) : IRecyclerService
 {
     public async Task<RecyclerPageDto> GetAllAsync(
         int? shiftReportId = null,
@@ -63,6 +65,30 @@ public class RecyclerService(
         if (filter.ColorId is not null)
         {
             matching = matching.Where(c => c.ColorId == filter.ColorId);
+        }
+
+        // The day the list shows: that of the shift it was filled on or its ticket went to, and
+        // the day itself for one a stocktake labelled, which belongs to no shift.
+        if (filter.From is not null)
+        {
+            var from = filter.From.Value;
+            var start = clock.StartOf(from);
+            matching = matching.Where(c => c.ShiftLine != null
+                ? c.ShiftLine.ShiftReport.ProductionDate >= from
+                : c.ReturnedFromTicket != null
+                ? c.ReturnedFromTicket.ShiftLine.ShiftReport.ProductionDate >= from
+                : c.RecordedAt >= start);
+        }
+
+        if (filter.To is not null && filter.To < DateOnly.MaxValue)
+        {
+            var to = filter.To.Value;
+            var end = clock.StartOf(to.AddDays(1));
+            matching = matching.Where(c => c.ShiftLine != null
+                ? c.ShiftLine.ShiftReport.ProductionDate <= to
+                : c.ReturnedFromTicket != null
+                ? c.ReturnedFromTicket.ShiftLine.ShiftReport.ProductionDate <= to
+                : c.RecordedAt < end);
         }
 
         var pattern = SearchPattern.Contains(filter.Search);

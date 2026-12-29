@@ -132,7 +132,7 @@ export function WorkCalendar({
   );
 }
 
-function Turn({
+export function Turn({
   label,
   icon,
   disabled,

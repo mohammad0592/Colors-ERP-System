@@ -1157,7 +1157,7 @@ public class PalletTests(DatabaseFixture fixture)
         var ids = await FactoryData.CreateAsync(db, "PCO4");
         var (pallet, bags) = await PartPalletAsync(db, ids, "PCO4", 1, 1);
         var closed = (await NewService(db).ClosePalletAsync(pallet.Id, new ClosePalletRequest(), ids.UserId)).Value!;
-        var stock = new ProducedStockService(db);
+        var stock = new ProducedStockService(db, FactoryData.Clock);
 
         var bagLabel = (await stock.GetLabelAsync(bags[0].Barcode)).Value!;
         var palletLabel = (await stock.GetLabelAsync(closed.Barcode)).Value!;
@@ -1180,7 +1180,7 @@ public class PalletTests(DatabaseFixture fixture)
         await db.SaveChangesAsync();
 
         var (_, bags) = await PartPalletAsync(db, ids, "PAR1", 1, 1);
-        var label = (await new ProducedStockService(db).GetLabelAsync(bags[0].Barcode)).Value!;
+        var label = (await new ProducedStockService(db, FactoryData.Clock).GetLabelAsync(bags[0].Barcode)).Value!;
 
         var made = label.ProductName == normal.Name ? normal : absorbent;
         Assert.Equal(made.ArabicName, label.ProductArabicName);
@@ -1260,13 +1260,13 @@ public class PalletTests(DatabaseFixture fixture)
             .Select(b => b.ThermoProduction.Roll.RollCode)
             .FirstAsync();
 
-        var stock = new ProducedStockService(db);
+        var stock = new ProducedStockService(db, FactoryData.Clock);
         var seen = new List<ProducedStockItemDto>();
         string? after = null;
         var total = -1;
         do
         {
-            var page = await stock.GetAsync(search: rollCode, page: new PageRequest(after, 2));
+            var page = await stock.GetAsync(new ProducedStockFilter(Search: rollCode), new PageRequest(after, 2));
             Assert.True(page.Items.Count <= 2);
             total = page.Total;
             seen.AddRange(page.Items);
@@ -1290,11 +1290,11 @@ public class PalletTests(DatabaseFixture fixture)
         var filled = await PalletAsync(db, ids);
         var empty = await PalletAsync(db, ids);
         await NewService(db).ScanBagAsync(filled.Id, new ScanBagRequest(bags[0].Barcode, null), ids.UserId);
-        var stock = new ProducedStockService(db);
+        var stock = new ProducedStockService(db, FactoryData.Clock);
 
-        var bagCode = Assert.Single((await stock.GetAsync(kind: "Bag", search: bags[0].Barcode)).Items).Code;
-        var filledRow = Assert.Single((await stock.GetAsync(kind: "Pallet", search: filled.Barcode)).Items);
-        var emptyRow = Assert.Single((await stock.GetAsync(kind: "Pallet", search: empty.Barcode)).Items);
+        var bagCode = Assert.Single((await stock.GetAsync(new ProducedStockFilter("Bag", Search: bags[0].Barcode))).Items).Code;
+        var filledRow = Assert.Single((await stock.GetAsync(new ProducedStockFilter("Pallet", Search: filled.Barcode))).Items);
+        var emptyRow = Assert.Single((await stock.GetAsync(new ProducedStockFilter("Pallet", Search: empty.Barcode))).Items);
 
         // P and the code of the bags on it (sections 19.26 and 19.42); nothing yet, "Empty".
         Assert.Equal($"P{bagCode}", filledRow.Code);

@@ -57,7 +57,7 @@ public class RecycledByColourTests : IAsyncLifetime
     }
 
     private static RecyclerService Recycler(ColorsDbContext db) =>
-        new(db, new StockLedger(db, TimeProvider.System), TimeProvider.System);
+        new(db, new StockLedger(db, TimeProvider.System), TimeProvider.System, FactoryData.Clock);
 
     private static MaterialIssueService Issues(ColorsDbContext db) =>
         new(db, new StockLedger(db, TimeProvider.System), TimeProvider.System);
@@ -455,7 +455,7 @@ public class RecycledByColourTests : IAsyncLifetime
         // The 20 kg in the black container, and the 100 kg in none, which Inventory shows.
         Assert.Equal(120m, await StockAsync(after, byHand));
         var shown = (await new InventoryService(
-                after, new StockLedger(after, TimeProvider.System), NullLogger<InventoryService>.Instance)
+                after, new StockLedger(after, TimeProvider.System), FactoryData.Clock, NullLogger<InventoryService>.Instance)
             .GetStockAsync()).Single(m => m.MaterialId == byHand);
         Assert.Equal((120m, 20m, 1), (shown.CurrentQuantity, shown.InContainers!.Value, shown.Containers!.Value));
 

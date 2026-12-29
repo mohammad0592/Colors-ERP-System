@@ -100,22 +100,57 @@ public class InventoryController(
     /// </summary>
     [HttpGet("produced")]
     public async Task<IActionResult> GetProduced(
-        [FromQuery] string? kind = null,
-        [FromQuery] string? status = null,
-        [FromQuery] string? search = null,
-        [FromQuery] bool availableOnly = false,
+        [FromQuery] ProducedStockFilter filter,
         [FromQuery] string? after = null,
         [FromQuery] int size = PageRequest.DefaultSize,
         CancellationToken cancellationToken = default)
     {
-        if (!MaySee(kind))
+        if (!MaySee(filter.Kind))
         {
             return Forbid();
         }
 
-        return Ok(await produced.GetAsync(
-            kind, status, search, availableOnly, new PageRequest(after, size), cancellationToken));
+        return Ok(await produced.GetAsync(filter, new PageRequest(after, size), cancellationToken));
     }
+
+    /// <summary>
+    /// How much of one kind matches the filter, split by type, colour, month and so on
+    /// (section 19.78).
+    /// </summary>
+    [HttpGet("produced/summary")]
+    public async Task<IActionResult> GetProducedSummary(
+        [FromQuery] ProducedStockFilter filter,
+        [FromQuery] ProducedGrouping groupBy = ProducedGrouping.Type,
+        CancellationToken cancellationToken = default)
+    {
+        // One kind at a time: rolls and the bags made from them added together weigh the
+        // same plastic twice.
+        if (!IsOneKind(filter.Kind))
+        {
+            return BadRequest();
+        }
+
+        return MaySee(filter.Kind)
+            ? Ok(await produced.GetSummaryAsync(filter, groupBy, cancellationToken))
+            : Forbid();
+    }
+
+    /// <summary>What one kind can be filtered by (section 19.78).</summary>
+    [HttpGet("produced/choices")]
+    public async Task<IActionResult> GetProducedChoices(
+        [FromQuery] string? kind = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (!IsOneKind(kind))
+        {
+            return BadRequest();
+        }
+
+        return MaySee(kind) ? Ok(await produced.GetChoicesAsync(kind!, cancellationToken)) : Forbid();
+    }
+
+    private static bool IsOneKind(string? kind) =>
+        kind?.Trim().ToUpperInvariant() is "ROLL" or "BAG" or "PALLET";
 
     /// <summary>The statuses the produced-stock list can be filtered by (section 19.41).</summary>
     [HttpGet("produced/statuses")]
@@ -164,19 +199,59 @@ public class InventoryController(
     [HttpGet("movements")]
     [Authorize(Roles = CanSeeMaterials)]
     public async Task<IActionResult> GetMovements(
-        [FromQuery] int? materialId = null,
-        [FromQuery] MaterialScope scope = MaterialScope.All,
+        [FromQuery] MovementFilter filter,
         [FromQuery] string? after = null,
         [FromQuery] int size = PageRequest.DefaultSize,
         CancellationToken cancellationToken = default)
     {
-        // The screen asks for the section it shows; a storekeeper who sees one kind only
-        // gets his own kind whatever was asked (section 19.37).
-        var seen = SeenScope();
-        var effective = seen == MaterialScope.All ? scope : seen;
-
         return Ok(await inventory.GetMovementsAsync(
-            materialId, effective, new PageRequest(after, size), cancellationToken));
+            filter with { Scope = Within(filter.Scope) }, new PageRequest(after, size), cancellationToken));
+    }
+
+    /// <summary>What the movements can be filtered by (section 19.78).</summary>
+    [HttpGet("movements/choices")]
+    [Authorize(Roles = CanSeeMaterials)]
+    public async Task<IActionResult> GetMovementChoices(
+        [FromQuery] MaterialScope scope = MaterialScope.All,
+        CancellationToken cancellationToken = default)
+    {
+        return Ok(await inventory.GetMovementChoicesAsync(Within(scope), cancellationToken));
+    }
+
+    /// <summary>What each material did over some days: opening, in, out and closing (section 19.78).</summary>
+    [HttpGet("period")]
+    [Authorize(Roles = CanSeeMaterials)]
+    public async Task<IActionResult> GetPeriod(
+        [FromQuery] DateOnly? from = null,
+        [FromQuery] DateOnly? to = null,
+        [FromQuery] MaterialScope scope = MaterialScope.All,
+        CancellationToken cancellationToken = default)
+    {
+        return Ok(await inventory.GetPeriodAsync(from, to, Within(scope), cancellationToken));
+    }
+
+    /// <summary>One material month by month, or year by year (section 19.78).</summary>
+    [HttpGet("materials/{materialId:int}/history")]
+    [Authorize(Roles = CanSeeMaterials)]
+    public async Task<IActionResult> GetHistory(
+        int materialId,
+        [FromQuery] bool byYear = false,
+        [FromQuery] DateOnly? from = null,
+        [FromQuery] DateOnly? to = null,
+        CancellationToken cancellationToken = default)
+    {
+        return ToResponse(await inventory.GetHistoryAsync(
+            materialId, byYear, from, to, SeenScope(), cancellationToken));
+    }
+
+    /// <summary>
+    /// The section a screen asks for, kept to what the person sees: a storekeeper of one kind
+    /// gets his own kind whatever was asked (section 19.37).
+    /// </summary>
+    private MaterialScope Within(MaterialScope asked)
+    {
+        var seen = SeenScope();
+        return seen == MaterialScope.All ? asked : seen;
     }
 
     [HttpPost("receive")]
