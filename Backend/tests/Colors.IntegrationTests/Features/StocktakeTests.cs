@@ -3,6 +3,8 @@ using Colors.Application.Features.Production;
 using Colors.Application.Features.ShiftReports;
 using Colors.Application.Features.Stocktaking;
 using Colors.Application.Features.Thermo;
+using Colors.Domain.Entities.Barcodes;
+using Colors.Domain.Entities.Production;
 using Colors.Domain.Entities.Recipes;
 using Colors.Domain.Enums;
 using Colors.Infrastructure.Persistence;
@@ -137,16 +139,16 @@ public class StocktakeTests(DatabaseFixture fixture)
         var service = Stocktakes(db);
 
         // Not while a shift runs: the count would be wrong before it ended.
-        Assert.Equal("stocktake.shiftOpen", (await service.StartAsync(ids.UserId)).MessageCode);
+        Assert.Equal("stocktake.shiftOpen", (await service.StartAsync(new StartStocktakeRequest(), ids.UserId)).MessageCode);
 
         await CloseShiftAsync(db, ids);
-        var started = await service.StartAsync(ids.UserId);
+        var started = await service.StartAsync(new StartStocktakeRequest(), ids.UserId);
         Assert.True(started.IsSuccess, started.Message);
 
         try
         {
             // One count at a time, and no shift opens under it.
-            Assert.Equal("stocktake.alreadyCounting", (await service.StartAsync(ids.UserId)).MessageCode);
+            Assert.Equal("stocktake.alreadyCounting", (await service.StartAsync(new StartStocktakeRequest(), ids.UserId)).MessageCode);
 
             var shift = await db.Shifts.FirstAsync();
             var day = DateOnly.FromDateTime(DateTime.Today).AddDays(400);
@@ -189,7 +191,7 @@ public class StocktakeTests(DatabaseFixture fixture)
         await CloseShiftAsync(db, ids);
 
         var service = Stocktakes(db);
-        var stocktake = (await service.StartAsync(ids.UserId)).Value!;
+        var stocktake = (await service.StartAsync(new StartStocktakeRequest(), ids.UserId)).Value!;
         try
         {
             await ScanAsync(db, stocktake.Id, here.RollCode, ids.UserId);
@@ -242,6 +244,108 @@ public class StocktakeTests(DatabaseFixture fixture)
         Assert.Equal("roll.wasWrittenOff", measured.MessageCode);
     }
 
+    /// <summary>
+    /// Only what was chosen is counted (section 19.76). Nothing was scanned here, so anything
+    /// the stocktake wrongly took as its own would be written off.
+    /// </summary>
+    [Theory]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(false, false, true)]
+    public async Task What_was_not_chosen_keeps_its_stock(bool rolls, bool bagsAndPallets, bool recycle)
+    {
+        await using var db = fixture.CreateContext();
+        var ids = await FactoryData.CreateAsync(db, $"STKC{(rolls ? 1 : bagsAndPallets ? 2 : 3)}");
+        var family = await FamilyAsync(db, ids, $"STKC{(rolls ? 1 : bagsAndPallets ? 2 : 3)}");
+        var roll = await AvailableRollAsync(db, ids, family);
+        var bags = await BagsAsync(db, ids, family, 2);
+        var pallet = await ClosedPalletAsync(db, ids, bags.Take(1));
+        var loose = bags[1];
+
+        var colour = await TestSequences.ColourAsync(db);
+        var container = new RecycledContainer
+        {
+            ShiftLineId = ids.ShiftLineId,
+            ColorId = colour.Id,
+            Weight = 12m,
+            RemainingWeight = 12m,
+            RecordedByUserId = ids.UserId,
+            RecordedAt = DateTimeOffset.UtcNow,
+        };
+        db.RecycledContainers.Add(container);
+        await db.SaveChangesAsync();
+        var containerCode = $"C-CHOICE-{container.Id}";
+        db.Barcodes.Add(new Barcode
+        {
+            Value = containerCode,
+            ObjectType = BarcodeObjectType.Container,
+            ObjectId = container.Id,
+            IsActive = true,
+        });
+        await db.SaveChangesAsync();
+        await CloseShiftAsync(db, ids);
+
+        var service = Stocktakes(db);
+        Assert.Equal("stocktake.nothingChosen",
+            (await service.StartAsync(new StartStocktakeRequest(false, false, false), ids.UserId)).MessageCode);
+        var stocktake = (await service.StartAsync(
+            new StartStocktakeRequest(rolls, bagsAndPallets, recycle), ids.UserId)).Value!;
+        try
+        {
+            Assert.Equal((rolls, bagsAndPallets, recycle),
+                (stocktake.CountsRolls, stocktake.CountsBagsAndPallets, stocktake.CountsRecycle));
+
+            // Scanned by mistake, it is turned away; what was chosen is taken.
+            async Task TryAsync(string code, bool counted, string refusal)
+            {
+                var scan = await service.ScanAsync(stocktake.Id, new StocktakeScanRequest(code), ids.UserId);
+                Assert.Equal(counted ? null : refusal, scan.MessageCode);
+                if (counted)
+                {
+                    Assert.True((await service.RemoveScanAsync(stocktake.Id, scan.Value!.Id)).IsSuccess);
+                }
+            }
+
+            await TryAsync(roll.RollCode, rolls, "stocktake.rollsNotCounted");
+            await TryAsync(pallet.Barcode, bagsAndPallets, "stocktake.bagsNotCounted");
+            await TryAsync(loose.Barcode, bagsAndPallets, "stocktake.bagsNotCounted");
+            await TryAsync(containerCode, recycle, "stocktake.recycleNotCounted");
+            if (!bagsAndPallets)
+            {
+                Assert.Equal("stocktake.bagsNotCounted", (await service.StartRecountAsync(
+                    stocktake.Id, new StocktakeScanRequest(pallet.Barcode), ids.UserId)).MessageCode);
+            }
+
+            if (!recycle)
+            {
+                Assert.Equal("stocktake.recycleNotCounted", (await service.AddContainerAsync(
+                    stocktake.Id, new StocktakeContainerRequest(colour.Id, 5m), ids.UserId)).MessageCode);
+            }
+
+            var applied = await service.ApplyAsync(stocktake.Id, new ApplyStocktakeRequest(null), ids.UserId);
+            Assert.True(applied.IsSuccess, applied.Message);
+            Assert.All(applied.Value!.Changes, c => Assert.True(c.Kind switch
+            {
+                "Roll" => rolls,
+                "Bag" or "Pallet" => bagsAndPallets,
+                _ => recycle,
+            }));
+        }
+        finally
+        {
+            await service.CancelAsync(stocktake.Id, ids.UserId);
+        }
+
+        db.ChangeTracker.Clear();
+        Assert.Equal(rolls ? RollStatus.WrittenOff : RollStatus.Available,
+            (await db.Rolls.SingleAsync(r => r.Id == roll.Id)).Status);
+        Assert.Equal(bagsAndPallets ? ProducedBagStatus.WrittenOff : ProducedBagStatus.Available,
+            (await db.ProducedBags.SingleAsync(b => b.Id == loose.Id)).Status);
+        Assert.Equal(bagsAndPallets, (await db.WoodenPallets.SingleAsync(p => p.Id == pallet.Id)).WrittenOffAt is not null);
+        Assert.Equal(recycle ? 0m : 12m,
+            (await db.RecycledContainers.SingleAsync(c => c.Id == container.Id)).RemainingWeight);
+    }
+
     [Fact]
     public async Task A_recounted_pallet_holds_the_bags_counted_on_it()
     {
@@ -253,7 +357,7 @@ public class StocktakeTests(DatabaseFixture fixture)
         await CloseShiftAsync(db, ids);
 
         var service = Stocktakes(db);
-        var stocktake = (await service.StartAsync(ids.UserId)).Value!;
+        var stocktake = (await service.StartAsync(new StartStocktakeRequest(), ids.UserId)).Value!;
         try
         {
             var recount = await service.StartRecountAsync(stocktake.Id, new StocktakeScanRequest(pallet.Barcode), ids.UserId);

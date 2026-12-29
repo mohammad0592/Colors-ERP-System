@@ -6,6 +6,12 @@ namespace Colors.Application.Features.Stocktaking;
 // containers of recycled material (section 19.75): the warehouse is scanned, the
 // differences reviewed, then applied at once.
 
+/// <summary>
+/// What a new stocktake is to count (section 19.76). What is not chosen keeps its stock. Left
+/// out of the request, a choice is made: a program written before there was one means all.
+/// </summary>
+public sealed record StartStocktakeRequest(bool Rolls = true, bool BagsAndPallets = true, bool Recycle = true);
+
 /// <summary>A stocktake in the list.</summary>
 public sealed record StocktakeSummaryDto(
     int Id,
@@ -16,7 +22,10 @@ public sealed record StocktakeSummaryDto(
     DateTimeOffset OpenedAt,
     string? AppliedByName,
     DateTimeOffset? AppliedAt,
-    int ScanCount);
+    int ScanCount,
+    bool CountsRolls = true,
+    bool CountsBagsAndPallets = true,
+    bool CountsRecycle = true);
 
 /// <summary>One label scanned, as the counter sees it come up.</summary>
 public sealed record StocktakeScanDto(
@@ -57,7 +66,10 @@ public sealed record StocktakeDto(
     IReadOnlyList<StocktakeRecountDto> Recounts,
     // Once applied: what it changed.
     IReadOnlyList<StocktakeChangeDto> Changes,
-    int ContainersScanned = 0);
+    int ContainersScanned = 0,
+    bool CountsRolls = true,
+    bool CountsBagsAndPallets = true,
+    bool CountsRecycle = true);
 
 public sealed record StocktakeRecountDto(int PalletId, string PalletCode, int BagsScanned, int BagsRecorded);
 
@@ -128,8 +140,11 @@ public interface IStocktakeService
 
     Task<Result<StocktakeDto>> GetAsync(int id, CancellationToken cancellationToken = default);
 
-    /// <summary>Opens a count. Only between shifts, and only one at a time.</summary>
-    Task<Result<StocktakeDto>> StartAsync(int userId, CancellationToken cancellationToken = default);
+    /// <summary>Opens a count of what is chosen. Only between shifts, and only one at a time.</summary>
+    Task<Result<StocktakeDto>> StartAsync(
+        StartStocktakeRequest request,
+        int userId,
+        CancellationToken cancellationToken = default);
 
     /// <summary>Counts one label. Changes nothing in stock.</summary>
     Task<Result<StocktakeScanDto>> ScanAsync(

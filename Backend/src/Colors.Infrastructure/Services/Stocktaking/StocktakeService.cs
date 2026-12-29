@@ -34,6 +34,10 @@ namespace Colors.Infrastructure.Services.Stocktaking;
 /// weight the system has for it or the one it was found to weigh. They are a material's stock
 /// as well as things with labels, so applying also moves the ledger, and once applied the
 /// store's figure for each recycled material is what the containers counted hold.
+///
+/// Which of the three it counts — rolls, bags and pallets, recycle — is chosen when it is
+/// opened (section 19.76). What was not chosen is refused at the scanner and is not in the
+/// plan at all, so nothing here can change it.
 /// </summary>
 public class StocktakeService(
     ColorsDbContext db,
@@ -68,7 +72,10 @@ public class StocktakeService(
                 c.Stocktake.OpenedAt,
                 c.Stocktake.AppliedByUserId is { } by ? names.GetValueOrDefault(by, "—") : null,
                 c.Stocktake.AppliedAt,
-                c.Scans))
+                c.Scans,
+                c.Stocktake.CountsRolls,
+                c.Stocktake.CountsBagsAndPallets,
+                c.Stocktake.CountsRecycle))
             .ToList();
     }
 
@@ -82,8 +89,16 @@ public class StocktakeService(
 
     // ---------- counting ----------
 
-    public async Task<Result<StocktakeDto>> StartAsync(int userId, CancellationToken cancellationToken = default)
+    public async Task<Result<StocktakeDto>> StartAsync(
+        StartStocktakeRequest request,
+        int userId,
+        CancellationToken cancellationToken = default)
     {
+        if (request is { Rolls: false, BagsAndPallets: false, Recycle: false })
+        {
+            return Invalid<StocktakeDto>("Choose what to count.", "stocktake.nothingChosen");
+        }
+
         // Between shifts (section 19.66): while a shift runs, rolls come off the extruder and
         // bags onto pallets under the counter's feet, and the count is wrong before it ends.
         if (await db.ShiftReports.AnyAsync(r => r.Status == ShiftReportStatus.Open, cancellationToken))
@@ -105,6 +120,9 @@ public class StocktakeService(
         {
             Number = number,
             Status = StocktakeStatus.Counting,
+            CountsRolls = request.Rolls,
+            CountsBagsAndPallets = request.BagsAndPallets,
+            CountsRecycle = request.Recycle,
             OpenedByUserId = userId,
             OpenedAt = timeProvider.GetUtcNow(),
         };
@@ -135,6 +153,11 @@ public class StocktakeService(
         }
 
         var label = await LabelAsync(value, cancellationToken);
+        if (NotCounted<StocktakeScanDto>(counting.Value!, label?.ObjectType) is { } notCounted)
+        {
+            return notCounted;
+        }
+
         // Counted onto a pallet being recounted: only a bag goes on a pallet.
         int? recountOf = null;
         if (request.RecountPalletId is { } palletId)
@@ -197,6 +220,11 @@ public class StocktakeService(
         if (!counting.IsSuccess)
         {
             return Refused<StocktakeRecountDto>(counting);
+        }
+
+        if (NotCounted<StocktakeRecountDto>(counting.Value!, BarcodeObjectType.Pallet) is { } notCounted)
+        {
+            return notCounted;
         }
 
         var value = RollCode.AsBarcode(request.Value ?? string.Empty);
@@ -327,6 +355,11 @@ public class StocktakeService(
             return Refused<StocktakeScanDto>(counting);
         }
 
+        if (NotCounted<StocktakeScanDto>(counting.Value!, BarcodeObjectType.Container) is { } notCounted)
+        {
+            return notCounted;
+        }
+
         var weight = Kilograms(request.Weight)!.Value;
         if (weight <= 0)
         {
@@ -397,7 +430,7 @@ public class StocktakeService(
                 "This stocktake is closed. Its changes are on its page.", "stocktake.notCounting");
         }
 
-        var plan = await PlanAsync(id, cancellationToken);
+        var plan = await PlanAsync(stocktake, cancellationToken);
         return Result<StocktakeReviewDto>.Success(new StocktakeReviewDto(
             stocktake.Id,
             stocktake.Number,
@@ -431,7 +464,7 @@ public class StocktakeService(
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
         // Worked out again now, from the same scans, on rows this context will write.
-        var plan = await PlanAsync(id, cancellationToken);
+        var plan = await PlanAsync(stocktake, cancellationToken);
         var applying = plan.Lines.Where(l => l.CanApply && !excluded.Contains(l.Key)).ToList();
         var context = new ApplyContext(
             timeProvider.GetUtcNow(),
@@ -545,7 +578,7 @@ public class StocktakeService(
         IReadOnlyList<StocktakeReviewLineDto> lines;
         if (stocktake.Status == StocktakeStatus.Counting)
         {
-            lines = (await PlanAsync(id, cancellationToken)).Lines.Select(l => l.ToDto()).ToList();
+            lines = (await PlanAsync(stocktake, cancellationToken)).Lines.Select(l => l.ToDto()).ToList();
         }
         else
         {
@@ -630,8 +663,12 @@ public class StocktakeService(
         public List<StockMove> StockMoves { get; } = [];
     }
 
-    private async Task<Plan> PlanAsync(int stocktakeId, CancellationToken cancellationToken)
+    private async Task<Plan> PlanAsync(Stocktake stocktake, CancellationToken cancellationToken)
     {
+        var stocktakeId = stocktake.Id;
+        // What was not chosen is never read, so it can be neither missing nor changed.
+        var countsRolls = stocktake.CountsRolls;
+        var countsBags = stocktake.CountsBagsAndPallets;
         var scans = await db.StocktakeScans.Where(s => s.StocktakeId == stocktakeId).ToListAsync(cancellationToken);
         var lines = new List<PlanLine>();
 
@@ -655,8 +692,9 @@ public class StocktakeService(
             .Include(p => p.Product)
             .Include(p => p.Color)
             .Include(p => p.Assignments).ThenInclude(a => a.ProducedBag)
-            .Where(p => (p.CancelledAt == null && p.WrittenOffAt == null && p.ShippedAt == null)
-                        || scannedPallets.Contains(p.Id))
+            .Where(p => countsBags
+                        && ((p.CancelledAt == null && p.WrittenOffAt == null && p.ShippedAt == null)
+                            || scannedPallets.Contains(p.Id)))
             .AsSplitQuery()
             .ToListAsync(cancellationToken);
         var palletById = pallets.ToDictionary(p => p.Id);
@@ -724,8 +762,9 @@ public class StocktakeService(
         var bags = await db.ProducedBags
             .Include(b => b.Product)
             .Include(b => b.Color)
-            .Where(b => b.Status == ProducedBagStatus.Available || b.Status == ProducedBagStatus.Assigned
-                        || scannedBags.Contains(b.Id))
+            .Where(b => countsBags
+                        && (b.Status == ProducedBagStatus.Available || b.Status == ProducedBagStatus.Assigned
+                            || scannedBags.Contains(b.Id)))
             .ToListAsync(cancellationToken);
         var bagIds = bags.Select(b => b.Id).ToList();
         // A bag's live assignment, whether it stands on its pallet or left with a dispatch.
@@ -864,7 +903,7 @@ public class StocktakeService(
             .Include(r => r.RecipeVersion).ThenInclude(v => v.Family)
             .Include(r => r.Color)
             .Include(r => r.TestReport)
-            .Where(r => RollsInStock.Contains(r.Status) || scannedRolls.Contains(r.Id))
+            .Where(r => countsRolls && (RollsInStock.Contains(r.Status) || scannedRolls.Contains(r.Id)))
             .ToListAsync(cancellationToken);
         var rollsExpected = 0;
         foreach (var roll in rolls)
@@ -911,7 +950,9 @@ public class StocktakeService(
             }
         }
 
-        var containers = await PlanContainersAsync(stocktakeId, scans, lines, cancellationToken);
+        var containers = stocktake.CountsRecycle
+            ? await PlanContainersAsync(stocktakeId, scans, lines, cancellationToken)
+            : new ContainerCount(0, 0, []);
 
         return new Plan(
             lines
@@ -1223,6 +1264,21 @@ public class StocktakeService(
                 "stocktake.notCounting");
     }
 
+    /// <summary>
+    /// Refuses what this stocktake was not opened to count (section 19.76), at the scanner,
+    /// where the man can put it aside. Null when it counts it, or nobody knows the label.
+    /// </summary>
+    private static Result<T>? NotCounted<T>(Stocktake stocktake, BarcodeObjectType? type) => type switch
+    {
+        BarcodeObjectType.Roll when !stocktake.CountsRolls =>
+            Invalid<T>("This stocktake does not count rolls.", "stocktake.rollsNotCounted"),
+        BarcodeObjectType.Bag or BarcodeObjectType.Pallet when !stocktake.CountsBagsAndPallets =>
+            Invalid<T>("This stocktake does not count bags and pallets.", "stocktake.bagsNotCounted"),
+        BarcodeObjectType.Container when !stocktake.CountsRecycle =>
+            Invalid<T>("This stocktake does not count recycle.", "stocktake.recycleNotCounted"),
+        _ => null,
+    };
+
     private async Task<StocktakeDto> ToDtoAsync(Stocktake stocktake, CancellationToken cancellationToken)
     {
         var counts = await db.StocktakeScans
@@ -1264,7 +1320,10 @@ public class StocktakeService(
             await ScanDtosAsync(recent, cancellationToken),
             await RecountsAsync(stocktake.Id, cancellationToken),
             changes,
-            Count(BarcodeObjectType.Container));
+            Count(BarcodeObjectType.Container),
+            stocktake.CountsRolls,
+            stocktake.CountsBagsAndPallets,
+            stocktake.CountsRecycle);
     }
 
     private async Task<IReadOnlyList<StocktakeRecountDto>> RecountsAsync(int stocktakeId, CancellationToken cancellationToken)

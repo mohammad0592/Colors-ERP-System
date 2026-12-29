@@ -9,7 +9,10 @@ public class StocktakeConfiguration : IEntityTypeConfiguration<Stocktake>
 {
     public void Configure(EntityTypeBuilder<Stocktake> builder)
     {
-        builder.ToTable("Stocktakes");
+        // One that counts nothing would hold the shifts back for no reason (section 19.76).
+        builder.ToTable("Stocktakes", t => t.HasCheckConstraint(
+            "ck_stocktakes_counts_something",
+            "\"CountsRolls\" OR \"CountsBagsAndPallets\" OR \"CountsRecycle\""));
 
         builder.Property(e => e.Status).HasConversion<string>().HasMaxLength(20);
 

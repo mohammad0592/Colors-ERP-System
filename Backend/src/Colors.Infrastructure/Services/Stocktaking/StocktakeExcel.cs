@@ -20,6 +20,25 @@ internal static class StocktakeExcel
         sheet.Cell(1, 1).Style.Font.Bold = true;
         sheet.Cell(1, 1).Style.Font.FontSize = 13;
 
+        // Read away from the screen: a list with no rolls in it must not say every roll was there.
+        var counted = new List<string>();
+        if (stocktake.CountsRolls)
+        {
+            counted.Add("Rolls · الرولات");
+        }
+
+        if (stocktake.CountsBagsAndPallets)
+        {
+            counted.Add("Bags and pallets · الأكياس والمشاتيح");
+        }
+
+        if (stocktake.CountsRecycle)
+        {
+            counted.Add("Recycle · المعاد تدويره");
+        }
+
+        sheet.Cell(2, 1).Value = $"Counted: {string.Join(", ", counted)}";
+
         string[] head = ["Group · المجموعة", "Kind · النوع", "Code · الرمز", "What it is · الوصف", "Was · كان", "Now · أصبح", "Applies · يُطبّق"];
         for (var i = 0; i < head.Length; i++)
         {
@@ -45,7 +64,7 @@ internal static class StocktakeExcel
 
         if (lines.Count == 0)
         {
-            sheet.Cell(row, 1).Value = "No differences — the warehouse matches the system.";
+            sheet.Cell(row, 1).Value = "No differences — what was counted matches the system.";
         }
 
         var table = sheet.Range(3, 1, Math.Max(row - 1, 3), head.Length);

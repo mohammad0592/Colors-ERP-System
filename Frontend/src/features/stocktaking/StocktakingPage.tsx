@@ -18,14 +18,16 @@ import {
   type StocktakeScanDto,
   type StocktakeSummaryDto,
 } from './api';
+import { choiceWords } from './choices';
 import { ContainerWeight, NewContainerDialog } from './ContainerCounting';
+import { StartStocktakeDialog } from './StartStocktakeDialog';
 
 /**
  * Counting the warehouse's rolls, bags and pallets (specification section 19.66), and its
  * containers of recycled material (section 19.75).
  *
  * Three steps, and only the last changes anything. The administrator opens a count
- * between shifts; the stocktakers scan everything in the warehouse — a pallet with its
+ * between shifts, choosing what it counts (section 19.76); the stocktakers scan everything in the warehouse — a pallet with its
  * bags, or its bags one by one when what is on it is in doubt; the administrator reviews
  * what differs from the system and applies it, leaving out anything that looks wrong.
  */
@@ -35,28 +37,11 @@ export function StocktakingPage(): ReactElement {
   const isAdmin = hasRole(RoleNames.Administrator);
   const queryClient = useQueryClient();
   const [viewing, setViewing] = useState<number | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [starting, setStarting] = useState(false);
+  const [choosing, setChoosing] = useState(false);
 
   const list = useQuery({ queryKey: ['stocktakes'], queryFn: stocktakeApi.list });
   const counting = list.data?.find((s) => s.status === 'Counting') ?? null;
   const shown = viewing ?? counting?.id ?? null;
-
-  async function start(): Promise<void> {
-    setError(null);
-    setStarting(true);
-    try {
-      const opened = await stocktakeApi.start();
-      await queryClient.invalidateQueries({ queryKey: ['stocktakes'] });
-      setViewing(opened.id);
-    } catch (caught) {
-      setError(
-        caught instanceof ApiError ? caught.message : t('common.somethingWentWrong'),
-      );
-    } finally {
-      setStarting(false);
-    }
-  }
 
   return (
     <>
@@ -68,9 +53,8 @@ export function StocktakingPage(): ReactElement {
             <button
               type="button"
               className="btn-primary w-auto px-5"
-              disabled={starting}
               onClick={() => {
-                void start();
+                setChoosing(true);
               }}
             >
               {t('stocktake.start')}
@@ -79,7 +63,18 @@ export function StocktakingPage(): ReactElement {
         }
       />
 
-      {error !== null && <Alert>{error}</Alert>}
+      {choosing && (
+        <StartStocktakeDialog
+          onClose={() => {
+            setChoosing(false);
+          }}
+          onStarted={(opened) => {
+            setChoosing(false);
+            setViewing(opened.id);
+            void queryClient.invalidateQueries({ queryKey: ['stocktakes'] });
+          }}
+        />
+      )}
 
       {shown !== null && (
         <StocktakePanel
@@ -156,6 +151,10 @@ function StocktakePanel({
             {t('stocktake.openedBy')} {data.openedByName} · {formatMoment(data.openedAt)}
             {data.appliedAt !== null &&
               ` · ${t('stocktake.appliedBy')} ${data.appliedByName ?? '—'} · ${formatMoment(data.appliedAt)}`}
+          </p>
+          <p className="mt-1 text-sm text-ink-soft">
+            {t('stocktake.counts')}{' '}
+            <span className="font-semibold text-ink">{choiceWords(data, t)}</span>
           </p>
         </div>
         {data.status !== 'Counting' && (
@@ -274,10 +273,18 @@ function CountPanel({
   return (
     <>
       <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-5">
-        <Count label={t('term.rolls')} value={stocktake.rollsScanned} />
-        <Count label={t('term.bags')} value={stocktake.bagsScanned} />
-        <Count label={t('stocktake.pallets')} value={stocktake.palletsScanned} />
-        <Count label={t('stocktake.containers')} value={stocktake.containersScanned} />
+        {stocktake.countsRolls && (
+          <Count label={t('term.rolls')} value={stocktake.rollsScanned} />
+        )}
+        {stocktake.countsBagsAndPallets && (
+          <>
+            <Count label={t('term.bags')} value={stocktake.bagsScanned} />
+            <Count label={t('stocktake.pallets')} value={stocktake.palletsScanned} />
+          </>
+        )}
+        {stocktake.countsRecycle && (
+          <Count label={t('stocktake.containers')} value={stocktake.containersScanned} />
+        )}
         <Count label={t('stocktake.unknown')} value={stocktake.unknownScanned} warn />
       </div>
 
@@ -308,7 +315,9 @@ function CountPanel({
               ? t('stocktake.scanPalletToRecount')
               : recounting !== null
                 ? `${t('stocktake.scanBagsOn')} ${recounting.code}`
-                : t('stocktake.scanAnything')
+                : choiceWords(stocktake, t, false) === ''
+                  ? t('stocktake.scanAnything')
+                  : `${t('stocktake.scanOnly')} ${choiceWords(stocktake, t)}`
           }
           value={value}
           onChange={setValue}
@@ -350,7 +359,7 @@ function CountPanel({
       )}
 
       <div className="mb-5 flex flex-wrap gap-2">
-        {recounting === null && mode === 'scan' && (
+        {stocktake.countsRecycle && recounting === null && mode === 'scan' && (
           <button
             type="button"
             className="min-h-touch rounded-control border border-line px-4 text-sm font-semibold text-ink-soft hover:bg-canvas"
@@ -361,7 +370,7 @@ function CountPanel({
             {t('stocktake.newContainer')}
           </button>
         )}
-        {recounting === null && (
+        {stocktake.countsBagsAndPallets && recounting === null && (
           <button
             type="button"
             className="min-h-touch rounded-control border border-line px-4 text-sm font-semibold text-ink-soft hover:bg-canvas"
@@ -588,6 +597,7 @@ function ReviewPanel({
   const data = review.data;
   const applicable = data.lines.filter((l) => l.canApply);
   const going = applicable.filter((l) => !left.has(l.key)).length;
+  const notCounted = choiceWords(stocktake, t, false);
 
   async function apply(): Promise<void> {
     setError(null);
@@ -633,24 +643,44 @@ function ReviewPanel({
   return (
     <>
       <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Count
-          label={t('term.rolls')}
-          value={data.rollsScanned}
-          of={data.rollsExpected}
-        />
-        <Count label={t('term.bags')} value={data.bagsScanned} of={data.bagsExpected} />
-        <Count
-          label={t('stocktake.pallets')}
-          value={data.palletsScanned}
-          of={data.palletsExpected}
-        />
-        <Count
-          label={t('stocktake.containers')}
-          value={data.containersScanned}
-          of={data.containersExpected}
-        />
+        {stocktake.countsRolls && (
+          <Count
+            label={t('term.rolls')}
+            value={data.rollsScanned}
+            of={data.rollsExpected}
+          />
+        )}
+        {stocktake.countsBagsAndPallets && (
+          <>
+            <Count
+              label={t('term.bags')}
+              value={data.bagsScanned}
+              of={data.bagsExpected}
+            />
+            <Count
+              label={t('stocktake.pallets')}
+              value={data.palletsScanned}
+              of={data.palletsExpected}
+            />
+          </>
+        )}
+        {stocktake.countsRecycle && (
+          <Count
+            label={t('stocktake.containers')}
+            value={data.containersScanned}
+            of={data.containersExpected}
+          />
+        )}
       </div>
       <p className="mb-5 text-xs text-ink-muted">{t('stocktake.expectedNote')}</p>
+
+      {notCounted !== '' && (
+        <p className="mb-5 rounded-control border border-line bg-canvas px-4 py-3 text-sm text-ink-soft">
+          {t('stocktake.notCounted')}{' '}
+          <span className="font-semibold text-ink">{notCounted}</span>.{' '}
+          {t('stocktake.notCountedNote')}
+        </p>
+      )}
 
       {data.recycled.length > 0 && (
         <section className="mb-6">
@@ -911,6 +941,7 @@ function History({
             <tr className="border-b border-line text-xs tracking-wider text-ink-muted uppercase">
               <th className="px-4 py-3 font-semibold">#</th>
               <th className="px-4 py-3 font-semibold">{t('field.status')}</th>
+              <th className="px-4 py-3 font-semibold">{t('stocktake.countedColumn')}</th>
               <th className="px-4 py-3 font-semibold">{t('stocktake.opened')}</th>
               <th className="px-4 py-3 font-semibold">{t('stocktake.applied')}</th>
               <th className="px-4 py-3 text-end font-semibold">{t('stocktake.scans')}</th>
@@ -920,7 +951,7 @@ function History({
           <tbody>
             {!loading && stocktakes.length === 0 && (
               <tr>
-                <td colSpan={6} className="px-4 py-6 text-center text-ink-muted">
+                <td colSpan={7} className="px-4 py-6 text-center text-ink-muted">
                   {t('stocktake.noneYet')}
                 </td>
               </tr>
@@ -931,6 +962,7 @@ function History({
                 <td className="px-4 py-3">
                   <StatusChip status={s.status} />
                 </td>
+                <td className="px-4 py-3 text-ink-soft">{choiceWords(s, t)}</td>
                 <td className="px-4 py-3 text-ink-soft">
                   {s.openedByName} · {formatMoment(s.openedAt)}
                 </td>

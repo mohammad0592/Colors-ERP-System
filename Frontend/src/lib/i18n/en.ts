@@ -1549,7 +1549,7 @@ export const en = {
   'stocktake.group.unknownNote': 'Nothing in the system has these labels.',
   'stocktake.working': 'Comparing the count with the system…',
   'stocktake.expectedNote': 'Scanned / in the warehouse according to the system.',
-  'stocktake.noDifferences': 'No differences — the warehouse matches the system.',
+  'stocktake.noDifferences': 'No differences — what was counted matches the system.',
   'stocktake.tickAll': 'Tick all',
   'stocktake.untickAll': 'Untick all',
   'stocktake.apply': 'Apply stocktake',
@@ -1695,6 +1695,21 @@ export const en = {
   'refusal.stocktake.onlyContainersWeighed':
     'Only a container of recycled material is weighed.',
   'refusal.stocktake.weightBelowZero': 'A container cannot weigh less than nothing.',
+  'stocktake.choose': 'What do you want to count?',
+  'stocktake.chooseNote':
+    'What is chosen and not found can be written off. What is not chosen is not counted, and its stock is not changed.',
+  'stocktake.startCounting': 'Start counting',
+  'stocktake.bagsAndPallets': 'Bags and pallets',
+  'stocktake.recycle': 'Recycle',
+  'stocktake.counts': 'Counting:',
+  'stocktake.countedColumn': 'Counts',
+  'stocktake.scanOnly': 'Scan only:',
+  'stocktake.notCounted': 'Not counted:',
+  'stocktake.notCountedNote': 'Their stock will not be changed.',
+  'refusal.stocktake.nothingChosen': 'Choose what to count.',
+  'refusal.stocktake.rollsNotCounted': 'This stocktake does not count rolls.',
+  'refusal.stocktake.bagsNotCounted': 'This stocktake does not count bags and pallets.',
+  'refusal.stocktake.recycleNotCounted': 'This stocktake does not count recycle.',
 } as const;
 
 /** Every key the screens may ask for. */

@@ -2525,6 +2525,15 @@ namespace Colors.Infrastructure.Persistence.Migrations
                     b.Property<int?>("CancelledByUserId")
                         .HasColumnType("integer");
 
+                    b.Property<bool>("CountsBagsAndPallets")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("CountsRecycle")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("CountsRolls")
+                        .HasColumnType("boolean");
+
                     b.Property<int>("Number")
                         .HasColumnType("integer");
 
@@ -2550,7 +2559,10 @@ namespace Colors.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ux_stocktakes_one_counting")
                         .HasFilter("\"Status\" = 'Counting'");
 
-                    b.ToTable("Stocktakes", (string)null);
+                    b.ToTable("Stocktakes", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_stocktakes_counts_something", "\"CountsRolls\" OR \"CountsBagsAndPallets\" OR \"CountsRecycle\"");
+                        });
                 });
 
             modelBuilder.Entity("Colors.Domain.Entities.Stocktaking.StocktakeChange", b =>

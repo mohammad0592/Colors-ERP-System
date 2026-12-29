@@ -9,6 +9,7 @@ import { StocktakingPage } from './StocktakingPage';
 const api = vi.hoisted(() => ({
   list: vi.fn(),
   get: vi.fn(),
+  start: vi.fn(),
   scan: vi.fn(),
   setWeight: vi.fn(),
   addContainer: vi.fn(),
@@ -51,6 +52,9 @@ const counting: StocktakeDto = {
   palletsScanned: 0,
   unknownScanned: 0,
   containersScanned: 0,
+  countsRolls: true,
+  countsBagsAndPallets: true,
+  countsRecycle: true,
   recentScans: [],
   recounts: [],
   changes: [],
@@ -184,5 +188,70 @@ describe('counting recycle containers in a stocktake (section 19.75)', () => {
     expect(screen.getByText(/Weighed — another weight/)).toBeInTheDocument();
     expect(screen.getByText(/stock in no container/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Apply stocktake (2)' })).toBeEnabled();
+  });
+});
+
+describe('choosing what a stocktake counts (section 19.76)', () => {
+  const recycleOnly: StocktakeDto = {
+    ...counting,
+    countsRolls: false,
+    countsBagsAndPallets: false,
+  };
+
+  function open(): void {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <LanguageProvider>
+          <StocktakingPage />
+        </LanguageProvider>
+      </QueryClientProvider>,
+    );
+  }
+
+  beforeEach(() => {
+    localStorage.setItem('colors.language', 'en');
+    Object.values(api).forEach((call) => call.mockReset());
+    api.get.mockResolvedValue(recycleOnly);
+    api.review.mockResolvedValue({ ...review, lines: [] });
+  });
+
+  it('starts nothing until something is chosen, then only what is', async () => {
+    api.list.mockResolvedValue([]);
+    api.start.mockResolvedValue(recycleOnly);
+    open();
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Start a stocktake' }),
+    );
+    const dialog = screen.getByRole('dialog');
+    const begin = within(dialog).getByRole('button', { name: 'Start counting' });
+    expect(within(dialog).getAllByRole('checkbox')).toHaveLength(3);
+    expect(begin).toBeDisabled();
+
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: 'Recycle' }));
+    await userEvent.click(begin);
+
+    expect(api.start).toHaveBeenCalledWith({
+      countsRolls: false,
+      countsBagsAndPallets: false,
+      countsRecycle: true,
+    });
+    expect(await screen.findByLabelText('Scan only: Recycle')).toBeInTheDocument();
+  });
+
+  it('shows only what is counted, and says the rest is not changed', async () => {
+    api.list.mockResolvedValue([{ ...recycleOnly, scanCount: 0 }]);
+    open();
+    await screen.findByLabelText('Scan only: Recycle');
+    expect(screen.queryByText('Pallets')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Recount a pallet' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Container with no label' }),
+    ).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Review differences' }));
+    expect(await screen.findByText('Rolls · Bags and pallets')).toBeInTheDocument();
+    expect(screen.getByText(/Their stock will not be changed/)).toBeInTheDocument();
   });
 });

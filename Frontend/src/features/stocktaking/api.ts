@@ -8,7 +8,17 @@ import { apiDownload, apiRequest } from '../../lib/apiClient';
 
 export type StocktakeStatus = 'Counting' | 'Applied' | 'Cancelled';
 
-export interface StocktakeSummaryDto {
+/**
+ * What a stocktake counts, chosen when it is opened (section 19.76). What is not chosen is
+ * not counted, and its stock is not changed.
+ */
+export interface StocktakeCounts {
+  countsRolls: boolean;
+  countsBagsAndPallets: boolean;
+  countsRecycle: boolean;
+}
+
+export interface StocktakeSummaryDto extends StocktakeCounts {
   id: number;
   number: number;
   status: StocktakeStatus;
@@ -54,7 +64,7 @@ export interface StocktakeChangeDto {
   now: string;
 }
 
-export interface StocktakeDto {
+export interface StocktakeDto extends StocktakeCounts {
   id: number;
   number: number;
   status: StocktakeStatus;
@@ -118,9 +128,16 @@ export const stocktakeApi = {
   get: (id: number): Promise<StocktakeDto> =>
     apiRequest<StocktakeDto>(`${base}/${String(id)}`),
 
-  /** Opens a count — between shifts only. The administrator's. */
-  start: (): Promise<StocktakeDto> =>
-    apiRequest<StocktakeDto>(base, { method: 'POST', body: {} }),
+  /** Opens a count of what is chosen — between shifts only. The administrator's. */
+  start: (counts: StocktakeCounts): Promise<StocktakeDto> =>
+    apiRequest<StocktakeDto>(base, {
+      method: 'POST',
+      body: {
+        rolls: counts.countsRolls,
+        bagsAndPallets: counts.countsBagsAndPallets,
+        recycle: counts.countsRecycle,
+      },
+    }),
 
   /** One label counted. A bag with a pallet named is counted onto that pallet. */
   scan: (

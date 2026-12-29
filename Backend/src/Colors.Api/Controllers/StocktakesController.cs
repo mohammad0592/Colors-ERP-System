@@ -25,11 +25,11 @@ public class StocktakesController(IStocktakeService stocktakes) : ApiControllerB
     public async Task<IActionResult> Get(int id, CancellationToken cancellationToken) =>
         ToResponse(await stocktakes.GetAsync(id, cancellationToken));
 
-    /// <summary>Opens a count. Between shifts only.</summary>
+    /// <summary>Opens a count of what is chosen. Between shifts only.</summary>
     [HttpPost]
     [Authorize(Roles = RoleNames.Administrator)]
-    public async Task<IActionResult> Start(CancellationToken cancellationToken) =>
-        ToResponse(await stocktakes.StartAsync(CurrentUserId(), cancellationToken));
+    public async Task<IActionResult> Start([FromBody] StartStocktakeRequest request, CancellationToken cancellationToken) =>
+        ToResponse(await stocktakes.StartAsync(request, CurrentUserId(), cancellationToken));
 
     [HttpPost("{id:int}/scans")]
     public async Task<IActionResult> Scan(int id, [FromBody] StocktakeScanRequest request, CancellationToken cancellationToken) =>

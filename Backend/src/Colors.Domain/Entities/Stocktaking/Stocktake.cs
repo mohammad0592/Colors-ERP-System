@@ -24,6 +24,19 @@ public class Stocktake
 
     public StocktakeStatus Status { get; set; } = StocktakeStatus.Counting;
 
+    /// <summary>
+    /// What this one counts, chosen when it is opened (section 19.76). What is not chosen
+    /// cannot be scanned into it, and its stock is never touched: not scanned would
+    /// otherwise read as not there, and all of it would be written off.
+    /// </summary>
+    public bool CountsRolls { get; set; } = true;
+
+    /// <summary>Bags and pallets are one choice: a pallet scanned brings the bags on it.</summary>
+    public bool CountsBagsAndPallets { get; set; } = true;
+
+    /// <summary>The containers of recycled material, and the recycled stock in Inventory.</summary>
+    public bool CountsRecycle { get; set; } = true;
+
     public int OpenedByUserId { get; set; }
 
     public DateTimeOffset OpenedAt { get; set; }

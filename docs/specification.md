@@ -1831,7 +1831,7 @@ The operators do **not** get this screen. Each of them gets a small screen showi
 
 ## 19. The next round
 
-Seventy-five changes, from watching the factory use the system. They are written here rather
+Seventy-six changes, from watching the factory use the system. They are written here rather
 than kept in a message so none of them is lost, and so the decisions behind them are
 recorded next to the rules they change.
 
@@ -3735,7 +3735,7 @@ left, rolls formed without being put into the thermo. A **stocktake** puts it ri
 counting what is really in the warehouse.
 
 **Three steps, and only the last changes anything.** *(Since 19.75 the containers of recycled
-material are counted too.)*
+material are counted too, and since 19.76 the administrator chooses what is counted.)*
 
 1. **Count.** The administrator opens a stocktake on the **Stocktaking** screen (under
    Operations). Everyone counting scans every roll, loose bag and pallet in the warehouse,
@@ -4079,6 +4079,35 @@ container, until the next stocktake. From then on they are issued by scanning co
 
 **Columns added:** `RecycledContainers.CountedAtStocktakeId`, `RecycledContainers.StocktakeChange`,
 `StocktakeScans.CountedWeight`. `StocktakeChanges.ObjectType` may be empty, for stock in no container.
+
+### 19.76 Choosing what a stocktake counts
+
+**Built.** Starting a stocktake (19.66) first asks **what to count**. One or more of:
+
+| Choice | What it counts |
+|---|---|
+| **Rolls** | the rolls |
+| **Bags and pallets** | the bags, loose or on a pallet, and the pallets |
+| **Recycle** | the containers of recycled material, and the recycled stock in Inventory (19.75) |
+
+Nothing is ticked to begin with, and at least one has to be: what is counted and not found is
+written off, so each is chosen on purpose. Bags and pallets are one choice, because a pallet
+scanned brings the bags on it.
+
+**What is not chosen keeps its stock.** Before, counting only the rolls listed every bag, pallet and
+container as missing, to be unticked by hand. Now what was not chosen:
+
+- is **refused** when scanned, with a message saying this stocktake does not count it;
+- is **not in the review**, so nothing about it can be applied;
+- has no counts or buttons on the screen: no *Recount a pallet* without bags and pallets, no
+  *Container with no label* without recycle.
+
+The choice is made once, for the whole stocktake; to change it, cancel and start another. It is shown
+on the stocktake, in the list of stocktakes and in the Excel file, and the review says what was not
+counted. A stocktake still opens only between shifts, whatever it counts.
+
+**Columns added:** `Stocktakes.CountsRolls`, `CountsBagsAndPallets`, `CountsRecycle`. Stocktakes made
+before counted everything, except that closed ones from before 19.75 did not count recycle.
 
 ---
 

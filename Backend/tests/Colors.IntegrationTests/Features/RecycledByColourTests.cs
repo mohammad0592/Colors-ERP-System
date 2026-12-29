@@ -44,7 +44,7 @@ public class RecycledByColourTests : IAsyncLifetime
         var closed = await new ShiftReportService(db, TimeProvider.System, NullLogger<ShiftReportService>.Instance)
             .CloseAsync(s.Ids.ShiftReportId, s.Ids.UserId);
         Assert.True(closed.IsSuccess, closed.Message);
-        var started = await Stocktakes(db).StartAsync(s.Ids.UserId);
+        var started = await Stocktakes(db).StartAsync(new StartStocktakeRequest(), s.Ids.UserId);
         Assert.True(started.IsSuccess, started.Message);
         return started.Value!;
     }
@@ -289,7 +289,7 @@ public class RecycledByColourTests : IAsyncLifetime
             gone.Id, new UpdateRecycledContainerRequest(s.Black, 14m, null), s.Ids.UserId)).MessageCode);
 
         // Found next time: weighed, it is back.
-        var next = (await service.StartAsync(s.Ids.UserId)).Value!;
+        var next = (await service.StartAsync(new StartStocktakeRequest(Rolls: false, BagsAndPallets: false), s.Ids.UserId)).Value!;
         var back = await ScanAsync(db, next.Id, gone.Barcode!, s.Ids.UserId);
         Assert.True((await service.SetWeightAsync(next.Id, back.Id, new StocktakeWeightRequest(10m))).IsSuccess);
         var again = (await service.ReviewAsync(next.Id)).Value!;
