@@ -1,6 +1,14 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import type { ReactElement, ReactNode } from 'react';
-import { Chip } from '../../components/ui/Chip';
+import { keepPreviousData, useQuery, type UseQueryResult } from '@tanstack/react-query';
+import type { ReactElement } from 'react';
+import {
+  Cell,
+  DataTable,
+  EmptyState,
+  Row,
+  TableSkeleton,
+} from '../../components/ui/DataTable';
+import { Segmented } from '../../components/ui/Segmented';
+import { StatCard, StatRow } from '../../components/ui/StatCard';
 import { useTranslation } from '../../hooks/useTranslation';
 import { monthName } from '../../lib/dates';
 import { figure } from '../../lib/figures';
@@ -11,6 +19,7 @@ import {
   type ProducedGrouping,
   type ProducedKind,
   type ProducedStockFilter,
+  type ProducedSummaryDto,
   type ProducedTotalsDto,
 } from './api';
 
@@ -27,20 +36,25 @@ const SPLITS: { by: ProducedGrouping; label: TranslationKey }[] = [
 /** What each kind is measured in, after how many there are. */
 const FIGURES: Record<
   ProducedKind,
-  { of: 'weight' | 'length' | 'pieces' | 'bags'; label: TranslationKey; unit: string }[]
+  {
+    of: 'weight' | 'length' | 'pieces' | 'bags';
+    label: TranslationKey;
+    unit: string;
+    icon: string;
+  }[]
 > = {
   Roll: [
-    { of: 'weight', label: 'field.weight', unit: 'kg' },
-    { of: 'length', label: 'field.length', unit: 'm' },
+    { of: 'weight', label: 'field.weight', unit: 'kg', icon: 'weight' },
+    { of: 'length', label: 'field.length', unit: 'm', icon: 'length' },
   ],
   Bag: [
-    { of: 'pieces', label: 'field.pieces', unit: '' },
-    { of: 'weight', label: 'field.weight', unit: 'kg' },
+    { of: 'pieces', label: 'field.pieces', unit: '', icon: 'packaging' },
+    { of: 'weight', label: 'field.weight', unit: 'kg', icon: 'weight' },
   ],
   Pallet: [
-    { of: 'bags', label: 'stock.bagsOnThem', unit: '' },
-    { of: 'pieces', label: 'field.pieces', unit: '' },
-    { of: 'weight', label: 'field.weight', unit: 'kg' },
+    { of: 'bags', label: 'stock.bagsOnThem', unit: '', icon: 'bag' },
+    { of: 'pieces', label: 'field.pieces', unit: '', icon: 'packaging' },
+    { of: 'weight', label: 'field.weight', unit: 'kg', icon: 'weight' },
   ],
 };
 
@@ -48,6 +62,12 @@ const COUNTED: Record<ProducedKind, TranslationKey> = {
   Roll: 'term.rolls',
   Bag: 'term.bags',
   Pallet: 'term.pallets',
+};
+
+const ICONS: Record<ProducedKind, string> = {
+  Roll: 'roll',
+  Bag: 'bag',
+  Pallet: 'pallet',
 };
 
 /** What pressing a group sets, so the list then shows what it counted. */
@@ -71,37 +91,102 @@ function opening(by: ProducedGrouping, key: string): Record<string, string> {
   }
 }
 
-/**
- * How much there is of what the filters match (specification section 19.78): one line over
- * the list, and when asked for, a table of it split by type, colour, month and so on.
- */
-export function ProducedSummary({
-  filter,
-  showsGroups,
-  split,
-  onSplit,
-  onOpen,
-  children,
-}: {
-  filter: ProducedStockFilter;
-  showsGroups: boolean;
-  /** What it is split by, as the address says it. */
-  split: string;
-  onSplit: (by: ProducedGrouping) => void;
-  onOpen: (filters: Record<string, string>) => void;
-  /** The switch between the list and the totals, at the end of the line. */
-  children: ReactNode;
-}): ReactElement {
-  const { t, language } = useTranslation();
-  const by = SPLITS.find((each) => each.by === split)?.by ?? 'Type';
-  const { kind } = filter;
-  const summary = useQuery({
+function splitOf(split: string): ProducedGrouping {
+  return SPLITS.find((each) => each.by === split)?.by ?? 'Type';
+}
+
+/** Both the figures and the table come in one answer, so whichever asks first reads it. */
+function useSummary(
+  filter: ProducedStockFilter,
+  by: ProducedGrouping,
+): UseQueryResult<ProducedSummaryDto> {
+  return useQuery({
     // Starts as the list's does, so a bag marked defective is read again in both.
     queryKey: ['produced-stock', 'summary', filter, by],
     queryFn: () => producedStockApi.summary(filter, by),
     placeholderData: keepPreviousData,
   });
+}
+
+/**
+ * How much there is of what the filters match (specification section 19.78): of all of it,
+ * and not only of the rows loaded so far.
+ */
+export function ProducedFigures({
+  filter,
+  split,
+}: {
+  filter: ProducedStockFilter;
+  /** What the totals are split by, as the address says it. */
+  split: string;
+}): ReactElement {
+  const { t } = useTranslation();
+  const { kind } = filter;
+  const summary = useSummary(filter, splitOf(split));
+  const totals = summary.data?.totals;
+  const unweighed = totals?.unweighed ?? 0;
+
+  if (summary.isError) {
+    return (
+      <p role="alert" className="mb-4 text-sm font-medium text-bad-ink">
+        {t('stock.totalsFailed')}
+      </p>
+    );
+  }
+  return (
+    <StatRow label={t('stock.altogether')}>
+      <StatCard
+        label={t(COUNTED[kind])}
+        value={totals === undefined ? '…' : figure(totals.count)}
+        icon={ICONS[kind]}
+      />
+      {FIGURES[kind].map(({ of, label, unit, icon }) => (
+        <StatCard
+          key={of}
+          label={t(label)}
+          value={totals === undefined ? '…' : figure(totals[of], 1)}
+          {...(unit === '' ? {} : { unit })}
+          icon={icon}
+        />
+      ))}
+      {/* Counted, but with no weight, so the weight beside it is less than the truth. */}
+      {kind === 'Roll' && (
+        <StatCard
+          label={t('stock.notWeighed')}
+          value={totals === undefined ? '…' : figure(unweighed)}
+          icon={unweighed > 0 ? 'warning' : 'check'}
+          tone={unweighed > 0 ? 'warn' : 'normal'}
+        />
+      )}
+    </StatRow>
+  );
+}
+
+/** What the filters match, split by type, colour, month and so on, with each one's share. */
+export function ProducedTotals({
+  filter,
+  split,
+  onSplit,
+  onOpen,
+}: {
+  filter: ProducedStockFilter;
+  split: string;
+  onSplit: (by: ProducedGrouping) => void;
+  onOpen: (filters: Record<string, string>) => void;
+}): ReactElement {
+  const { t, language } = useTranslation();
+  const { kind } = filter;
+  const by = splitOf(split);
+  const summary = useSummary(filter, by);
   const { totals, groups } = summary.data ?? { totals: null, groups: [] };
+
+  const splits = SPLITS.map((each) => ({
+    value: each.by,
+    label:
+      each.by === 'Type'
+        ? t(kind === 'Roll' ? 'term.recipe' : 'term.product')
+        : t(each.label),
+  }));
 
   function nameOf(group: ProducedGroupDto): string {
     if (group.key === '') return t('stock.nothingOnIt');
@@ -113,179 +198,121 @@ export function ProducedSummary({
 
   return (
     <>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <TotalsLine kind={kind} totals={totals} failed={summary.isError} />
-        {children}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line p-3">
+        <span className="text-sm font-semibold text-ink-soft">{t('stock.splitBy')}</span>
+        <Segmented
+          label={t('stock.splitBy')}
+          value={by}
+          options={splits}
+          onChange={onSplit}
+        />
       </div>
 
-      {showsGroups && (
-        <>
-          <div
-            className="mb-3 flex flex-wrap items-center gap-2"
-            role="group"
-            aria-label={t('stock.splitBy')}
-          >
-            <span className="text-sm font-semibold text-ink-soft">
-              {t('stock.splitBy')}
-            </span>
-            {SPLITS.map((each) => (
-              <Chip
-                key={each.by}
-                label={
-                  each.by === 'Type'
-                    ? t(kind === 'Roll' ? 'term.recipe' : 'term.product')
-                    : t(each.label)
-                }
-                active={by === each.by}
-                onClick={() => {
-                  onSplit(each.by);
-                }}
-              />
-            ))}
-          </div>
-
-          {summary.isPending && <p className="text-ink-muted">{t('common.loading')}</p>}
-          {summary.isSuccess && groups.length === 0 && (
-            <p className="card p-8 text-center text-ink-muted">
-              {t('filter.nothingMatches')}
-            </p>
-          )}
-          {groups.length > 0 && totals !== null && (
-            <div className="card overflow-x-auto">
-              <table className="w-full text-start text-sm" aria-label={t('stock.totals')}>
-                <thead>
-                  <tr className="border-b border-line text-xs tracking-wider text-ink-muted uppercase">
-                    <th className="px-4 py-3 text-start font-semibold">
-                      {t(
-                        by === 'Type'
-                          ? kind === 'Roll'
-                            ? 'term.recipe'
-                            : 'term.product'
-                          : (SPLITS.find((each) => each.by === by)?.label ??
-                              'stock.byType'),
-                      )}
-                    </th>
-                    <th className="px-4 py-3 text-end font-semibold">
-                      {t(COUNTED[kind])}
-                    </th>
-                    <th className="px-4 py-3 text-end font-semibold">%</th>
-                    {FIGURES[kind].map(({ of, label, unit }) => (
-                      <th key={of} className="px-4 py-3 text-end font-semibold">
-                        {t(label)}
-                        {unit !== '' && ` (${unit})`}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {groups.map((group) => (
-                    <tr key={group.key} className="border-b border-line">
-                      <td className="px-4 py-3">
-                        {group.key === '' ? (
-                          <span className="text-ink-muted">{nameOf(group)}</span>
-                        ) : (
-                          <button
-                            type="button"
-                            className="min-h-9 text-start font-medium text-brand-700 hover:underline"
-                            onClick={() => {
-                              onOpen(opening(by, group.key));
-                            }}
-                          >
-                            {nameOf(group)}
-                          </button>
-                        )}
-                      </td>
-                      <Figures kind={kind} totals={group.totals} of={totals.count} />
-                    </tr>
-                  ))}
-                </tbody>
-                <tfoot>
-                  <tr className="font-bold">
-                    <th className="px-4 py-3 text-start">{t('stock.altogether')}</th>
-                    <Figures kind={kind} totals={totals} of={totals.count} />
-                  </tr>
-                </tfoot>
-              </table>
-            </div>
-          )}
-          {kind === 'Pallet' && groups.length > 0 && (
-            <p className="mt-3 text-xs text-ink-muted">{t('stock.palletNote')}</p>
-          )}
-        </>
+      {summary.isPending ? (
+        <TableSkeleton label={t('common.loading')} />
+      ) : summary.isError ? (
+        <EmptyState failed text={t('stock.totalsFailed')} />
+      ) : groups.length === 0 || totals === null ? (
+        <EmptyState text={t('filter.nothingMatches')} />
+      ) : (
+        <DataTable
+          label={t('stock.totals')}
+          columns={[
+            { label: splits.find((each) => each.value === by)?.label ?? '' },
+            { label: t('stock.share') },
+            { label: t(COUNTED[kind]), end: true },
+            ...FIGURES[kind].map(({ label, unit }) => ({
+              label: unit === '' ? t(label) : `${t(label)} (${unit})`,
+              end: true,
+            })),
+          ]}
+          footer={
+            <tr role="row">
+              <th
+                role="rowheader"
+                scope="row"
+                colSpan={2}
+                className="cell-wide text-start"
+              >
+                {t('stock.altogether')}
+              </th>
+              <FigureCells kind={kind} totals={totals} />
+            </tr>
+          }
+        >
+          {groups.map((group) => (
+            <Row key={group.key}>
+              <Cell wide>
+                {group.key === '' ? (
+                  nameOf(group)
+                ) : (
+                  <button
+                    type="button"
+                    className="min-h-9 text-start font-semibold text-brand-700 hover:underline"
+                    onClick={() => {
+                      onOpen(opening(by, group.key));
+                    }}
+                  >
+                    {nameOf(group)}
+                  </button>
+                )}
+              </Cell>
+              <Cell wide>
+                <Share of={totals.count === 0 ? 0 : group.totals.count / totals.count} />
+              </Cell>
+              <FigureCells kind={kind} totals={group.totals} />
+            </Row>
+          ))}
+        </DataTable>
+      )}
+      {kind === 'Pallet' && groups.length > 0 && (
+        <p className="border-t border-line px-4 py-3 text-xs text-ink-soft">
+          {t('stock.palletNote')}
+        </p>
       )}
     </>
   );
 }
 
-function Figures({
+function FigureCells({
   kind,
   totals,
-  of,
 }: {
   kind: ProducedKind;
   totals: ProducedTotalsDto;
-  /** How many there are altogether, for this one's share of them. */
-  of: number;
 }): ReactElement {
-  const cell = 'px-4 py-3 text-end tabular-nums whitespace-nowrap';
+  const { t } = useTranslation();
   return (
     <>
-      <td className={`${cell} font-semibold text-ink`}>{figure(totals.count)}</td>
-      <td className={`${cell} font-normal text-ink-muted`}>
-        {of === 0 ? '—' : figure((totals.count / of) * 100, 1)}
-      </td>
-      {FIGURES[kind].map((each) => (
-        <td key={each.of} className={`${cell} text-ink-soft`}>
-          {figure(totals[each.of], 1)}
-        </td>
+      <Cell end label={t(COUNTED[kind])} className="font-bold text-ink">
+        {figure(totals.count)}
+      </Cell>
+      {FIGURES[kind].map(({ of, label, unit }) => (
+        <Cell key={of} end label={unit === '' ? t(label) : `${t(label)} (${unit})`}>
+          {figure(totals[of], 1)}
+        </Cell>
       ))}
     </>
   );
 }
 
-function TotalsLine({
-  kind,
-  totals,
-  failed,
-}: {
-  kind: ProducedKind;
-  totals: ProducedTotalsDto | null;
-  failed: boolean;
-}): ReactElement {
-  const { t } = useTranslation();
-  if (failed) {
-    return (
-      <p role="alert" className="text-sm font-medium text-bad">
-        {t('stock.totalsFailed')}
-      </p>
-    );
-  }
-  const strong = 'font-bold text-ink tabular-nums';
+/** Its share of how many there are. One colour: the bar is how much, the name says of what. */
+function Share({ of }: { of: number }): ReactElement {
+  const percent = of * 100;
   return (
-    <p className="text-sm text-ink-soft" aria-live="polite">
-      {totals !== null && (
-        <>
-          <strong className={strong}>{figure(totals.count)}</strong> {t(COUNTED[kind])}
-          {FIGURES[kind].map(({ of, label, unit }) => (
-            <span key={of}>
-              {' · '}
-              {/* Each by itself, or Arabic puts one figure's unit beside the next figure. */}
-              <bdi>
-                <strong className={strong}>{figure(totals[of], 1)}</strong>{' '}
-                {unit === '' ? t(label) : unit}
-              </bdi>
-            </span>
-          ))}
-          {totals.unweighed > 0 && (
-            <span className="text-warn">
-              {' · '}
-              <bdi>
-                {totals.unweighed} {t('monthlyRpt.unweighed')}
-              </bdi>
-            </span>
-          )}
-        </>
-      )}
-    </p>
+    <span className="flex items-center gap-3">
+      <span
+        aria-hidden="true"
+        className="block h-2 min-w-20 grow overflow-hidden rounded-full bg-line"
+      >
+        <span
+          className="block h-full rounded-e-full bg-brand-600"
+          style={{ width: `${String(percent)}%` }}
+        />
+      </span>
+      <span className="w-12 text-end text-xs font-medium tabular-nums">
+        {figure(percent, 1)}%
+      </span>
+    </span>
   );
 }

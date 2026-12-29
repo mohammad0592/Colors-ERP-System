@@ -1,49 +1,63 @@
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRef, useState, type ReactElement } from 'react';
-import { Link } from 'react-router-dom';
-import { Chip } from '../../components/ui/Chip';
+import { useState, type ReactElement } from 'react';
+import {
+  Cell,
+  DataTable,
+  EmptyState,
+  Row,
+  TableSkeleton,
+  type Column,
+} from '../../components/ui/DataTable';
+import { Drawer } from '../../components/ui/Drawer';
 import { FilterBar, FilterSelect, SearchBox } from '../../components/ui/Filters';
+import { asOption, chosenLabel } from '../../components/ui/filterOption';
 import { PeriodPicker } from '../../components/ui/PeriodPicker';
+import { RowButton, RowMenu, type RowAction } from '../../components/ui/RowMenu';
+import { Segmented } from '../../components/ui/Segmented';
+import { StatCard, StatRow } from '../../components/ui/StatCard';
 import { useAuth } from '../../hooks/useAuth';
 import { useTranslation } from '../../hooks/useTranslation';
 import { useUrlFilters } from '../../hooks/useUrlFilters';
-import type { TranslationKey } from '../../lib/i18n/en';
-import { figure } from '../../lib/figures';
 import { today } from '../../lib/dates';
+import { figure } from '../../lib/figures';
+import type { TranslationKey } from '../../lib/i18n/en';
 import { includes, parsePeriod, periodName, periodText } from '../../lib/period';
 import { RoleNames } from '../../lib/roles';
 import { AdjustStockDialog } from './AdjustStockDialog';
-import { BalanceCells, BalanceHeadings } from './Balance';
 import { inventoryApi, type MaterialScope, type MaterialStockDto } from './api';
+import { BalanceCells } from './Balance';
 import { MaterialHistory } from './MaterialHistory';
 import {
   isAt,
   LEVELS,
   matching,
+  nextSort,
+  parseSort,
   rowsOf,
+  sorted,
   type Level,
   type MaterialRow,
+  type SortKey,
 } from './materialFilter';
+import { LowBadge, StockLevel } from './StockLevel';
 import { StockMovements } from './StockMovements';
 
 const LEVEL_WORDS: Record<Level, TranslationKey> = {
   some: 'field.inStock',
   low: 'inventory.belowMinimum',
   none: 'inventory.noneLeft',
-  moved: 'inventory.moved',
-  still: 'inventory.didNotMove',
 };
 
 /**
- * The raw material or the packing in the store, and what moved it (specification sections 6
- * and 19.78).
+ * The raw material or the packing in the store, and what moved it (specification sections 6,
+ * 19.78 and 19.79).
  *
  * Every active material is listed, including those never received — a material at zero is
  * exactly what the storekeeper needs to see, and a row missing from the list says nothing
  * at all.
  *
- * The days chosen, the search and the category hold for the whole page: the table then says
- * what each material did in those days, and the movements under it are the ones that did it.
+ * The days, the search and the category hold for the stock and for the movements alike. One
+ * material opens in a panel at the side, with its months and its own movements.
  */
 export function MaterialsTab({
   scope,
@@ -59,22 +73,24 @@ export function MaterialsTab({
   const canAdjust = hasRole(RoleNames.Administrator, RoleNames.Supervisor);
   const canCount = hasRole(RoleNames.Administrator, RoleNames.Stocktaker);
   const [adjusting, setAdjusting] = useState<MaterialStockDto | null>(null);
-  const below = useRef<HTMLDivElement>(null);
 
   const { values, set, clear, cleared } = useUrlFilters([
     'period',
+    'view',
     'q',
     'category',
+    'moved',
     'level',
+    'sort',
     'material',
     'type',
     'by',
   ]);
   const period = parsePeriod(values.period);
   const inPeriod = period.from !== null || period.to !== null;
-  // Days that reach today close on what is there now, and one figure is enough for both.
-  const showsNow = !includes(period, today()) || !inPeriod;
+  const showsMovements = values.view === 'movements';
   const level = LEVELS.find((each) => each === values.level) ?? null;
+  const sort = parseSort(values.sort);
 
   const stock = useQuery({
     queryKey: ['inventory'],
@@ -84,7 +100,7 @@ export function MaterialsTab({
   const balances = useQuery({
     queryKey: ['inventory', 'period', scope, period.from, period.to],
     queryFn: () => inventoryApi.period(scope, period.from, period.to),
-    enabled: inPeriod,
+    enabled: inPeriod && !showsMovements,
     placeholderData: keepPreviousData,
   });
   const choices = useQuery({
@@ -97,62 +113,87 @@ export function MaterialsTab({
     void queryClient.invalidateQueries({ queryKey: ['inventory-movements'] });
   }
 
-  if (stock.isPending) {
-    return <p className="p-6 text-ink-muted">{t('common.loading')}</p>;
-  }
-
-  if (stock.isError) {
-    return <p className="p-6 text-bad">{t('inventory.loadFailed')}</p>;
-  }
-
-  const section = stock.data.filter(
+  const section = (stock.data ?? []).filter(
     (row) => row.issuedOnTickets === (scope === 'RawOnly'),
   );
+  // "Did not move" is about the days, so without any it does not filter.
+  const moved = inPeriod ? values.moved : '';
   const found = matching(
     rowsOf(section, inPeriod ? balances.data : undefined),
     values.q,
     values.category,
+    moved,
   );
-  const rows = level === null ? found : found.filter((row) => isAt(level, row));
+  const rows = sorted(
+    level === null ? found : found.filter((row) => isAt(level, row)),
+    sort,
+  );
   const chosen =
     section.find((row) => String(row.materialId) === values.material) ?? null;
+
   const categories = [
     ...new Map(section.map((row) => [String(row.categoryId), row.categoryName])),
   ].map(([value, label]) => ({ value, label }));
+  const movedOptions = [
+    { value: 'yes', label: t('inventory.moved') },
+    { value: 'no', label: t('inventory.didNotMove') },
+  ];
+  const types = (choices.data?.types ?? []).map(asOption);
+  const people = (choices.data?.users ?? []).map(asOption);
 
-  return (
-    <>
-      <PeriodPicker
-        period={period}
-        firstYear={choices.data?.firstYear}
-        onChange={(next) => {
-          const none = next.from === null && next.to === null;
-          set({
-            period: periodText(next),
-            // "Did not move" is about the days; without any it would empty the table.
-            ...(none && (level === 'moved' || level === 'still') ? { level: '' } : {}),
-          });
-        }}
-      />
+  /** The filters shown now, and for each that is on, its name. */
+  const shown = (
+    showsMovements
+      ? ([
+          ['q', ''],
+          ['category', chosenLabel(categories, values.category)],
+          ['type', chosenLabel(types, values.type)],
+          ['by', chosenLabel(people, values.by)],
+        ] as const)
+      : ([
+          ['q', ''],
+          ['category', chosenLabel(categories, values.category)],
+          ['moved', chosenLabel(movedOptions, moved)],
+          ['level', level === null ? '' : t(LEVEL_WORDS[level])],
+        ] as const)
+  ).filter(([key]) => (key === 'moved' ? moved : values[key]) !== '');
+  const clearAll = (): void => {
+    clear(shown.map(([key]) => key));
+  };
 
-      <FilterBar
-        active={[values.q, values.category].filter((value) => value !== '').length}
-        onClear={() => {
-          clear(['q', 'category']);
-        }}
-        search={
-          <SearchBox
-            key={cleared}
-            value={values.q}
-            placeholder={t('inventory.searchMaterials')}
-            onChange={(q) => {
-              set({ q });
-            }}
-          />
-        }
-      >
-        {categories.length > 1 || values.category !== '' ? (
+  const heading = (by: SortKey, label: TranslationKey): Column => ({
+    label: t(label),
+    end: by !== 'name',
+    sort: {
+      order: sort?.by === by ? sort.order : null,
+      onSort: () => {
+        const next = nextSort(sort, by);
+        set({ sort: next === null ? '' : `${next.by}.${next.order}` });
+      },
+    },
+  });
+  const columns: Column[] = [
+    heading('name', 'term.material'),
+    ...(inPeriod
+      ? [
+          heading('opening', 'inventory.opening'),
+          heading('in', 'inventory.cameIn'),
+          heading('out', 'inventory.wentOut'),
+          heading('closing', 'inventory.closing'),
+        ]
+      : [
+          { label: t('field.category') },
+          heading('stock', 'field.inStock'),
+          { label: t('inventory.level') },
+        ]),
+    { label: t('inventory.actions'), hidden: true },
+  ];
+
+  const filters = [
+    ...(categories.length > 1 || values.category !== ''
+      ? [
           <FilterSelect
+            key="category"
             label={t('field.category')}
             every={t('inventory.everyCategory')}
             value={values.category}
@@ -160,110 +201,240 @@ export function MaterialsTab({
             onChange={(category) => {
               set({ category });
             }}
-          />
-        ) : undefined}
-      </FilterBar>
+          />,
+        ]
+      : []),
+    ...(showsMovements
+      ? [
+          <FilterSelect
+            key="type"
+            label={t('inventory.movement')}
+            every={t('inventory.everyMovement')}
+            value={values.type}
+            options={types}
+            onChange={(type) => {
+              set({ type });
+            }}
+          />,
+          <FilterSelect
+            key="by"
+            label={t('inventory.movedBy')}
+            every={t('inventory.byAnyone')}
+            value={values.by}
+            options={people}
+            onChange={(by) => {
+              set({ by });
+            }}
+          />,
+        ]
+      : inPeriod
+        ? [
+            <FilterSelect
+              key="moved"
+              label={t('inventory.movedOrNot')}
+              every={t('inventory.movedOrNot')}
+              value={values.moved}
+              options={movedOptions}
+              onChange={(next) => {
+                set({ moved: next });
+              }}
+            />,
+          ]
+        : []),
+  ];
 
-      <section className="mb-4 flex flex-wrap gap-2">
-        <Chip
-          label={t('inventory.allMaterials')}
-          count={found.length}
-          active={level === null}
-          onClick={() => {
-            set({ level: '' });
+  const bar = (
+    <FilterBar
+      few
+      applied={shown.map(([key, label]) => ({
+        label: key === 'q' ? `“${values.q}”` : label,
+        onRemove: () => {
+          clear([key]);
+        },
+      }))}
+      onClear={clearAll}
+      search={
+        <SearchBox
+          key={cleared}
+          value={values.q}
+          placeholder={t('inventory.searchMaterials')}
+          onChange={(q) => {
+            set({ q });
           }}
         />
-        {LEVELS.filter((each) => inPeriod || (each !== 'moved' && each !== 'still')).map(
-          (each) => {
-            const count = found.filter((row) => isAt(each, row)).length;
-            return (
-              <Chip
-                key={each}
-                label={t(LEVEL_WORDS[each])}
-                count={count}
-                active={level === each}
-                tone={each === 'low' && count > 0 ? 'warn' : 'normal'}
-                onClick={() => {
-                  set({ level: each });
+      }
+    >
+      {filters.length === 0 ? undefined : filters}
+    </FilterBar>
+  );
+
+  return (
+    <>
+      <PeriodPicker
+        period={period}
+        firstYear={choices.data?.firstYear}
+        onChange={(next) => {
+          set({ period: periodText(next) });
+        }}
+      >
+        <Segmented
+          label={t('stock.view')}
+          value={showsMovements ? 'movements' : 'stock'}
+          options={[
+            { value: 'stock', label: t('inventory.stock') },
+            { value: 'movements', label: t('inventory.movements') },
+          ]}
+          onChange={(view) => {
+            set({ view: view === 'stock' ? '' : view });
+          }}
+        />
+      </PeriodPicker>
+
+      {showsMovements ? (
+        <StockMovements
+          filter={{
+            scope,
+            materialId: null,
+            categoryId: values.category,
+            search: values.q,
+            movementTypeId: values.type,
+            userId: values.by,
+            from: period.from,
+            to: period.to,
+          }}
+          canReverse={canAdjust}
+          onChanged={invalidate}
+          onClear={shown.length === 0 ? undefined : clearAll}
+        >
+          {bar}
+        </StockMovements>
+      ) : (
+        <>
+          <StatRow label={t('inventory.stock')}>
+            <StatCard
+              label={t('inventory.allMaterials')}
+              value={stock.isSuccess ? figure(found.length) : '…'}
+              icon="inventory"
+              active={level === null}
+              onPress={() => {
+                set({ level: '' });
+              }}
+            />
+            {LEVELS.map((each) => {
+              const count = found.filter((row) => isAt(each, row)).length;
+              const isBad = each !== 'some' && count > 0;
+              return (
+                <StatCard
+                  key={each}
+                  label={t(LEVEL_WORDS[each])}
+                  value={stock.isSuccess ? figure(count) : '…'}
+                  icon={each === 'some' ? 'check' : 'warning'}
+                  tone={!isBad ? 'normal' : each === 'low' ? 'warn' : 'bad'}
+                  active={level === each}
+                  onPress={() => {
+                    set({ level: level === each ? '' : each });
+                  }}
+                />
+              );
+            })}
+          </StatRow>
+
+          <section className="card @container" aria-label={t('inventory.stock')}>
+            {bar}
+            {inPeriod && (
+              <p className="border-b border-line px-4 py-2 text-sm font-semibold text-ink">
+                {periodName(period, language)}
+              </p>
+            )}
+            {stock.isPending ? (
+              <TableSkeleton label={t('common.loading')} />
+            ) : stock.isError || (inPeriod && balances.isError) ? (
+              <EmptyState
+                failed
+                text={t(
+                  stock.isError ? 'inventory.loadFailed' : 'inventory.periodFailed',
+                )}
+                action={{
+                  label: t('common.tryAgain'),
+                  onPress: () => {
+                    void stock.refetch();
+                    if (inPeriod) void balances.refetch();
+                  },
                 }}
               />
-            );
-          },
-        )}
-      </section>
-
-      {balances.isError && inPeriod && (
-        <p role="alert" className="mb-3 text-sm font-medium text-bad">
-          {t('inventory.periodFailed')}
-        </p>
+            ) : rows.length === 0 ? (
+              <EmptyState
+                icon={section.length === 0 ? 'inventory' : 'search'}
+                text={t(
+                  section.length === 0
+                    ? 'inventory.noMaterials'
+                    : 'filter.nothingMatches',
+                )}
+                action={
+                  shown.length === 0
+                    ? undefined
+                    : { label: t('filter.clear'), onPress: clearAll }
+                }
+              />
+            ) : (
+              <DataTable label={t('term.materials')} columns={columns}>
+                {rows.map((row) => (
+                  <MaterialLine
+                    key={row.stock.materialId}
+                    row={row}
+                    inPeriod={inPeriod}
+                    // Days that reach today close on what is there now: one figure for both.
+                    endsBefore={!includes(period, today())}
+                    chosen={chosen?.materialId === row.stock.materialId}
+                    onOpenColour={onOpenColour}
+                    onOpen={() => {
+                      set({ material: String(row.stock.materialId) });
+                    }}
+                    actions={
+                      // Recycled material is counted by its containers, in a stocktake
+                      // (section 19.75).
+                      row.stock.isRecycled
+                        ? canCount
+                          ? [{ label: t('nav.stocktaking'), to: '/stocktaking' }]
+                          : []
+                        : canAdjust
+                          ? [
+                              {
+                                label: t('inventory.stockCount'),
+                                onSelect: () => {
+                                  setAdjusting(row.stock);
+                                },
+                              },
+                            ]
+                          : []
+                    }
+                  />
+                ))}
+              </DataTable>
+            )}
+          </section>
+        </>
       )}
 
-      <div className="card overflow-x-auto">
-        <table className="w-full text-start text-sm" aria-label={t('term.materials')}>
-          {inPeriod && (
-            <caption className="px-4 pt-3 text-start text-sm font-semibold text-ink-soft">
-              {periodName(period, language)}
-            </caption>
-          )}
-          <thead>
-            <tr className="border-b border-line text-xs tracking-wider text-ink-muted uppercase">
-              <th className="px-4 py-3 text-start font-semibold">{t('field.code')}</th>
-              <th className="px-4 py-3 text-start font-semibold">{t('term.material')}</th>
-              {inPeriod ? (
-                <BalanceHeadings />
-              ) : (
-                <th className="px-4 py-3 text-start font-semibold">
-                  {t('field.category')}
-                </th>
-              )}
-              {showsNow && (
-                <th className="px-4 py-3 text-end font-semibold">
-                  {t(inPeriod ? 'inventory.inStockNow' : 'field.inStock')}
-                </th>
-              )}
-              {!inPeriod && (
-                <th className="px-4 py-3 text-end font-semibold">{t('field.minimum')}</th>
-              )}
-              <th className="px-4 py-3" />
-            </tr>
-          </thead>
-          <tbody>
-            {rows.length === 0 && (
-              <tr>
-                <td colSpan={8} className="px-4 py-8 text-center text-ink-muted">
-                  {section.length === 0
-                    ? t('inventory.noMaterials')
-                    : t('filter.nothingMatches')}
-                </td>
-              </tr>
-            )}
-            {rows.map((row) => (
-              <Row
-                key={row.stock.materialId}
-                row={row}
-                inPeriod={inPeriod}
-                showsNow={showsNow}
-                canCount={canCount}
-                canAdjust={canAdjust}
-                isChosen={chosen?.materialId === row.stock.materialId}
-                onOpenColour={onOpenColour}
-                onHistory={() => {
-                  const open = chosen?.materialId !== row.stock.materialId;
-                  set({ material: open ? String(row.stock.materialId) : '' });
-                  // It opens under the table, which can be longer than the screen.
-                  if (open) below.current?.scrollIntoView({ behavior: 'smooth' });
-                }}
-                onAdjust={() => {
-                  setAdjusting(row.stock);
-                }}
-              />
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      <div ref={below} className="scroll-mt-20">
-        {chosen !== null && (
+      {chosen !== null && (
+        <Drawer
+          title={chosen.name}
+          subtitle={
+            <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span className="font-mono text-xs">{chosen.code}</span>
+              <span>
+                {t('field.inStock')}{' '}
+                <strong className="text-ink tabular-nums">
+                  {figure(chosen.currentQuantity)} {chosen.baseUnitSymbol}
+                </strong>
+              </span>
+              <LowBadge material={chosen} />
+            </span>
+          }
+          onClose={() => {
+            set({ material: '' });
+          }}
+        >
           <MaterialHistory
             material={chosen}
             period={period}
@@ -271,34 +442,27 @@ export function MaterialsTab({
               set({ period: periodText(next) });
             }}
           />
-        )}
-        <StockMovements
-          filter={{
-            scope,
-            materialId: chosen?.materialId ?? null,
-            // The search and the category choose materials, so one already chosen is enough.
-            categoryId: chosen === null ? values.category : '',
-            search: chosen === null ? values.q : '',
-            movementTypeId: values.type,
-            userId: values.by,
-            from: period.from,
-            to: period.to,
-          }}
-          choices={choices.data}
-          material={chosen}
-          canReverse={canAdjust}
-          onType={(type) => {
-            set({ type });
-          }}
-          onUser={(by) => {
-            set({ by });
-          }}
-          onEveryMaterial={() => {
-            set({ material: '' });
-          }}
-          onChanged={invalidate}
-        />
-      </div>
+          <h3 className="mt-8 mb-3 text-base font-bold text-ink">
+            {t('inventory.movements')}
+            {inPeriod && ` — ${periodName(period, language)}`}
+          </h3>
+          <StockMovements
+            filter={{
+              scope,
+              materialId: chosen.materialId,
+              categoryId: '',
+              search: '',
+              movementTypeId: '',
+              userId: '',
+              from: period.from,
+              to: period.to,
+            }}
+            ofOne
+            canReverse={canAdjust}
+            onChanged={invalidate}
+          />
+        </Drawer>
+      )}
 
       {adjusting !== null && (
         <AdjustStockDialog
@@ -313,87 +477,75 @@ export function MaterialsTab({
   );
 }
 
-function Row({
-  row: { stock: row, balance },
+function MaterialLine({
+  row: { stock, balance },
   inPeriod,
-  showsNow,
-  canCount,
-  canAdjust,
-  isChosen,
+  endsBefore,
+  chosen,
+  actions,
+  onOpen,
   onOpenColour,
-  onHistory,
-  onAdjust,
 }: {
   row: MaterialRow;
   inPeriod: boolean;
-  showsNow: boolean;
-  canCount: boolean;
-  canAdjust: boolean;
-  isChosen: boolean;
+  endsBefore: boolean;
+  chosen: boolean;
+  actions: RowAction[];
+  onOpen: () => void;
   onOpenColour: (colour: number | null) => void;
-  onHistory: () => void;
-  onAdjust: () => void;
 }): ReactElement {
   const { t } = useTranslation();
   return (
-    <tr className={`border-b border-line last:border-0 ${isChosen ? 'bg-brand-50' : ''}`}>
-      <td className="px-4 py-3 font-mono text-xs text-ink-muted">{row.code}</td>
-      <td className="px-4 py-3 font-medium text-ink">
-        {row.name}
-        {row.isBelowMinimum && (
-          <span className="ms-2 rounded-full bg-warn-soft px-2 py-0.5 text-xs font-semibold text-warn">
-            {t('inventory.low')}
-          </span>
-        )}
-        {row.isRecycled && (
+    <Row chosen={chosen}>
+      <Cell wide>
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="font-semibold text-ink">{stock.name}</span>
+          <LowBadge material={stock} />
+        </span>
+        <span className="mt-0.5 block font-mono text-xs">{stock.code}</span>
+        {stock.isRecycled && (
           <RecycledIn
-            row={row}
+            row={stock}
             onOpen={() => {
-              onOpenColour(row.recycledColorId);
+              onOpenColour(stock.recycledColorId);
             }}
           />
         )}
-      </td>
+      </Cell>
       {inPeriod ? (
-        <BalanceCells balance={balance} unit={row.baseUnitSymbol} />
+        <BalanceCells
+          balance={balance}
+          unit={stock.baseUnitSymbol}
+          now={endsBefore ? stock.currentQuantity : undefined}
+        />
       ) : (
-        <td className="px-4 py-3 text-ink-soft">{row.categoryName}</td>
+        <>
+          <Cell label={t('field.category')}>{stock.categoryName}</Cell>
+          <Cell end label={t('field.inStock')}>
+            <span className="text-base font-bold text-ink">
+              {figure(stock.currentQuantity)}
+            </span>{' '}
+            {stock.baseUnitSymbol}
+          </Cell>
+          <Cell wide>
+            <StockLevel material={stock} />
+          </Cell>
+        </>
       )}
-      {showsNow && (
-        <td className="px-4 py-3 text-end font-semibold whitespace-nowrap text-ink tabular-nums">
-          {figure(row.currentQuantity)}{' '}
-          <span className="text-ink-muted">{row.baseUnitSymbol}</span>
-        </td>
-      )}
-      {!inPeriod && (
-        <td className="px-4 py-3 text-end text-ink-muted tabular-nums">
-          {figure(row.minQuantity)}
-        </td>
-      )}
-      <td className="px-4 py-3">
-        <div className="flex justify-end gap-2">
-          <Action
+      <Cell wide>
+        <span className="flex items-center justify-end gap-1">
+          <RowButton
             label={t('inventory.history')}
-            pressed={isChosen}
-            name={`${t('inventory.history')} — ${row.name}`}
-            onClick={onHistory}
+            name={`${t('inventory.history')} — ${stock.name}`}
+            onClick={onOpen}
           />
-          {/* Recycled material is counted by its containers, in a stocktake
-              (section 19.75). */}
-          {row.isRecycled && canCount && (
-            <Link
-              to="/stocktaking"
-              className="flex min-h-9 items-center rounded-control border border-line px-3 text-sm font-medium whitespace-nowrap text-ink-soft transition-colors hover:border-brand-200 hover:bg-brand-50 hover:text-brand-700"
-            >
-              {t('nav.stocktaking')}
-            </Link>
-          )}
-          {canAdjust && !row.isRecycled && (
-            <Action label={t('inventory.stockCount')} onClick={onAdjust} />
-          )}
-        </div>
-      </td>
-    </tr>
+          <RowMenu
+            label={`${t('inventory.actions')} — ${stock.name}`}
+            actions={actions}
+          />
+        </span>
+      </Cell>
+    </Row>
   );
 }
 
@@ -412,42 +564,22 @@ function RecycledIn({
   const loose = Math.round((row.currentQuantity - (row.inContainers ?? 0)) * 1000) / 1000;
 
   return (
-    <span className="mt-0.5 block text-xs font-medium">
-      <button type="button" className="text-brand-700 hover:underline" onClick={onOpen}>
+    <span className="mt-1 block text-xs font-medium">
+      <button
+        type="button"
+        className="text-start text-brand-700 hover:underline"
+        onClick={onOpen}
+      >
         {t('inventory.inContainers')} {row.containers ?? 0}{' '}
         {row.containers === 1
           ? t('recycler.containerOne')
           : t('recycler.containersCount')}
       </button>
       {loose > 0 && (
-        <span className="mt-1 block w-fit rounded-control bg-warn-soft px-2 py-0.5 text-warn">
-          {loose} {row.baseUnitSymbol} {t('inventory.inNoContainer')}
+        <span className="mt-1 block w-fit rounded-control bg-warn-soft px-2 py-0.5 text-warn-ink">
+          {figure(loose)} {row.baseUnitSymbol} {t('inventory.inNoContainer')}
         </span>
       )}
     </span>
-  );
-}
-
-function Action({
-  label,
-  name,
-  pressed,
-  onClick,
-}: {
-  label: string;
-  name?: string;
-  pressed?: boolean;
-  onClick: () => void;
-}): ReactElement {
-  return (
-    <button
-      type="button"
-      aria-label={name}
-      aria-pressed={pressed}
-      onClick={onClick}
-      className="min-h-9 rounded-control border border-line px-3 text-sm font-medium whitespace-nowrap text-ink-soft transition-colors hover:border-brand-200 hover:bg-brand-50 hover:text-brand-700"
-    >
-      {label}
-    </button>
   );
 }

@@ -1,15 +1,26 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactElement } from 'react';
 import { Link } from 'react-router-dom';
-import { Chip } from '../../components/ui/Chip';
+import {
+  Cell,
+  DataTable,
+  EmptyState,
+  Row,
+  TableSkeleton,
+} from '../../components/ui/DataTable';
 import { FilterBar, FilterSelect, SearchBox } from '../../components/ui/Filters';
+import { asOption, chosenLabel } from '../../components/ui/filterOption';
 import { LoadMore } from '../../components/ui/LoadMore';
 import { PeriodPicker } from '../../components/ui/PeriodPicker';
 import { ReasonDialog } from '../../components/ui/ReasonDialog';
+import { RowButton, RowMenu, type RowAction } from '../../components/ui/RowMenu';
+import { Segmented } from '../../components/ui/Segmented';
+import { StatusBadge, type Tone } from '../../components/ui/StatusBadge';
 import { useAuth } from '../../hooks/useAuth';
 import { usePagedList } from '../../hooks/usePagedList';
 import { useTranslation } from '../../hooks/useTranslation';
 import { useUrlFilters } from '../../hooks/useUrlFilters';
+import { figure } from '../../lib/figures';
 import { parsePeriod, periodText } from '../../lib/period';
 import { RoleNames } from '../../lib/roles';
 import { EditRollFiguresDialog } from '../production/EditRollFiguresDialog';
@@ -23,7 +34,7 @@ import {
   type ProducedStockItemDto,
 } from './api';
 import { LabelPrintScreen } from './LabelPrintScreen';
-import { ProducedSummary } from './ProducedSummary';
+import { ProducedFigures, ProducedTotals } from './ProducedSummary';
 import { canEditRoll } from './rollEdit';
 
 /** The filters that narrow the list, besides the days. */
@@ -65,7 +76,6 @@ export function ProducedStockTab({ kind }: { kind: ProducedKind }): ReactElement
     to: period.to,
     age: values.age,
   };
-  const active = NARROWING.filter((key) => values[key] !== '').length;
   const showsTotals = values.view === 'totals';
   const oldestFirst = values.sort === 'oldest';
 
@@ -98,7 +108,72 @@ export function ProducedStockTab({ kind }: { kind: ProducedKind }): ReactElement
     queryKey: ['produced-stock', 'choices', kind],
     queryFn: () => producedStockApi.choices(kind),
   });
-  const columns = kind === 'Roll' ? 11 : 10;
+  const types = (choices.data?.types ?? []).map(asOption);
+  const colours = (choices.data?.colours ?? []).map(asOption);
+  const statuses = [
+    { value: IN_STORE, label: t('stock.inStoreNow') },
+    ...(choices.data?.statuses ?? []).map((status) => ({ value: status, label: status })),
+  ];
+  const shifts = (choices.data?.shifts ?? []).map(({ id, name }) => ({
+    value: String(id),
+    label: `${t('term.shift')} ${name}`,
+  }));
+  const ages = STOCK_AGES.map((age) => ({
+    value: age,
+    label: `${age} ${t('stock.days')}`,
+  }));
+  const named = {
+    q: `“${values.q}”`,
+    type: chosenLabel(types, values.type),
+    colour: chosenLabel(colours, values.colour),
+    shift: chosenLabel(shifts, values.shift),
+    status: chosenLabel(statuses, values.status),
+    age: chosenLabel(ages, values.age),
+  };
+  const applied = NARROWING.filter((key) => values[key] !== '').map((key) => ({
+    label: named[key],
+    onRemove: () => {
+      clear([key]);
+    },
+  }));
+  const clearAll = (): void => {
+    clear(NARROWING);
+  };
+
+  function actionsOf(item: ProducedStockItemDto): RowAction[] {
+    return [
+      ...(item.barcode === ''
+        ? []
+        : [
+            {
+              label: t('stock.trace'),
+              to: `/trace?code=${encodeURIComponent(item.barcode)}`,
+            },
+          ]),
+      ...(item.kind === 'Roll' && canMeasure && canEditRoll(item.status)
+        ? [
+            {
+              label: t('stock.edit'),
+              onSelect: () => {
+                setMeasuring(item);
+              },
+            },
+          ]
+        : []),
+      // A bag waiting for a pallet. One on a pallet is taken off first.
+      ...(item.kind === 'Bag' && item.isAvailable && canMarkDefective
+        ? [
+            {
+              label: t('correct.defective'),
+              danger: true,
+              onSelect: () => {
+                setDefective({ id: item.id, barcode: item.barcode });
+              },
+            },
+          ]
+        : []),
+    ];
+  }
 
   return (
     <>
@@ -108,277 +183,219 @@ export function ProducedStockTab({ kind }: { kind: ProducedKind }): ReactElement
         onChange={(next) => {
           set({ period: periodText(next) });
         }}
-      />
-
-      <FilterBar
-        active={active}
-        onClear={() => {
-          clear(NARROWING);
-        }}
-        search={
-          <SearchBox
-            key={cleared}
-            value={values.q}
-            placeholder={t(SEARCH[kind])}
-            onChange={(q) => {
-              set({ q });
-            }}
-          />
-        }
       >
-        <FilterSelect
-          label={t(kind === 'Roll' ? 'term.recipe' : 'term.product')}
-          every={t(kind === 'Roll' ? 'stock.everyRecipe' : 'stock.everyProduct')}
-          value={values.type}
-          options={(choices.data?.types ?? []).map(asOption)}
-          onChange={(type) => {
-            set({ type });
-          }}
-        />
-        <FilterSelect
-          label={t('term.colour')}
-          every={t('pallets.allColours')}
-          value={values.colour}
-          options={(choices.data?.colours ?? []).map(asOption)}
-          onChange={(colour) => {
-            set({ colour });
-          }}
-        />
-        <FilterSelect
-          label={t('field.status')}
-          every={t('stock.anyStatus')}
-          value={values.status}
+        <Segmented
+          label={t('stock.view')}
+          value={showsTotals ? 'totals' : 'list'}
           options={[
-            { value: IN_STORE, label: t('stock.inStoreNow') },
-            ...(choices.data?.statuses ?? []).map((status) => ({
-              value: status,
-              label: status,
-            })),
+            { value: 'list', label: t('stock.list') },
+            { value: 'totals', label: t('stock.totals') },
           ]}
-          onChange={(status) => {
-            set({ status });
+          onChange={(view) => {
+            set({ view: view === 'list' ? '' : view });
           }}
         />
-        <FilterSelect
-          label={t('term.shift')}
-          every={t('stock.everyShift')}
-          value={values.shift}
-          options={(choices.data?.shifts ?? []).map(({ id, name }) => ({
-            value: String(id),
-            label: `${t('term.shift')} ${name}`,
-          }))}
-          onChange={(shift) => {
-            set({ shift });
-          }}
-        />
-        <FilterSelect
-          label={t('stock.age')}
-          every={t('stock.anyAge')}
-          value={values.age}
-          options={STOCK_AGES.map((age) => ({
-            value: age,
-            label: `${age} ${t('stock.days')}`,
-          }))}
-          onChange={(age) => {
-            // Age is asked of what is still here. A roll formed long ago is not old stock.
-            set({
-              age,
-              ...(age !== '' && values.status === '' ? { status: IN_STORE } : {}),
-            });
-          }}
-        />
-        {!showsTotals && (
+      </PeriodPicker>
+
+      <ProducedFigures filter={filter} split={values.split} />
+
+      <section className="card @container" aria-label={t(HEADINGS[kind])}>
+        <FilterBar
+          applied={applied}
+          onClear={clearAll}
+          order={
+            showsTotals ? undefined : (
+              <FilterSelect
+                label={t('stock.order')}
+                every={t('stock.newestFirst')}
+                value={values.sort}
+                options={[{ value: 'oldest', label: t('stock.oldestFirst') }]}
+                onChange={(sort) => {
+                  set({ sort });
+                }}
+              />
+            )
+          }
+          search={
+            <SearchBox
+              key={cleared}
+              value={values.q}
+              placeholder={t(SEARCH[kind])}
+              onChange={(q) => {
+                set({ q });
+              }}
+            />
+          }
+        >
           <FilterSelect
-            label={t('stock.order')}
-            every={t('stock.newestFirst')}
-            value={values.sort}
-            options={[{ value: 'oldest', label: t('stock.oldestFirst') }]}
-            onChange={(sort) => {
-              set({ sort });
+            label={t(kind === 'Roll' ? 'term.recipe' : 'term.product')}
+            every={t(kind === 'Roll' ? 'stock.everyRecipe' : 'stock.everyProduct')}
+            value={values.type}
+            options={types}
+            onChange={(type) => {
+              set({ type });
             }}
           />
-        )}
-      </FilterBar>
-
-      <ProducedSummary
-        filter={filter}
-        showsGroups={showsTotals}
-        split={values.split}
-        onSplit={(split) => {
-          set({
-            split,
-            ...(split === 'Age' && values.status === '' ? { status: IN_STORE } : {}),
-          });
-        }}
-        onOpen={set}
-      >
-        <div className="flex gap-2" role="group" aria-label={t('stock.view')}>
-          <Chip
-            label={t('stock.list')}
-            active={!showsTotals}
-            onClick={() => {
-              set({ view: '' });
+          <FilterSelect
+            label={t('term.colour')}
+            every={t('pallets.allColours')}
+            value={values.colour}
+            options={colours}
+            onChange={(colour) => {
+              set({ colour });
             }}
           />
-          <Chip
-            label={t('stock.totals')}
-            active={showsTotals}
-            onClick={() => {
-              set({ view: 'totals' });
+          <FilterSelect
+            label={t('field.status')}
+            every={t('stock.anyStatus')}
+            value={values.status}
+            options={statuses}
+            onChange={(status) => {
+              set({ status });
             }}
           />
-        </div>
-      </ProducedSummary>
+          <FilterSelect
+            label={t('term.shift')}
+            every={t('stock.everyShift')}
+            value={values.shift}
+            options={shifts}
+            onChange={(shift) => {
+              set({ shift });
+            }}
+          />
+          <FilterSelect
+            label={t('stock.age')}
+            every={t('stock.anyAge')}
+            value={values.age}
+            options={ages}
+            onChange={(age) => {
+              // Age is asked of what is still here. A roll formed long ago is not old stock.
+              set({
+                age,
+                ...(age !== '' && values.status === '' ? { status: IN_STORE } : {}),
+              });
+            }}
+          />
+        </FilterBar>
 
-      {!showsTotals && items.isPending && (
-        <p className="p-6 text-ink-muted">{t('common.loading')}</p>
-      )}
-      {!showsTotals && items.isError && (
-        <p className="p-6 text-bad">{t('stock.loadFailed')}</p>
-      )}
-
-      {!showsTotals && !items.isPending && !items.isError && (
-        <div className="card overflow-x-auto">
-          <table className="w-full text-start text-sm">
-            <thead>
-              <tr className="border-b border-line text-xs tracking-wider text-ink-muted uppercase">
-                <th className="px-4 py-3 text-start font-semibold">
-                  {t('term.barcode')}
-                </th>
-                <th className="px-4 py-3 text-start font-semibold">{t('field.code')}</th>
-                {/* Rolls only: the general code of its kind (section 19.55). */}
-                {kind === 'Roll' && (
-                  <th className="px-4 py-3 text-start font-semibold">
-                    {t('stock.generalCode')}
-                  </th>
-                )}
-                <th className="px-4 py-3 text-start font-semibold">
-                  {t('stock.whatItIs')}
-                </th>
-                <th className="px-4 py-3 text-start font-semibold">
-                  {t('field.status')}
-                </th>
-                <th className="px-4 py-3 text-start font-semibold">{t('stock.where')}</th>
-                <th className="px-4 py-3 text-end font-semibold">{t('field.weight')}</th>
-                <th className="px-4 py-3 text-end font-semibold">{t('field.length')}</th>
-                <th className="px-4 py-3 text-end font-semibold">{t('field.pieces')}</th>
-                <th className="px-4 py-3 text-start font-semibold">{t('field.made')}</th>
-                <th className="px-4 py-3" />
-              </tr>
-            </thead>
-            <tbody>
-              {items.items.length === 0 && (
-                <tr>
-                  <td colSpan={columns} className="px-4 py-8 text-center text-ink-muted">
-                    {active === 0 && values.period === ''
-                      ? t('stock.nothingMade')
-                      : t('filter.nothingMatches')}
-                  </td>
-                </tr>
-              )}
+        {showsTotals ? (
+          <ProducedTotals
+            filter={filter}
+            split={values.split}
+            onSplit={(split) => {
+              set({
+                split,
+                ...(split === 'Age' && values.status === '' ? { status: IN_STORE } : {}),
+              });
+            }}
+            onOpen={set}
+          />
+        ) : items.isPending ? (
+          <TableSkeleton label={t('common.loading')} />
+        ) : items.isError ? (
+          <EmptyState failed text={t('stock.loadFailed')} />
+        ) : items.items.length === 0 ? (
+          <EmptyState
+            icon={applied.length === 0 && values.period === '' ? 'packaging' : 'search'}
+            text={t(
+              applied.length === 0 && values.period === ''
+                ? 'stock.nothingMade'
+                : 'filter.nothingMatches',
+            )}
+            action={
+              applied.length === 0
+                ? undefined
+                : { label: t('filter.clear'), onPress: clearAll }
+            }
+          />
+        ) : (
+          <>
+            <DataTable
+              label={t(HEADINGS[kind])}
+              columns={[
+                { label: t('term.barcode') },
+                { label: t('stock.whatItIs') },
+                { label: t('field.status') },
+                { label: t('field.weight'), end: true },
+                {
+                  label: t(kind === 'Roll' ? 'field.length' : 'field.pieces'),
+                  end: true,
+                },
+                { label: t('field.made') },
+                { label: t('inventory.actions'), hidden: true },
+              ]}
+            >
               {items.items.map((item) => (
-                <tr
-                  key={`${item.kind}-${String(item.id)}`}
-                  className="border-b border-line last:border-0"
-                >
-                  <td className="px-4 py-3 font-mono font-semibold text-ink">
-                    {item.barcode}
-                  </td>
-                  <td className="px-4 py-3 font-mono text-xs text-ink-soft">
-                    {item.code}
-                  </td>
-                  {kind === 'Roll' && (
-                    <td className="px-4 py-3 font-mono text-xs whitespace-nowrap text-ink-soft">
-                      {item.generalCode ?? '—'}
-                    </td>
-                  )}
-                  <td className="px-4 py-3 text-ink-soft">{item.description}</td>
-                  <td className="px-4 py-3">
-                    <span
-                      className={[
-                        'rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap',
-                        item.isAvailable
-                          ? 'bg-ok-soft text-ok'
-                          : 'bg-line text-ink-muted',
-                      ].join(' ')}
-                    >
-                      {item.status}
+                <Row key={`${item.kind}-${String(item.id)}`}>
+                  <Cell wide>
+                    {item.barcode !== '' && (
+                      <Link
+                        to={`/trace?code=${encodeURIComponent(item.barcode)}`}
+                        className="font-mono font-semibold text-brand-700 hover:underline"
+                      >
+                        {item.barcode}
+                      </Link>
+                    )}
+                    {/* The roll's code and the general code of its kind (section 19.55). */}
+                    <span className="mt-0.5 block font-mono text-xs" dir="ltr">
+                      {item.code}
+                      {item.generalCode !== null && ` · ${item.generalCode}`}
                     </span>
-                  </td>
-                  <td className="px-4 py-3 text-ink-soft">{item.whereabouts}</td>
-                  <td className="px-4 py-3 text-end tabular-nums text-ink-soft">
-                    {item.weight ?? '—'}
-                  </td>
-                  <td className="px-4 py-3 text-end tabular-nums text-ink-soft">
-                    {item.length ?? '—'}
-                  </td>
-                  <td className="px-4 py-3 text-end tabular-nums text-ink-soft">
-                    {item.pieceCount?.toLocaleString('en-GB') ?? '—'}
-                  </td>
-                  <td className="px-4 py-3 whitespace-nowrap text-ink-muted">
+                  </Cell>
+                  <Cell label={t('stock.whatItIs')}>
+                    <span className="block font-medium text-ink">{item.description}</span>
+                    {/* The shift that made it, the pallet it is on, or the line. */}
+                    <span className="block text-xs">{item.whereabouts}</span>
+                  </Cell>
+                  <Cell label={t('field.status')}>
+                    <StatusBadge tone={toneOf(item)}>{item.status}</StatusBadge>
+                  </Cell>
+                  <Cell end label={t('field.weight')} none={item.weight === null}>
+                    <Measure value={item.weight} unit="kg" />
+                  </Cell>
+                  {kind === 'Roll' ? (
+                    <Cell end label={t('field.length')} none={item.length === null}>
+                      <Measure value={item.length} unit="m" />
+                    </Cell>
+                  ) : (
+                    <Cell end label={t('field.pieces')} none={item.pieceCount === null}>
+                      <Measure value={item.pieceCount} />
+                    </Cell>
+                  )}
+                  <Cell label={t('field.made')} className="whitespace-nowrap">
                     {formatDate(item.productionDate)}
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="flex justify-end gap-2">
-                      {item.kind === 'Roll' && canMeasure && canEditRoll(item.status) && (
-                        <button
-                          type="button"
-                          className="min-h-9 rounded-control border border-line px-3 text-sm font-medium whitespace-nowrap text-ink-soft transition-colors hover:border-brand-200 hover:bg-brand-50 hover:text-brand-700"
-                          onClick={() => {
-                            setMeasuring(item);
-                          }}
-                        >
-                          {t('stock.edit')}
-                        </button>
-                      )}
-                      {/* A bag waiting for a pallet. One on a pallet is taken off first. */}
-                      {item.kind === 'Bag' && item.isAvailable && canMarkDefective && (
-                        <button
-                          type="button"
-                          className="min-h-9 rounded-control border border-line px-3 text-sm font-medium whitespace-nowrap text-ink-soft transition-colors hover:border-bad/40 hover:bg-bad-soft hover:text-bad"
-                          onClick={() => {
-                            setDefective({ id: item.id, barcode: item.barcode });
-                          }}
-                        >
-                          {t('correct.defective')}
-                        </button>
-                      )}
+                  </Cell>
+                  <Cell wide>
+                    <span className="flex items-center justify-end gap-1">
                       {item.barcode !== '' && (
-                        <Link
-                          to={`/trace?code=${encodeURIComponent(item.barcode)}`}
-                          className="grid min-h-9 place-items-center rounded-control border border-line px-3 text-sm font-medium whitespace-nowrap text-ink-soft transition-colors hover:border-brand-200 hover:bg-brand-50 hover:text-brand-700"
-                        >
-                          {t('stock.trace')}
-                        </Link>
-                      )}
-                      {item.barcode !== '' && (
-                        <button
-                          type="button"
-                          className="min-h-9 rounded-control border border-line px-3 text-sm font-medium whitespace-nowrap text-ink-soft transition-colors hover:border-brand-200 hover:bg-brand-50 hover:text-brand-700"
+                        <RowButton
+                          icon="print"
+                          label={t('stock.label')}
+                          name={`${t('stock.label')} — ${item.barcode}`}
                           onClick={() => {
                             setLabelFor(item.barcode);
                           }}
-                        >
-                          {t('stock.label')}
-                        </button>
+                        />
                       )}
-                    </div>
-                  </td>
-                </tr>
+                      <RowMenu
+                        label={`${t('inventory.actions')} — ${item.barcode}`}
+                        actions={actionsOf(item)}
+                      />
+                    </span>
+                  </Cell>
+                </Row>
               ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      {!showsTotals && (
-        <LoadMore
-          hasMore={items.hasMore}
-          isLoadingMore={items.isLoadingMore}
-          onLoadMore={items.loadMore}
-          shown={items.items.length}
-          total={items.total}
-        />
-      )}
+            </DataTable>
+            <LoadMore
+              hasMore={items.hasMore}
+              isLoadingMore={items.isLoadingMore}
+              onLoadMore={items.loadMore}
+              shown={items.items.length}
+              total={items.total}
+            />
+          </>
+        )}
+      </section>
 
       {measuring !== null && (
         <EditRollFiguresDialog
@@ -419,15 +436,52 @@ export function ProducedStockTab({ kind }: { kind: ProducedKind }): ReactElement
   );
 }
 
+const HEADINGS = {
+  Roll: 'term.rolls',
+  Bag: 'term.bags',
+  Pallet: 'term.pallets',
+} as const;
+
+/**
+ * Green for what can be used, amber for what somebody has to do something about, red for
+ * what is lost. The rest have gone on their way and are left grey, so they do not call.
+ */
+function toneOf(item: ProducedStockItemDto): Tone {
+  if (item.isAvailable) return 'ok';
+  switch (item.status) {
+    case 'Needs test':
+    case 'Not completed':
+      return 'warn';
+    case 'Defective':
+    case 'Scrapped':
+      return 'bad';
+    case 'In thermo':
+    case 'Assigned':
+    case 'Opened':
+    case 'Completed':
+      return 'info';
+    default:
+      return 'neutral';
+  }
+}
+
+function Measure({
+  value,
+  unit,
+}: {
+  value: number | null;
+  unit?: string;
+}): ReactElement | null {
+  return value === null ? null : (
+    <>
+      <span className="font-semibold text-ink">{figure(value)}</span>
+      {unit !== undefined && ` ${unit}`}
+    </>
+  );
+}
+
 const SEARCH = {
   Roll: 'stock.searchRolls',
   Bag: 'stock.searchBags',
   Pallet: 'stock.searchPallets',
 } as const;
-
-function asOption({ id, name }: { id: number; name: string }): {
-  value: string;
-  label: string;
-} {
-  return { value: String(id), label: name };
-}

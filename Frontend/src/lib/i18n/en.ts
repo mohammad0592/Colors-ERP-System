@@ -659,7 +659,6 @@ export const en = {
   'inventory.loadFailed': 'Could not load the store.',
   'inventory.receiveMaterials': 'Receive materials',
   'inventory.low': 'Low',
-  'inventory.showEvery': 'Show every material',
   'inventory.movement': 'Movement',
   'inventory.quantity': 'Quantity',
   'inventory.nothingMoved': 'Nothing has moved yet.',
@@ -815,7 +814,6 @@ export const en = {
   'stock.anyStatus': 'Any status',
   'stock.loadFailed': 'Could not load produced stock.',
   'stock.whatItIs': 'What it is',
-  'stock.where': 'Where',
   'stock.trace': 'Trace',
   'stock.label': 'Label',
 
@@ -1754,7 +1752,6 @@ export const en = {
   'inventory.noneLeft': 'None left',
   'inventory.moved': 'Moved',
   'inventory.didNotMove': 'Did not move',
-  'inventory.inStockNow': 'In stock now',
   'inventory.opening': 'Opening',
   'inventory.cameIn': 'In',
   'inventory.wentOut': 'Out',
@@ -1794,6 +1791,21 @@ export const en = {
     'Bags, pieces and weight are what stands on the pallets now. A pallet that has left has none.',
   'stock.totalsFailed': 'Could not work out the totals. Try again.',
   'recycler.whenFilled': 'when filled',
+
+  // The look of Inventory (section 19.79).
+  'filter.applied': 'Filters that are on',
+  'filter.remove': 'Take off',
+  'common.tryAgain': 'Try again',
+  'inventory.stock': 'Stock',
+  'inventory.level': 'Level',
+  'inventory.noMinimum': 'No minimum set',
+  'inventory.now': 'Now',
+  'inventory.actions': 'More actions',
+  'inventory.balance': 'Balance',
+  'inventory.movedOrNot': 'Moved or not',
+  'stock.notWeighed': 'Not weighed',
+  'stock.share': 'Share',
+  'recycler.onlyFull': 'Containers with material',
 } as const;
 
 /** Every key the screens may ask for. */

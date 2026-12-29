@@ -42,6 +42,11 @@
   --color-warn-soft: #fef3c7;
   --color-bad: #ef4444;
   --color-bad-soft: #fee2e2;
+  /* The same three as words. The colours above are for shapes: written in them on their own
+     soft background, a word is too pale to read across a bright hall. */
+  --color-ok-ink: #047857;
+  --color-warn-ink: #92400e;
+  --color-bad-ink: #b91c1c;
 
   /* ---- Shape ----------------------------------------------------------- */
   --radius-card: 12px;
@@ -102,6 +107,134 @@
       hover:bg-brand-700 active:bg-brand-800
       disabled:cursor-not-allowed disabled:bg-ink-muted;
   }
+}
+
+/*
+  A list of records (specification section 19.79).
+
+  It answers to the width of the panel it is in, not of the screen, because the same list is
+  shown on a page and in a side panel. The panel is marked `@container`; without one around
+  it, it is simply a table.
+
+  Wide: a table whose headings stay under the top bar while it is scrolled.
+  Between: a table that can be moved sideways.
+  Narrow: each row is a card, and each figure says what it is, as its heading is far away.
+*/
+@layer components {
+  .data-table-frame {
+    overflow-x: auto;
+  }
+
+  .data-table {
+    @apply w-full text-sm;
+  }
+
+  .data-table > thead th {
+    @apply border-b border-line bg-canvas px-2 py-2.5 text-start text-xs font-semibold
+      whitespace-nowrap text-ink-soft;
+  }
+
+  .data-table > tbody > tr {
+    @apply border-b border-line transition-colors last:border-0 hover:bg-canvas/70;
+  }
+
+  .data-table > tbody > tr[data-chosen='true'] {
+    @apply bg-brand-50;
+  }
+
+  .data-table > tbody > tr > td {
+    @apply px-2 py-3 align-middle text-ink-soft;
+  }
+
+  .data-table > * > tr > :first-child {
+    @apply ps-4;
+  }
+
+  .data-table > * > tr > :last-child {
+    @apply pe-4;
+  }
+
+  .data-table > tfoot > tr > * {
+    @apply border-t border-line bg-canvas px-2 py-3 font-bold text-ink;
+  }
+
+  .data-table .cell-end {
+    @apply text-end whitespace-nowrap tabular-nums;
+  }
+
+  /* A tablet on its side has 43.5rem beside the menu. */
+  @container (min-width: 43rem) {
+    .data-table-frame {
+      overflow: visible;
+    }
+
+    .data-table > thead th {
+      position: sticky;
+      top: 4rem; /* the height of the top bar */
+      z-index: 10;
+    }
+  }
+
+  @container (min-width: 56rem) {
+    .data-table > * > tr > :not(:first-child):not(:last-child) {
+      @apply px-3;
+    }
+  }
+
+  @container (max-width: 39.99rem) {
+    /* Five columns of figures on a phone, with the last of them the one looked for. */
+    .data-table:not(.stacks) > * > tr > * {
+      @apply px-1 text-xs first:ps-3 last:pe-3;
+    }
+
+    .data-table.stacks,
+    .data-table.stacks > tbody,
+    .data-table.stacks > tfoot {
+      display: block;
+    }
+
+    /* Still there for a screen reader. */
+    .data-table.stacks > thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+
+    .data-table.stacks > tbody > tr,
+    .data-table.stacks > tfoot > tr {
+      @apply grid grid-cols-2 gap-x-4 gap-y-3 px-4 py-4;
+    }
+
+    .data-table.stacks > tbody > tr > td,
+    .data-table.stacks > tfoot > tr > * {
+      @apply block min-w-0 text-start whitespace-normal;
+      padding: 0;
+      border: 0;
+    }
+
+    .data-table.stacks > tbody > tr > td[data-label]::before,
+    .data-table.stacks > tfoot > tr > td[data-label]::before {
+      content: attr(data-label);
+      @apply block text-xs font-medium text-ink-soft;
+    }
+
+    .data-table.stacks > tbody > tr > .cell-wide,
+    .data-table.stacks > tfoot > tr > .cell-wide {
+      grid-column: 1 / -1;
+    }
+
+    /* A dash fills a gap in a column. On a card there is no column to keep. */
+    .data-table.stacks > tbody > tr > .cell-none {
+      display: none;
+    }
+  }
+}
+
+/* Tabs that run off a phone are moved with a finger; a bar under them only hides them. */
+.no-scrollbar {
+  scrollbar-width: none;
 }
 
 /* The sticky label that goes on a roll, a bag or a pallet (specification section 12).

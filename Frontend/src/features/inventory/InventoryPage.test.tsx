@@ -72,7 +72,7 @@ const names = async (): Promise<string[]> =>
   within(await screen.findByRole('table', { name: 'Materials' }))
     .getAllByRole('row')
     .slice(1)
-    .map((row) => within(row).getAllByRole('cell')[1]?.textContent ?? '');
+    .map((row) => within(row).getAllByRole('cell')[0]?.textContent ?? '');
 
 beforeEach(() => {
   vi.useFakeTimers({ now: new Date(2026, 11, 29, 10), shouldAdvanceTime: true });
@@ -147,29 +147,62 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+/** A card over the list, by what it says: "Below minimum: 1". */
+const card = (name: string): HTMLElement => screen.getByRole('button', { name });
+/** One on a wide page and one on a phone, only ever one of them shown. */
+function clearFilters(): HTMLElement {
+  const [first] = screen.getAllByRole('button', { name: 'Clear filters' });
+  if (first === undefined) throw new Error('No button to clear the filters.');
+  return first;
+}
+
 describe('the materials in Inventory', () => {
   it('are searched, and narrowed by category and by how much is left', async () => {
     const user = open();
-    expect(await names()).toHaveLength(3);
-    expect(screen.getByRole('button', { name: 'Below minimum (1)' })).toBeInTheDocument();
+    expect(await names()).toEqual([
+      'GPPSRM1',
+      'TalcLowRM2',
+      'White MasterbatchNone leftRM3',
+    ]);
+    expect(card('Below minimum: 1')).toBeInTheDocument();
 
     await user.selectOptions(screen.getByLabelText('Category'), 'Additive');
-    expect(await names()).toEqual(['TalcLow', 'White Masterbatch']);
+    expect(await names()).toEqual(['TalcLowRM2', 'White MasterbatchNone leftRM3']);
 
-    await user.click(screen.getByRole('button', { name: 'None left (1)' }));
-    expect(await names()).toEqual(['White Masterbatch']);
+    await user.click(card('None left: 1'));
+    expect(await names()).toEqual(['White MasterbatchNone leftRM3']);
 
-    await user.click(screen.getByRole('button', { name: 'Clear filters' }));
-    await user.click(screen.getByRole('button', { name: /^All materials/ }));
+    // One taken off by itself, then the rest.
+    await user.click(screen.getByRole('button', { name: 'Take off: None left' }));
+    expect(await names()).toHaveLength(2);
+    await user.click(clearFilters());
+    expect(await names()).toHaveLength(3);
+
     await user.type(screen.getByLabelText('Search material or code'), 'gpp');
     await waitFor(async () => {
-      expect(await names()).toEqual(['GPPS']);
+      expect(await names()).toEqual(['GPPSRM1']);
     });
-    // The movements under the table are those of the same materials.
-    expect(store.movements).toHaveBeenLastCalledWith(
-      expect.objectContaining({ search: 'gpp', scope: 'RawOnly' }),
-      null,
+  });
+
+  it('are put in order by a heading, turned round, and put back', async () => {
+    const user = open();
+    await names();
+    const heading = screen.getByRole('button', { name: 'In stock' });
+
+    await user.click(heading);
+    expect((await names()).map((name) => name.slice(0, 4))).toEqual([
+      'GPPS',
+      'Talc',
+      'Whit',
+    ]);
+    expect(screen.getByRole('columnheader', { name: 'In stock' })).toHaveAttribute(
+      'aria-sort',
+      'descending',
     );
+    await user.click(heading);
+    expect((await names())[0]).toMatch(/^White/);
+    await user.click(heading);
+    expect(address()).toBe('');
   });
 
   it('say what each did in the month chosen, and which did not move', async () => {
@@ -178,28 +211,32 @@ describe('the materials in Inventory', () => {
     await user.click(screen.getByRole('button', { name: 'Month' }));
 
     const row = await screen.findByRole('row', { name: /GPPS/ });
-    expect(within(row).getByText('+540')).toBeInTheDocument();
+    expect(await within(row).findByText('+540')).toBeInTheDocument();
     expect(within(row).getByText('−500')).toBeInTheDocument();
+    // This month ends on what is there now, so it is not said twice.
+    expect(within(row).queryByText(/^Now/)).not.toBeInTheDocument();
     expect(store.period).toHaveBeenLastCalledWith('RawOnly', '2026-12-01', '2026-12-31');
 
-    await user.click(await screen.findByRole('button', { name: 'Did not move (2)' }));
-    expect(await names()).toEqual(['TalcLow', 'White Masterbatch']);
+    await user.selectOptions(screen.getByLabelText('Moved or not'), 'Did not move');
+    expect(await names()).toHaveLength(2);
 
     // Back a month; there is none after this one.
     expect(screen.getByRole('button', { name: 'The one after' })).toBeDisabled();
     await user.click(screen.getByRole('button', { name: 'The one before' }));
     expect(store.period).toHaveBeenLastCalledWith('RawOnly', '2026-11-01', '2026-11-30');
+    expect((await screen.findAllByText(/^Now/)).length).toBeGreaterThan(0);
 
-    // Without days nothing "did not move", so that choice goes with them.
+    // Without days nothing "did not move", so that filter does nothing.
     await user.click(screen.getByRole('button', { name: 'All time' }));
     expect(await names()).toHaveLength(3);
   });
 
-  it('open one month by month, and a month pressed shows its movements', async () => {
+  it('open one at the side, month by month, and a month shows its movements', async () => {
     const user = open('/inventory?period=month.2026-12');
     await names();
     await user.click(screen.getByRole('button', { name: 'History — GPPS' }));
 
+    const panel = await screen.findByRole('dialog', { name: 'GPPS' });
     // The whole year, to compare the month with.
     await waitFor(() => {
       expect(store.history).toHaveBeenLastCalledWith(
@@ -209,27 +246,48 @@ describe('the materials in Inventory', () => {
         '2026-12-31',
       );
     });
-    await user.click(await screen.findByRole('button', { name: 'November 2026' }));
+    await user.click(await within(panel).findByRole('button', { name: 'November 2026' }));
     await waitFor(() => {
       expect(store.movements).toHaveBeenLastCalledWith(
         expect.objectContaining({ materialId: 1, from: '2026-11-01', to: '2026-11-30' }),
         null,
       );
     });
+
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(address()).toBe('?period=month.2026-11');
   });
 
-  it('filter their movements by type and by person', async () => {
-    const user = open();
-    await names();
+  it('show their movements, by material, type and person', async () => {
+    const user = open('/inventory?q=gpps');
+    await user.click(await screen.findByRole('button', { name: 'Movements' }));
     await screen.findByRole('option', { name: 'Receive' });
     await user.selectOptions(screen.getByLabelText('Movement'), 'Receive');
     await user.selectOptions(screen.getByLabelText('By'), 'Storekeeper');
     await waitFor(() => {
       expect(store.movements).toHaveBeenLastCalledWith(
-        expect.objectContaining({ movementTypeId: '1', userId: '7' }),
+        expect.objectContaining({
+          scope: 'RawOnly',
+          search: 'gpps',
+          movementTypeId: '1',
+          userId: '7',
+        }),
         null,
       );
     });
+  });
+
+  it('keep the stock count in the menu at the end of the row', async () => {
+    const user = open();
+    await names();
+    await user.click(screen.getByRole('button', { name: 'More actions — Talc' }));
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'More actions — Talc' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Stock count' }));
+    expect(screen.getByRole('dialog')).toHaveTextContent('Talc');
   });
 });
 
@@ -248,8 +306,9 @@ describe('the rolls, bags and pallets in Inventory', () => {
         null,
       );
     });
-    expect(await screen.findByText('40')).toBeInTheDocument();
-    expect(screen.getByText(/2 not weighed yet/)).toBeInTheDocument();
+    const figures = screen.getByRole('region', { name: 'Altogether' });
+    expect(await within(figures).findByText('40')).toBeInTheDocument();
+    expect(within(figures).getByText('Not weighed')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Bags' }));
     expect(address()).toBe('?tab=Bag&period=year.2026');
@@ -260,7 +319,7 @@ describe('the rolls, bags and pallets in Inventory', () => {
     await user.click(await screen.findByRole('button', { name: 'Totals' }));
 
     const row = await screen.findByRole('row', { name: /Absorbent/ });
-    expect(within(row).getByText('75')).toBeInTheDocument();
+    expect(within(row).getByText('75%')).toBeInTheDocument();
     await user.click(within(row).getByRole('button', { name: 'Absorbent' }));
 
     await waitFor(() => {
@@ -285,7 +344,47 @@ describe('the rolls, bags and pallets in Inventory', () => {
     });
     expect(screen.getByLabelText('Status')).toHaveDisplayValue('In the warehouse now');
 
-    await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+    await user.click(clearFilters());
     expect(address()).toBe('?tab=Bag');
+  });
+
+  it('give each its label, its history and what can be done with it', async () => {
+    made.list.mockResolvedValue({
+      items: [
+        {
+          kind: 'Bag',
+          id: 9,
+          barcode: 'B0092912260900',
+          code: 'AB500B',
+          description: 'Big Plate · Black',
+          status: 'Available',
+          isAvailable: true,
+          whereabouts: 'Shift A',
+          weight: 4.2,
+          length: null,
+          pieceCount: 500,
+          productionDate: '2026-12-29',
+          createdAt: '2026-12-29T09:00:00Z',
+          generalCode: null,
+        },
+      ],
+      next: null,
+      total: 1,
+    });
+    const user = open('/inventory?tab=Bag');
+    expect(await screen.findByRole('link', { name: 'B0092912260900' })).toHaveAttribute(
+      'href',
+      '/trace?code=B0092912260900',
+    );
+    expect(
+      screen.getByRole('button', { name: 'Label — B0092912260900' }),
+    ).toBeInTheDocument();
+    await user.click(
+      screen.getByRole('button', { name: 'More actions — B0092912260900' }),
+    );
+    expect(screen.getAllByRole('menuitem').map((action) => action.textContent)).toEqual([
+      'Trace',
+      'Defective',
+    ]);
   });
 });

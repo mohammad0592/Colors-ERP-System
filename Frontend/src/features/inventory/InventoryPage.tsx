@@ -1,5 +1,6 @@
 import { type ReactElement } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { Icon } from '../../components/ui/Icon';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { useAuth } from '../../hooks/useAuth';
 import { useTranslation } from '../../hooks/useTranslation';
@@ -45,18 +46,36 @@ export function InventoryPage(): ReactElement {
   const seesRolls = hasRole(...rollRoles);
   const seesBags = hasRole(...bagAndPalletRoles);
 
-  const tabs: { key: Section; label: string }[] = [
-    ...(seesRaw ? [{ key: 'raw' as const, label: t('inventory.rawMaterials') }] : []),
-    // Recycled material by colour, in its containers (section 19.48).
-    ...(seesRaw ? [{ key: 'recycled' as const, label: t('inventory.recycledTab') }] : []),
-    ...(seesPacking
-      ? [{ key: 'packing' as const, label: t('inventory.packingMaterials') }]
+  const tabs: { key: Section; icon: string; label: string }[] = [
+    ...(seesRaw
+      ? [{ key: 'raw' as const, icon: 'inventory', label: t('inventory.rawMaterials') }]
       : []),
-    ...(seesRolls ? [{ key: 'Roll' as const, label: t('term.rolls') }] : []),
+    // Recycled material by colour, in its containers (section 19.48).
+    ...(seesRaw
+      ? [
+          {
+            key: 'recycled' as const,
+            icon: 'recycler',
+            label: t('inventory.recycledTab'),
+          },
+        ]
+      : []),
+    ...(seesPacking
+      ? [
+          {
+            key: 'packing' as const,
+            icon: 'packaging',
+            label: t('inventory.packingMaterials'),
+          },
+        ]
+      : []),
+    ...(seesRolls
+      ? [{ key: 'Roll' as const, icon: 'roll', label: t('term.rolls') }]
+      : []),
     ...(seesBags
       ? [
-          { key: 'Bag' as const, label: t('term.bags') },
-          { key: 'Pallet' as const, label: t('term.pallets') },
+          { key: 'Bag' as const, icon: 'bag', label: t('term.bags') },
+          { key: 'Pallet' as const, icon: 'pallet', label: t('term.pallets') },
         ]
       : []),
   ];
@@ -91,22 +110,28 @@ export function InventoryPage(): ReactElement {
         }
       />
 
-      <nav className="mb-5 flex gap-1 overflow-x-auto overflow-y-hidden border-b border-line">
+      <nav
+        aria-label={t('page.inventory.title')}
+        className="no-scrollbar mb-4 flex overflow-x-auto overflow-y-hidden border-b border-line"
+      >
         {tabs.map((tab) => (
           <button
             key={tab.key}
+            // On a phone the tab opened may be off the side.
+            ref={section === tab.key ? bringIntoView : undefined}
             type="button"
             aria-current={section === tab.key ? 'page' : undefined}
             onClick={() => {
               show(tab.key);
             }}
             className={[
-              '-mb-px border-b-2 px-4 py-3 text-sm font-semibold whitespace-nowrap transition-colors',
+              'flex min-h-touch items-center gap-2 border-b-2 px-3 text-sm font-semibold whitespace-nowrap transition-colors',
               section === tab.key
                 ? 'border-brand-600 text-brand-700'
-                : 'border-transparent text-ink-muted hover:text-ink-soft',
+                : 'border-transparent text-ink-soft hover:border-line hover:text-ink',
             ].join(' ')}
           >
+            <Icon name={tab.icon} className="size-4 shrink-0" />
             {tab.label}
           </button>
         ))}
@@ -128,4 +153,8 @@ export function InventoryPage(): ReactElement {
       )}
     </>
   );
+}
+
+function bringIntoView(tab: HTMLElement | null): void {
+  tab?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
 }

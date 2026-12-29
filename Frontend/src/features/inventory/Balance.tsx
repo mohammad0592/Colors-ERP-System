@@ -1,60 +1,52 @@
 import type { ReactElement } from 'react';
+import { Cell } from '../../components/ui/DataTable';
 import { useTranslation } from '../../hooks/useTranslation';
 import { figure } from '../../lib/figures';
 import type { StockBalanceDto } from './api';
 
-/** Opening, in, out, closing: the four that a period of stock is made of. */
-export function BalanceHeadings(): ReactElement {
-  const { t } = useTranslation();
-  return (
-    <>
-      {(
-        [
-          'inventory.opening',
-          'inventory.cameIn',
-          'inventory.wentOut',
-          'inventory.closing',
-        ] as const
-      ).map((key) => (
-        <th key={key} className="px-4 py-3 text-end font-semibold">
-          {t(key)}
-        </th>
-      ))}
-    </>
-  );
-}
-
+/** Opening, in, out, closing: the four that some days of stock are made of. */
 export function BalanceCells({
   balance,
   unit,
+  now,
 }: {
   /** Null while it is being read. */
   balance: StockBalanceDto | null;
   /** Said beside the closing figure, where the table does not say it above. */
   unit?: string;
+  /** What is there today, when the days end before it. */
+  now?: number | undefined;
 }): ReactElement {
-  const cell = 'px-4 py-3 text-end tabular-nums whitespace-nowrap';
-  if (balance === null) {
-    return (
-      <td colSpan={4} className={`${cell} text-ink-muted`}>
-        …
-      </td>
-    );
-  }
+  const { t } = useTranslation();
+  const said = (value: number): string => (balance === null ? '…' : figure(value));
+  const { opening, in: came, out, closing } = balance ?? NOTHING;
   return (
     <>
-      <td className={`${cell} text-ink-soft`}>{figure(balance.opening)}</td>
-      <td className={`${cell} ${balance.in > 0 ? 'text-ok' : 'text-ink-muted'}`}>
-        {/* In Arabic the sign would otherwise be drawn after the number. */}
-        <bdi dir="ltr">{balance.in > 0 ? `+${figure(balance.in)}` : '—'}</bdi>
-      </td>
-      <td className={`${cell} ${balance.out > 0 ? 'text-bad' : 'text-ink-muted'}`}>
-        <bdi dir="ltr">{balance.out > 0 ? `−${figure(balance.out)}` : '—'}</bdi>
-      </td>
-      <td className={`${cell} font-semibold text-ink`}>
-        {figure(balance.closing)}
-        {unit !== undefined && <span className="text-ink-muted"> {unit}</span>}
-      </td>
+      <Cell end label={t('inventory.opening')}>
+        {said(opening)}
+      </Cell>
+      {/* In Arabic a sign would otherwise be drawn after its number. */}
+      <Cell end label={t('inventory.cameIn')}>
+        <bdi dir="ltr" className={came > 0 ? 'font-semibold text-ok-ink' : ''}>
+          {came > 0 ? `+${said(came)}` : said(came)}
+        </bdi>
+      </Cell>
+      <Cell end label={t('inventory.wentOut')}>
+        <bdi dir="ltr" className={out > 0 ? 'font-semibold text-bad-ink' : ''}>
+          {out > 0 ? `−${said(out)}` : said(out)}
+        </bdi>
+      </Cell>
+      <Cell end label={t('inventory.closing')}>
+        <span className="font-bold text-ink">{said(closing)}</span>
+        {unit !== undefined && ` ${unit}`}
+        {now !== undefined && (
+          <span className="block text-xs">
+            {t('inventory.now')} {figure(now)}
+          </span>
+        )}
+      </Cell>
     </>
   );
 }
+
+const NOTHING: StockBalanceDto = { opening: 0, in: 0, out: 0, closing: 0, movements: 0 };

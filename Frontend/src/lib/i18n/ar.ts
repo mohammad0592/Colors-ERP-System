@@ -654,7 +654,6 @@ export const ar: Record<TranslationKey, string> = {
   'inventory.loadFailed': 'تعذّر تحميل المخزن.',
   'inventory.receiveMaterials': 'استلام مواد',
   'inventory.low': 'منخفض',
-  'inventory.showEvery': 'عرض كل المواد',
   'inventory.movement': 'الحركة',
   'inventory.quantity': 'الكمية',
   'inventory.nothingMoved': 'لا توجد حركات بعد.',
@@ -807,7 +806,6 @@ export const ar: Record<TranslationKey, string> = {
   'stock.anyStatus': 'أي حالة',
   'stock.loadFailed': 'تعذّر تحميل المنتجات في المخزن.',
   'stock.whatItIs': 'ما هو',
-  'stock.where': 'أين',
   'stock.trace': 'تتبّع',
   'stock.label': 'ملصق',
 
@@ -1702,7 +1700,6 @@ export const ar: Record<TranslationKey, string> = {
   'inventory.noneLeft': 'نفدت',
   'inventory.moved': 'تحركت',
   'inventory.didNotMove': 'لم تتحرك',
-  'inventory.inStockNow': 'في المخزن الآن',
   'inventory.opening': 'رصيد أول المدة',
   'inventory.cameIn': 'وارد',
   'inventory.wentOut': 'صادر',
@@ -1742,4 +1739,19 @@ export const ar: Record<TranslationKey, string> = {
     'الأكياس والقطع والوزن هي ما على المنصات الآن. المنصة التي خرجت ليس عليها شيء.',
   'stock.totalsFailed': 'تعذر حساب المجاميع. حاول مرة أخرى.',
   'recycler.whenFilled': 'عند التعبئة',
+
+  // The look of Inventory (section 19.79).
+  'filter.applied': 'عوامل التصفية المفعّلة',
+  'filter.remove': 'إزالة',
+  'common.tryAgain': 'حاول مرة أخرى',
+  'inventory.stock': 'المخزون',
+  'inventory.level': 'المستوى',
+  'inventory.noMinimum': 'لم يُحدد حد أدنى',
+  'inventory.now': 'الآن',
+  'inventory.actions': 'إجراءات أخرى',
+  'inventory.balance': 'الرصيد',
+  'inventory.movedOrNot': 'تحركت أو لا',
+  'stock.notWeighed': 'لم توزن',
+  'stock.share': 'النسبة',
+  'recycler.onlyFull': 'الحاويات التي فيها مواد',
 };

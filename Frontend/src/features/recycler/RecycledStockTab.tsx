@@ -1,8 +1,11 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactElement } from 'react';
+import { EmptyState, TableSkeleton } from '../../components/ui/DataTable';
 import { FilterBar, FilterSelect, SearchBox } from '../../components/ui/Filters';
+import { chosenLabel } from '../../components/ui/filterOption';
 import { LoadMore } from '../../components/ui/LoadMore';
 import { PeriodPicker } from '../../components/ui/PeriodPicker';
+import { StatCard, StatRow } from '../../components/ui/StatCard';
 import { useAuth } from '../../hooks/useAuth';
 import { usePagedList } from '../../hooks/usePagedList';
 import { useTranslation } from '../../hooks/useTranslation';
@@ -76,61 +79,88 @@ export function RecycledStockTab(): ReactElement {
 
   const colours = stock.data?.byColour ?? [];
 
+  const colourOptions = colours.map((colour) => ({
+    value: String(colour.colorId),
+    label: colour.colorName,
+  }));
+  const applied = [
+    ...(values.q === ''
+      ? []
+      : [
+          {
+            label: `“${values.q}”`,
+            onRemove: () => {
+              clear(['q']);
+            },
+          },
+        ]),
+    ...(values.colour === ''
+      ? []
+      : [
+          {
+            label: chosenLabel(colourOptions, values.colour),
+            onRemove: () => {
+              clear(['colour']);
+            },
+          },
+        ]),
+    ...(showEmpty
+      ? [
+          {
+            label: t('recycler.showEmpty'),
+            onRemove: () => {
+              clear(['empty']);
+            },
+          },
+        ]
+      : []),
+  ];
+  const clearAll = (): void => {
+    clear(['q', 'colour', 'empty']);
+  };
+
   return (
     <>
-      <section className="mb-6">
-        <div className="mb-3 flex items-baseline justify-between gap-3">
-          <h2 className="text-lg font-bold text-ink">{t('recycler.recycledMaterial')}</h2>
-          <p className="text-sm text-ink-muted">
-            {t('recycler.inStore')}:{' '}
-            <strong className="text-ink tabular-nums">
-              {(stock.data?.total ?? 0).toFixed(1)} kg
-            </strong>
-          </p>
-        </div>
+      <div className="mb-3 flex items-baseline justify-between gap-3">
+        <h2 className="text-lg font-bold text-ink">{t('recycler.inStore')}</h2>
+        <p className="text-lg font-bold text-ink tabular-nums">
+          {figure(stock.data?.total ?? 0, 1)}{' '}
+          <span className="text-sm text-ink-soft">kg</span>
+        </p>
+      </div>
 
-        {colours.length === 0 && !stock.isPending && (
-          <p className="rounded-control border border-line bg-canvas px-4 py-3 text-sm text-ink-soft">
-            {t('recycler.noneInStore')}
-          </p>
-        )}
+      {colours.length === 0 && !stock.isPending && (
+        <p className="card mb-4 px-4 py-3 text-sm text-ink-soft">
+          {t('recycler.noneInStore')}
+        </p>
+      )}
 
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-          {colours.map((colour) => (
-            <button
-              key={colour.colorId}
-              type="button"
-              onClick={() => {
-                const id = String(colour.colorId);
-                set({ colour: values.colour === id ? '' : id });
-              }}
-              className={[
-                'card p-4 text-start transition-colors',
-                values.colour === String(colour.colorId)
-                  ? 'border-brand-600 bg-brand-50'
-                  : 'hover:border-brand-200 hover:bg-brand-50',
-              ].join(' ')}
-            >
-              <p className="text-sm font-semibold text-ink-soft">{colour.colorName}</p>
-              <p className="text-2xl font-bold text-ink tabular-nums">
-                {colour.weight.toFixed(1)}{' '}
-                <span className="text-sm text-ink-muted">kg</span>
-              </p>
-              <p className="text-xs text-ink-muted">
-                {colour.containers}{' '}
-                {colour.containers === 1
-                  ? t('recycler.containerOne')
-                  : t('recycler.containersCount')}
-              </p>
-              {colour.materialName !== null && (
-                <p className="text-xs text-ink-muted">{colour.materialName}</p>
-              )}
-            </button>
-          ))}
-        </div>
-      </section>
+      {colours.length > 0 && (
+        <StatRow label={t('recycler.inStore')}>
+          {colours.map((colour) => {
+            const id = String(colour.colorId);
+            return (
+              <StatCard
+                key={id}
+                label={colour.colorName}
+                value={figure(colour.weight, 1)}
+                unit="kg"
+                hint={`${String(colour.containers)} ${t(
+                  colour.containers === 1
+                    ? 'recycler.containerOne'
+                    : 'recycler.containersCount',
+                )}${colour.materialName === null ? '' : ` · ${colour.materialName}`}`}
+                active={values.colour === id}
+                onPress={() => {
+                  set({ colour: values.colour === id ? '' : id });
+                }}
+              />
+            );
+          })}
+        </StatRow>
+      )}
 
-      <h2 className="mb-3 text-lg font-bold text-ink">{t('recycler.containers')}</h2>
+      <h2 className="mt-6 mb-3 text-lg font-bold text-ink">{t('recycler.containers')}</h2>
       {/* The days they were filled. The figures above are what is in the store now. */}
       <PeriodPicker
         period={period}
@@ -138,97 +168,96 @@ export function RecycledStockTab(): ReactElement {
           set({ period: periodText(next) });
         }}
       />
-      <FilterBar
-        active={
-          [values.q, values.colour, values.empty].filter((value) => value !== '').length
-        }
-        onClear={() => {
-          clear(['q', 'colour', 'empty']);
-        }}
-        search={
-          <SearchBox
-            key={cleared}
-            value={values.q}
-            placeholder={t('recycler.searchContainers')}
-            onChange={(q) => {
-              set({ q });
+
+      <section className="card @container" aria-label={t('recycler.containers')}>
+        <FilterBar
+          few
+          applied={applied}
+          onClear={clearAll}
+          search={
+            <SearchBox
+              key={cleared}
+              value={values.q}
+              placeholder={t('recycler.searchContainers')}
+              onChange={(q) => {
+                set({ q });
+              }}
+            />
+          }
+        >
+          <FilterSelect
+            label={t('term.colour')}
+            every={t('recycler.everyColour')}
+            value={values.colour}
+            options={colourOptions}
+            onChange={(colour) => {
+              set({ colour });
             }}
           />
-        }
-      >
-        <FilterSelect
-          label={t('term.colour')}
-          every={t('recycler.everyColour')}
-          value={values.colour}
-          options={colours.map((colour) => ({
-            value: String(colour.colorId),
-            label: colour.colorName,
-          }))}
-          onChange={(colour) => {
-            set({ colour });
-          }}
-        />
-        <label className="flex min-h-touch items-center gap-2 text-sm text-ink-soft">
-          <input
-            type="checkbox"
-            className="h-4 w-4"
-            checked={showEmpty}
-            onChange={(event) => {
-              set({ empty: event.target.checked ? 'yes' : '' });
+          <FilterSelect
+            label={t('field.status')}
+            every={t('recycler.onlyFull')}
+            value={values.empty}
+            options={[{ value: 'yes', label: t('recycler.showEmpty') }]}
+            onChange={(empty) => {
+              set({ empty });
             }}
           />
-          {t('recycler.showEmpty')}
-        </label>
-      </FilterBar>
+        </FilterBar>
 
-      {containers.firstPage !== null && containers.items.length > 0 && (
-        <p className="mb-3 text-sm text-ink-soft">
-          <strong className="text-ink tabular-nums">
-            {containers.firstPage.total.toLocaleString('en-GB')}
-          </strong>{' '}
-          {t(
-            containers.firstPage.total === 1
-              ? 'recycler.containerOne'
-              : 'recycler.containersCount',
-          )}{' '}
-          ·{' '}
-          <strong className="text-ink tabular-nums">
-            {figure(containers.firstPage.totalWeight, 1)} kg
-          </strong>{' '}
-          {t('recycler.whenFilled')}
-        </p>
-      )}
-
-      {containers.isPending && (
-        <p className="p-6 text-ink-muted">{t('common.loading')}</p>
-      )}
-
-      {!containers.isPending && containers.items.length === 0 && (
-        <p className="card p-8 text-center text-ink-muted">
-          {t('recycler.noContainersMatch')}
-        </p>
-      )}
-
-      {containers.items.length > 0 && (
-        <div className="card overflow-x-auto">
-          <ContainerTable
-            containers={containers.items}
-            canCorrect={canCorrect}
-            showShift
-            onPrint={(c) => {
-              setPrinting(c.barcode);
-            }}
-            onCorrect={setCorrecting}
+        {containers.isPending ? (
+          <TableSkeleton label={t('common.loading')} />
+        ) : containers.isError ? (
+          <EmptyState failed text={t('recycler.loadFailed')} />
+        ) : containers.items.length === 0 ? (
+          <EmptyState
+            text={t('recycler.noContainersMatch')}
+            action={
+              applied.length === 0
+                ? undefined
+                : { label: t('filter.clear'), onPress: clearAll }
+            }
           />
-        </div>
-      )}
-      <LoadMore
-        hasMore={containers.hasMore}
-        isLoadingMore={containers.isLoadingMore}
-        onLoadMore={containers.loadMore}
-        shown={containers.items.length}
-        total={containers.total}
-      />
+        ) : (
+          <>
+            {containers.firstPage !== null && (
+              <p className="border-b border-line px-4 py-2 text-sm text-ink-soft">
+                <strong className="text-ink tabular-nums">
+                  {figure(containers.firstPage.total)}
+                </strong>{' '}
+                {t(
+                  containers.firstPage.total === 1
+                    ? 'recycler.containerOne'
+                    : 'recycler.containersCount',
+                )}
+                {' · '}
+                <bdi>
+                  <strong className="text-ink tabular-nums">
+                    {figure(containers.firstPage.totalWeight, 1)} kg
+                  </strong>{' '}
+                  {t('recycler.whenFilled')}
+                </bdi>
+              </p>
+            )}
+            <ContainerTable
+              containers={containers.items}
+              canCorrect={canCorrect}
+              showShift
+              onPrint={(c) => {
+                setPrinting(c.barcode);
+              }}
+              onCorrect={setCorrecting}
+            />
+            <LoadMore
+              hasMore={containers.hasMore}
+              isLoadingMore={containers.isLoadingMore}
+              onLoadMore={containers.loadMore}
+              shown={containers.items.length}
+              total={containers.total}
+            />
+          </>
+        )}
+      </section>
 
       {correcting !== null && (
         <ContainerEditDialog

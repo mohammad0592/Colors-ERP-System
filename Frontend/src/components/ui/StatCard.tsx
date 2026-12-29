@@ -1,52 +1,97 @@
-import type { ReactElement } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import { Icon } from './Icon';
 
-interface StatCardProps {
-  icon: string;
-  /** The big number, already formatted — "12,480 kg". */
-  value: string;
+/** The figures over a list: two across on a phone, as many as fit elsewhere. */
+export function StatRow({
+  label,
+  children,
+}: {
   label: string;
-  /** The small line underneath, such as "across all categories". */
-  hint?: string;
-  /** Change against the previous period, e.g. 2.4 or -0.2. Omit when unknown. */
-  change?: number;
-  /** True when a fall is the good direction, as with waste. */
-  lowerIsBetter?: boolean;
+  children: ReactNode;
+}): ReactElement {
+  return (
+    <section
+      aria-label={label}
+      className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fit,minmax(10rem,1fr))]"
+    >
+      {children}
+    </section>
+  );
 }
 
+/**
+ * One figure and what it is (specification section 19.79). Where it counts some of the list
+ * under it, pressing it shows those — a number somebody wants to see behind is a button.
+ */
 export function StatCard({
-  icon,
-  value,
   label,
+  value,
+  unit,
   hint,
-  change,
-  lowerIsBetter = false,
-}: StatCardProps): ReactElement {
-  const isGood = change === undefined ? true : lowerIsBetter ? change <= 0 : change >= 0;
-
-  return (
-    <div className="card p-5">
-      <div className="mb-4 flex items-start justify-between gap-2">
-        <span className="grid size-10 place-items-center rounded-control bg-brand-50 text-brand-600">
-          <Icon name={icon} />
-        </span>
-
-        {change !== undefined && (
+  icon,
+  tone = 'normal',
+  active,
+  onPress,
+}: {
+  label: string;
+  /** Already written as it should be read. */
+  value: string;
+  unit?: string;
+  hint?: string;
+  icon?: string;
+  /** Something to act on. Always with its icon, never told by the colour alone. */
+  tone?: 'normal' | 'warn' | 'bad';
+  /** For one that filters: whether it is filtering now. */
+  active?: boolean;
+  onPress?: () => void;
+}): ReactElement {
+  const inside = (
+    <>
+      <span className="flex items-start justify-between gap-2">
+        <span className="text-sm font-medium text-ink-soft">{label}</span>
+        {icon !== undefined && (
           <span
-            className={[
-              'rounded-full px-2 py-0.5 text-xs font-semibold',
-              isGood ? 'bg-ok-soft text-ok' : 'bg-bad-soft text-bad',
-            ].join(' ')}
+            className={
+              {
+                normal: 'text-ink-muted',
+                warn: 'text-warn-ink',
+                bad: 'text-bad-ink',
+              }[tone]
+            }
           >
-            {change > 0 ? '+' : ''}
-            {change}%
+            <Icon name={icon} className="size-5" />
           </span>
         )}
-      </div>
+      </span>
+      <span className="mt-1 block text-2xl font-bold text-ink">
+        {value}
+        {unit !== undefined && (
+          <span className="text-sm font-semibold text-ink-soft"> {unit}</span>
+        )}
+        {hint !== undefined && (
+          <span className="mt-0.5 block text-xs font-normal text-ink-soft">{hint}</span>
+        )}
+      </span>
+    </>
+  );
 
-      <p className="text-2xl font-bold text-ink lg:text-3xl">{value}</p>
-      <p className="mt-1 text-sm font-medium text-ink-soft">{label}</p>
-      {hint !== undefined && <p className="mt-0.5 text-xs text-ink-muted">{hint}</p>}
-    </div>
+  if (onPress === undefined) {
+    return <div className="card flex flex-col justify-between px-4 py-3">{inside}</div>;
+  }
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      // Read as one thing, "Below minimum: 2", rather than word by word.
+      aria-label={`${label}: ${value}${unit === undefined ? '' : ` ${unit}`}`}
+      className={`card flex flex-col justify-between px-4 py-3 text-start transition-colors ${
+        active === true
+          ? 'border-brand-600 bg-brand-50 ring-1 ring-brand-600'
+          : 'hover:border-brand-400'
+      }`}
+      onClick={onPress}
+    >
+      {inside}
+    </button>
   );
 }

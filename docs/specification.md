@@ -1831,7 +1831,7 @@ The operators do **not** get this screen. Each of them gets a small screen showi
 
 ## 19. The next round
 
-Seventy-eight changes, from watching the factory use the system. They are written here rather
+Seventy-nine changes, from watching the factory use the system. They are written here rather
 than kept in a message so none of them is lost, and so the decisions behind them are
 recorded next to the rules they change.
 
@@ -4186,6 +4186,38 @@ none.
 **The filters are kept in the page's address.** Opening a roll's history and coming back
 finds the list as it was, and a filtered page can be sent to somebody as a link. Who may see
 which tab is unchanged (sections 19.32 and 19.37), and the server holds every filter to it.
+
+### 19.79 The look and layout of Inventory
+
+The filters of 19.78 answered the questions, but the page had grown long: the movements were
+under the stock, one material's months were between the two, every row carried up to four
+buttons, and on a tablet the last of them was off the side of the screen.
+
+**From the top down**, the same on every tab: which stock, which days, the figures, then one
+panel holding the filters and the list they filter.
+
+**The figures** are cards. Where a card counts some of the list — below the minimum, none
+left, one colour of recycled material — pressing it shows those, and pressing it again shows
+all. For rolls, bags and pallets they are the totals of everything the filters match.
+
+**Stock and movements** are two views of the materials, chosen at the end of the row of days.
+One material opens in a **panel at the side**, with its months and its own movements, and the
+list stays behind it where it was.
+
+**How much is left** is a bar with a mark for the minimum. A full bar is twice the minimum or
+more, because what matters is which side of the mark it is on and the store records no most.
+A colour never says anything alone: the row also says *Low* or *None left*.
+
+**Each row has one button** for what is done most — the history of a material, the label of a
+roll, bag, pallet or container — and three dots for the rest: trace, edit, defective, stock
+count, correct, reverse. Who may do each is unchanged. A barcode is itself a link to its
+history. The headings of the materials put the list in order by that column.
+
+**On a narrow screen** each row becomes a card that names its own figures, and the filters
+are behind one button with those that are on listed under it, each with a cross. On a tablet
+and wider the headings stay in sight while the list is scrolled. Buttons and boxes stay large
+enough for a gloved finger. A list being read, one with nothing in it and one that failed
+each look different, so an empty list is never mistaken for a broken one.
 
 ---
 
