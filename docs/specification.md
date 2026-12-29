@@ -1831,7 +1831,7 @@ The operators do **not** get this screen. Each of them gets a small screen showi
 
 ## 19. The next round
 
-Seventy-six changes, from watching the factory use the system. They are written here rather
+Seventy-seven changes, from watching the factory use the system. They are written here rather
 than kept in a message so none of them is lost, and so the decisions behind them are
 recorded next to the rules they change.
 
@@ -4108,6 +4108,36 @@ counted. A stocktake still opens only between shifts, whatever it counts.
 
 **Columns added:** `Stocktakes.CountsRolls`, `CountsBagsAndPallets`, `CountsRecycle`. Stocktakes made
 before counted everything, except that closed ones from before 19.75 did not count recycle.
+
+### 19.77 The counted stock, in order
+
+**Built.** The Stocktaking screen showed the last twenty-five scans, newest first. That says a scan
+landed; it does not say whether roll 31 has been counted. It now shows **everything counted**, and
+one thing at a time: **a stocktake, or the list of them**. The one being counted opens by itself, and
+*All stocktakes* leads to the others.
+
+**An open stocktake**, from the top: what it is, with *Review differences* and *Cancel stocktake*; the
+scanner, with the other ways to count (recount a pallet, a container with no label) beside it; and the
+**counted stock**.
+
+**The order.** Rolls, bags, pallets, recycle containers and unknown labels are each on their own. In
+each, the same **product and colour** (for a roll its recipe, for a container its material) are together
+under one heading with how many there are, and in those they go **by number**: 9 before 10, roll 99
+before roll 100. Changes to be applied, and those that were, are ordered the same way within their
+group.
+
+**The filters.** The kind, each showing how many were counted; a search by number or type; the type;
+the colour; and, when more than one person has counted, who counted it. They change what is shown and
+nothing else. The review is not filtered: everything it will apply is always in view.
+
+**Deleting asks first.** A counted line is deleted with *Delete*, which used to be a small × that acted
+at once. The question says what deleting it means: a pallet goes with the bags on it, a recounted
+pallet's bags stay counted as loose ones, and a container labelled in this stocktake loses its code and
+weight for good. If it cannot be deleted, the screen says so.
+
+**A closed stocktake** that was applied shows its changes and then what it counted, with the same
+filters and nothing to delete. It does not show a status, or the weight the system had, because
+the system only knows today's.
 
 ---
 

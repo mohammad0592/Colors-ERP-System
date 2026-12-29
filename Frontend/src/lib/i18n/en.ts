@@ -1531,10 +1531,8 @@ export const en = {
     'Everything scanned is thrown away and nothing in stock changes. Shifts can open again.',
   'stocktake.recounts': 'Pallets recounted',
   'stocktake.bagsCountedOfRecorded': 'bags counted of those recorded',
-  'stocktake.lastScans': 'Last scans',
   'stocktake.nothingScanned': 'Nothing scanned yet.',
   'stocktake.recounted': 'recounted',
-  'stocktake.undoScan': 'Take back this scan',
   'stocktake.group.missing': 'Missing — to be written off',
   'stocktake.group.missingNote': 'In stock in the system, not found in the warehouse.',
   'stocktake.group.found': 'Found — back in stock',
@@ -1710,6 +1708,37 @@ export const en = {
   'refusal.stocktake.rollsNotCounted': 'This stocktake does not count rolls.',
   'refusal.stocktake.bagsNotCounted': 'This stocktake does not count bags and pallets.',
   'refusal.stocktake.recycleNotCounted': 'This stocktake does not count recycle.',
+  'stocktake.countedStock': 'Counted stock',
+  'stocktake.kind': 'Kind',
+  'stocktake.everything': 'Everything',
+  'stocktake.search': 'Search number or type',
+  'stocktake.type': 'Type',
+  'stocktake.everyType': 'Every type',
+  'stocktake.countedBy': 'Counted by',
+  'stocktake.everyCounter': 'Counted by anyone',
+  'stocktake.clearFilters': 'Clear filters',
+  'stocktake.noneMatch': 'Nothing counted matches these filters.',
+  'stocktake.noType': 'No product yet',
+  'stocktake.labelledHere': 'labelled in this stocktake',
+  'stocktake.otherWays': 'Other ways to count',
+  'stocktake.all': 'All stocktakes',
+  'stocktake.continue': 'Continue',
+  'stocktake.deleted': 'deleted from this stocktake',
+  'stocktake.deleteTitle': 'Delete',
+  'stocktake.deleteNote':
+    'It will no longer be counted. If it is in the warehouse, scan it again, or the review will list it as missing.',
+  'stocktake.deletePalletNote':
+    'The pallet and the bags on it will no longer be counted. If it is in the warehouse, scan it again, or the review will list it as missing.',
+  'stocktake.deleteRecountNote':
+    'The pallet and its recount will be deleted. The bags scanned on it stay counted, as loose bags.',
+  'stocktake.deleteNewContainerNote':
+    'This stocktake gave the container its label. Its code and weight will be deleted, and the printed label will no longer work.',
+  'stocktake.deleteUnknownNote':
+    'The label will be taken off the list. Nothing in the system has it.',
+  'stocktake.changed.missing': 'Written off',
+  'stocktake.changed.found': 'Back in stock',
+  'stocktake.changed.moved': 'Moved',
+  'stocktake.changed.weighed': 'Weighed',
 } as const;
 
 /** Every key the screens may ask for. */

@@ -202,6 +202,15 @@ public class StocktakeTests(DatabaseFixture fixture)
             // Scanned twice is counted once.
             await ScanAsync(db, stocktake.Id, here.RollCode, ids.UserId);
 
+            // Everything counted is listed, each once, with what it is to group it by.
+            var counted = (await service.GetScansAsync(stocktake.Id)).Value!;
+            Assert.Equal(4, counted.Count);
+            var countedRoll = Assert.Single(counted, s => s.Code == here.RollCode);
+            Assert.Equal("Roll", countedRoll.Kind);
+            Assert.False(string.IsNullOrEmpty(countedRoll.Product));
+            Assert.False(string.IsNullOrEmpty(countedRoll.Colour));
+            Assert.Equal("Available", countedRoll.State);
+
             var review = (await service.ReviewAsync(stocktake.Id)).Value!;
             StocktakeReviewLineDto? Line(string code) => review.Lines.FirstOrDefault(l => l.Code == code);
 
@@ -221,6 +230,12 @@ public class StocktakeTests(DatabaseFixture fixture)
             Assert.Equal("Applied", applied.Value!.Status);
             Assert.Contains(applied.Value.Changes, c => c.Code == gone.RollCode && c.Group == "Missing");
             Assert.DoesNotContain(applied.Value.Changes, c => c.Code == looseGone.Barcode);
+
+            // Closed, what it counted can still be read, without a status that is today's.
+            var kept = (await service.GetScansAsync(stocktake.Id)).Value!;
+            Assert.Equal(4, kept.Count);
+            Assert.All(kept, s => Assert.Null(s.State));
+            Assert.Equal("stocktake.notFound", (await service.GetScansAsync(0)).MessageCode);
         }
         finally
         {

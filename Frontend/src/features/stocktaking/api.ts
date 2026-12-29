@@ -46,6 +46,11 @@ export interface StocktakeScanDto {
   countedWeight: number | null;
   /** This stocktake gave it its label: it had none (section 19.75). */
   isNewContainer: boolean;
+  /** The product, a roll's recipe or a container's material. */
+  product: string | null;
+  colour: string | null;
+  /** "Available". Null for what has no status, and once the stocktake is closed. */
+  state: string | null;
 }
 
 export interface StocktakeRecountDto {
@@ -127,6 +132,10 @@ export const stocktakeApi = {
 
   get: (id: number): Promise<StocktakeDto> =>
     apiRequest<StocktakeDto>(`${base}/${String(id)}`),
+
+  /** Everything counted in it (section 19.77). */
+  scans: (id: number): Promise<StocktakeScanDto[]> =>
+    apiRequest<StocktakeScanDto[]>(`${base}/${String(id)}/scans`),
 
   /** Opens a count of what is chosen — between shifts only. The administrator's. */
   start: (counts: StocktakeCounts): Promise<StocktakeDto> =>

@@ -87,6 +87,31 @@ public class StocktakeService(
             : Result<StocktakeDto>.Success(await ToDtoAsync(stocktake, cancellationToken));
     }
 
+    public async Task<Result<IReadOnlyList<StocktakeScanDto>>> GetScansAsync(
+        int id, CancellationToken cancellationToken = default)
+    {
+        var stocktake = await db.Stocktakes.AsNoTracking().FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
+        if (stocktake is null)
+        {
+            return NotFound<IReadOnlyList<StocktakeScanDto>>();
+        }
+
+        var scans = await db.StocktakeScans.AsNoTracking()
+            .Where(s => s.StocktakeId == id)
+            .OrderBy(s => s.Id)
+            .ToListAsync(cancellationToken);
+        var counted = await ScanDtosAsync(scans, cancellationToken);
+
+        // Once closed, the status and weight the system has are today's, not the day's it was
+        // counted: a roll formed since would read as though it had been counted formed.
+        return Result<IReadOnlyList<StocktakeScanDto>>.Success(
+            stocktake.Status == StocktakeStatus.Counting
+                ? counted
+                : counted
+                    .Select(s => s with { State = null, SystemWeight = null, Description = Words(s.Product, s.Colour) })
+                    .ToList());
+    }
+
     // ---------- counting ----------
 
     public async Task<Result<StocktakeDto>> StartAsync(
@@ -1387,18 +1412,17 @@ public class StocktakeService(
 
         return scans.Select(s =>
         {
-            var (code, description) = s.ObjectType switch
+            var (code, product, colour, state) = s.ObjectType switch
             {
                 BarcodeObjectType.Roll when rolls.TryGetValue(s.ObjectId!.Value, out var r) =>
-                    (r.RollCode, Words(r.Family, r.Colour, Spaced(r.Status.ToString()))),
+                    (r.RollCode, r.Family, r.Colour, Spaced(r.Status)),
                 BarcodeObjectType.Bag when bags.TryGetValue(s.ObjectId!.Value, out var b) =>
-                    (s.Value, Words(b.Product, b.Colour, Spaced(b.Status.ToString()))),
+                    (s.Value, b.Product, b.Colour, Spaced(b.Status)),
                 BarcodeObjectType.Pallet when pallets.TryGetValue(s.ObjectId!.Value, out var p) =>
-                    (s.Value, Words(p.Product, p.Colour)),
+                    (s.Value, p.Product, p.Colour, null),
                 BarcodeObjectType.Container when containers.TryGetValue(s.ObjectId!.Value, out var c) =>
-                    (s.Value, Words(c.Material, c.Colour)),
-                null => (s.Value, "Unknown label"),
-                _ => (s.Value, string.Empty),
+                    (s.Value, c.Material, c.Colour, null),
+                _ => (s.Value, (string?)null, (string?)null, (string?)null),
             };
 
             var container = s.ObjectType == BarcodeObjectType.Container
@@ -1411,14 +1435,17 @@ public class StocktakeService(
                 s.Value,
                 s.ObjectType?.ToString(),
                 code,
-                description,
+                s.ObjectType is null ? "Unknown label" : Words(product, colour, state),
                 s.IsRecount,
                 s.RecountOfPalletId is { } on ? palletCodes.GetValueOrDefault(on, $"Pallet {on.ToString(CultureInfo.InvariantCulture)}") : null,
                 names.GetValueOrDefault(s.ScannedByUserId, "—"),
                 s.ScannedAt,
                 isNew ? null : container?.RemainingWeight,
                 s.CountedWeight,
-                isNew);
+                isNew,
+                product,
+                colour,
+                state);
         }).ToList();
     }
 

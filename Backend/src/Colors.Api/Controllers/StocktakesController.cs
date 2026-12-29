@@ -25,6 +25,11 @@ public class StocktakesController(IStocktakeService stocktakes) : ApiControllerB
     public async Task<IActionResult> Get(int id, CancellationToken cancellationToken) =>
         ToResponse(await stocktakes.GetAsync(id, cancellationToken));
 
+    /// <summary>Everything counted in it, for the list of counted stock.</summary>
+    [HttpGet("{id:int}/scans")]
+    public async Task<IActionResult> GetScans(int id, CancellationToken cancellationToken) =>
+        ToResponse(await stocktakes.GetScansAsync(id, cancellationToken));
+
     /// <summary>Opens a count of what is chosen. Between shifts only.</summary>
     [HttpPost]
     [Authorize(Roles = RoleNames.Administrator)]

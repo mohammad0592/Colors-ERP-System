@@ -45,7 +45,12 @@ public sealed record StocktakeScanDto(
     // whether this stocktake gave it its label.
     decimal? SystemWeight = null,
     decimal? CountedWeight = null,
-    bool IsNewContainer = false);
+    bool IsNewContainer = false,
+    // What it is, in parts, so the counted stock can be grouped and filtered (section 19.77):
+    // the product, a roll's recipe or a container's material; its colour; and its status.
+    string? Product = null,
+    string? Colour = null,
+    string? State = null);
 
 /// <summary>A stocktake with its running counts and its latest scans.</summary>
 public sealed record StocktakeDto(
@@ -139,6 +144,11 @@ public interface IStocktakeService
     Task<IReadOnlyList<StocktakeSummaryDto>> GetAllAsync(CancellationToken cancellationToken = default);
 
     Task<Result<StocktakeDto>> GetAsync(int id, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Everything counted so far, or that a closed stocktake counted (section 19.77).
+    /// </summary>
+    Task<Result<IReadOnlyList<StocktakeScanDto>>> GetScansAsync(int id, CancellationToken cancellationToken = default);
 
     /// <summary>Opens a count of what is chosen. Only between shifts, and only one at a time.</summary>
     Task<Result<StocktakeDto>> StartAsync(
