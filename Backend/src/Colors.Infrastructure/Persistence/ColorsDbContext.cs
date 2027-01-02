@@ -79,6 +79,10 @@ public class ColorsDbContext(DbContextOptions<ColorsDbContext> options)
     // The recycler — specification section 11.
     public DbSet<RecycledContainer> RecycledContainers => Set<RecycledContainer>();
 
+    public DbSet<ExtruderPreset> ExtruderPresets => Set<ExtruderPreset>();
+
+    public DbSet<ExtruderSetup> ExtruderSetups => Set<ExtruderSetup>();
+
     public DbSet<ThermoProductChange> ThermoProductChanges => Set<ThermoProductChange>();
 
     public DbSet<ThermoRunCarryOver> ThermoRunCarryOvers => Set<ThermoRunCarryOver>();

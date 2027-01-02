@@ -8,6 +8,7 @@ import { ApiError } from '../../lib/apiClient';
 import { RoleNames } from '../../lib/roles';
 import { rolesFor } from '../../routes/access';
 import { peopleApi } from '../people/api';
+import { ExtruderPresetsPanel } from '../production/ExtruderPresetsPanel';
 import { shiftReportsApi, type ShiftLineDto, type ShiftReportDto } from './api';
 import { shiftConfigLines as kinds, type ShiftConfigKind } from './shiftConfigLines';
 import { ShiftLineForm } from './ShiftLineForm';
@@ -61,6 +62,7 @@ export function ShiftConfigurationsPage({
   const [params] = useSearchParams();
   const requested = Number(params.get('shift'));
   const isManager = hasRole(RoleNames.Administrator, RoleNames.Supervisor);
+  const canEditPresets = isManager || hasRole(RoleNames.ExtruderOperator);
 
   const open = useQuery({
     queryKey: ['shift-reports', 'open'],
@@ -102,6 +104,10 @@ export function ShiftConfigurationsPage({
         <p className="rounded-control border border-line bg-canvas px-4 py-3 text-sm text-ink-soft">
           {t('shiftCfg.noOpenShift')}
         </p>
+        {/* The factory's, not a shift's: they can be written down before one is opened. */}
+        {active === 'extruder' && (
+          <ExtruderPresetsPanel shiftLineId={null} canEdit={canEditPresets} />
+        )}
       </>
     );
   }
@@ -135,6 +141,14 @@ export function ShiftConfigurationsPage({
         canEnter={shift.canEdit && onShift}
         onSaved={saved}
       />
+
+      {active === 'extruder' && (
+        <ExtruderPresetsPanel
+          // A finished shift has nothing on the machine.
+          shiftLineId={shift.isOpen ? (line?.id ?? null) : null}
+          canEdit={canEditPresets}
+        />
+      )}
 
       {line === undefined ? (
         <p className="rounded-control border border-line bg-canvas px-4 py-3 text-sm text-ink-soft">

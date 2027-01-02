@@ -140,9 +140,10 @@ public sealed record RemoveRollRequest(string Reason);
 /// the batch is the extruder's part of that shift — the first roll creates it and every
 /// roll after joins it. The operator never sees one (specification section 8).
 ///
-/// The recipe and colour are given per roll, not inherited from the mix: the colouring
-/// agent is fed separately at the extruder, so both can change while the same mix is
-/// still running.
+/// The colour is given per roll, not inherited from the mix: the colouring agent is fed
+/// separately at the extruder, so it can change while the same mix is still running. The
+/// recipe is the one the line is set to (section 19.80); it is sent so that a tablet still
+/// showing the one before is refused rather than logging a roll under the wrong recipe.
 /// </summary>
 public sealed record CreateRollRequest(
     int ShiftLineId,

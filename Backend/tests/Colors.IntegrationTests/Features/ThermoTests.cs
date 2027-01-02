@@ -62,8 +62,8 @@ public class ThermoTests(DatabaseFixture fixture)
 
         var production = NewProduction(db);
 
-        var roll = await production.CreateRollAsync(
-            new CreateRollRequest(
+        var roll = await production.LogRollAsync(
+            db, new CreateRollRequest(
                 ids.ShiftLineId,
                 family.Versions[0].Id,
                 colour.Id,
@@ -590,8 +590,8 @@ public class ThermoTests(DatabaseFixture fixture)
         await db.SaveChangesAsync();
 
         var production = NewProduction(db);
-        var roll = await production.CreateRollAsync(
-            new CreateRollRequest(
+        var roll = await production.LogRollAsync(
+            db, new CreateRollRequest(
                 ids.ShiftLineId, family.Versions[0].Id, colour.Id, lunchBox.Id, null, null),
             ids.UserId);
         Assert.True(roll.IsSuccess, roll.Message);

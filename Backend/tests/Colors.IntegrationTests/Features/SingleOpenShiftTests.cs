@@ -158,8 +158,8 @@ public class SingleOpenShiftTests(DatabaseFixture fixture)
             new Colors.Infrastructure.Services.Barcodes.BarcodeService(db, TimeProvider.System),
             TimeProvider.System);
 
-        var roll = await production.CreateRollAsync(
-            new Colors.Application.Features.Production.CreateRollRequest(
+        var roll = await production.LogRollAsync(
+            db, new Colors.Application.Features.Production.CreateRollRequest(
                 ids.ShiftLineId, 0, 0, ids.NormalProductId, null, null),
             ids.UserId);
 

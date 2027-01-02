@@ -41,8 +41,8 @@ public class RollAbsorbencyTests(DatabaseFixture fixture)
         db.RecipeFamilies.Add(family);
         await db.SaveChangesAsync();
 
-        var roll = await NewService(db, TimeProvider.System).CreateRollAsync(
-            new CreateRollRequest(
+        var roll = await NewService(db, TimeProvider.System).LogRollAsync(
+            db, new CreateRollRequest(
                 ids.ShiftLineId,
                 family.Versions[0].Id,
                 colour.Id,

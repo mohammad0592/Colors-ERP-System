@@ -1593,17 +1593,6 @@ export const ar: Record<TranslationKey, string> = {
   'shifts.averageHeat': 'متوسط الحرارة',
   'shifts.extruderSpeed': 'السرعة',
   'shifts.tensionSpeed': 'سرعة الشد',
-  'shiftCfg.settingsRequired':
-    'القيم الأربع مطلوبة. لا يمكن تسجيل أي رول في هذه الوردية قبل حفظها.',
-  'shiftCfg.settingEmptied':
-    'لا يمكن ترك إعداد الماكينة فارغاً بعد حفظه. اكتب القيمة الصحيحة.',
-  'rolls.needsSettings':
-    'أدخل إعدادات الماكينة لهذه الوردية قبل تسجيل رول: الضغط ومتوسط الحرارة والسرعة وسرعة الشد.',
-  'rolls.openSettings': 'افتح إعدادات وردية البثق',
-  'refusal.roll.needsMachineSettings':
-    'أدخل أولاً إعدادات ماكينة {0} لهذه الوردية: الضغط ومتوسط الحرارة والسرعة وسرعة الشد.',
-  'refusal.shift.lineHasNoExtruderSettings':
-    '{0} لا يسجّل الضغط والحرارة والسرعة وسرعة الشد. هي تخص الخط الذي ينتج الرولات.',
   'refusal.shift.badExtruderSetting':
     'يجب أن يكون كل من الضغط ومتوسط الحرارة والسرعة وسرعة الشد أكبر من صفر. راجع القيم.',
   'stocktake.containers': 'حاويات معاد تدويرها',
@@ -1754,4 +1743,51 @@ export const ar: Record<TranslationKey, string> = {
   'stock.notWeighed': 'لم توزن',
   'stock.share': 'النسبة',
   'recycler.onlyFull': 'الحاويات التي فيها مواد',
+  'preset.title': 'إعدادات الماكينة المحفوظة',
+  'preset.one': 'الإعداد',
+  'preset.explain':
+    'كيف تُضبط ماكينة البثق لكل وصفة. تحتاج كل وصفة إلى إعداد واحد على الأقل قبل تسجيل رولاتها.',
+  'preset.none': 'لا يوجد إعداد بعد. لا يمكن تسجيل رولاتها قبل إضافة إعداد.',
+  'preset.noneYet': 'لا يوجد إعداد بعد',
+  'preset.add': 'إضافة إعداد',
+  'preset.edit': 'تعديل الإعداد',
+  'preset.name': 'اسم الإعداد',
+  'preset.nameHint': 'الاسم الذي ستختاره به، مثل: عادي أو بطيء.',
+  'preset.editExplain':
+    'إذا كان هذا الإعداد على الماكينة الآن، تُطبَّق القيم الجديدة على الرولات من الآن فصاعداً. الرولات المصنوعة تبقى بالقيم التي صُنعت بها.',
+  'preset.save': 'حفظ الإعداد',
+  'preset.remove': 'إزالة',
+  'preset.removeExplain': 'لن يمكن اختياره بعد الآن. الرولات المصنوعة به تبقى مرتبطة به.',
+  'preset.onMachine': 'على الماكينة الآن',
+  'setup.recipe': '1. الوصفة على الماكينة',
+  'setup.chooseRecipe': 'اختر الوصفة التي تُصنع…',
+  'setup.preset': 'إعداد الماكينة',
+  'setup.presetStep': '2. إعداد الماكينة',
+  'setup.choosePreset': 'اختر الإعداد…',
+  'setup.notSet': 'لم يُحدَّد بعد',
+  'setup.recipeFirst': 'اختر الوصفة التي تصنعها ماكينة البثق، ثم إعدادها، قبل تسجيل رول.',
+  'setup.presetFirst':
+    'اختر الآن إعداد الماكينة لهذه الوصفة. يمكن تسجيل الرولات بعد ذلك.',
+  'setup.addPresetFirst': 'لا يوجد إعداد لهذه الوصفة بعد. أضف إعداداً لتسجيل رولاتها.',
+  'setup.changeRecipeTitle': 'تغيير الوصفة على الماكينة؟',
+  'setup.changeRecipeExplain':
+    'كل رول يُسجَّل من الآن يأخذ الوصفة الجديدة. يجب اختيار إعدادها قبل الرول التالي.',
+  'setup.changeRecipe': 'غيّر الوصفة',
+  'setup.loadFailed': 'تعذّر تحميل الوصفة وإعداداتها. أعد تحميل الصفحة.',
+  'extruderRpt.noSettings': 'لم يُختر إعداد للماكينة في هذه الوردية.',
+  'extruderRpt.from': 'من',
+  'refusal.roll.needsRecipe': 'اختر أولاً الوصفة التي تعمل عليها {0}، ثم إعدادها.',
+  'refusal.roll.needsPreset': 'اختر إعداد الماكينة للوصفة {0} قبل تسجيل رول.',
+  'refusal.roll.recipeChanged':
+    'ماكينة البثق مضبوطة الآن على الوصفة {0}. أغلق هذه النافذة وسجّل الرول من جديد.',
+  'refusal.extruderPreset.chooseRecipe': 'اختر الوصفة التي تخصها هذه الإعدادات.',
+  'refusal.extruderPreset.notFound': 'هذا الإعداد غير موجود.',
+  'refusal.extruderPreset.onTheMachine':
+    '{0} على الماكينة الآن. اختر إعداداً آخر قبل إزالته.',
+  'refusal.extruderPreset.name': 'أعطِ الإعداد اسماً لا يزيد عن {0} حرفاً.',
+  'refusal.extruderPreset.nameTaken': 'لدى هذه الوصفة إعداد باسم {0} بالفعل.',
+  'refusal.extruderSetup.chooseRecipe': 'اختر وصفة معتمدة للإنتاج.',
+  'refusal.extruderSetup.recipeFirst': 'اختر الوصفة أولاً، ثم إعدادها.',
+  'refusal.extruderSetup.presetOfAnotherRecipe': 'اختر أحد إعدادات {0}.',
+  'refusal.extruderSetup.lineMakesNoRolls': '{0} لا ينتج رولات. اختر خط البثق.',
 };

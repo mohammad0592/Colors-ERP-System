@@ -55,6 +55,14 @@ public class Roll
 
     public RecipeVersion RecipeVersion { get; set; } = null!;
 
+    /// <summary>
+    /// How the machine was set when it was made (section 19.80). Null on rolls logged before
+    /// then, whose shift kept one set of figures on its line.
+    /// </summary>
+    public int? ExtruderSetupId { get; set; }
+
+    public ExtruderSetup? ExtruderSetup { get; set; }
+
     /// <summary>Chosen per roll — the colouring agent is fed at the extruder.</summary>
     public int ColorId { get; set; }
 

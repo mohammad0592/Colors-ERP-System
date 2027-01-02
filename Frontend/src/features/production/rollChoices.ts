@@ -1,17 +1,16 @@
 /**
- * The recipe and colour last chosen when logging a roll, remembered on this tablet
+ * The colour last chosen when logging a roll, remembered on this tablet
  * (specification section 19.12).
  *
- * The extruder runs the same recipe and colour for hours, so each new roll opens
- * already set to what the last one was — across shifts too, since the machine does not
- * stop at a shift change. Kept on the tablet rather than the server because it is a
+ * The extruder runs the same colour for hours, so each new roll opens already set to
+ * what the last one was — across shifts too, since the machine does not stop at a shift
+ * change. The recipe is set for the shift, on the server (section 19.80). Kept on the tablet rather than the server because it is a
  * convenience, not a record: a tablet that cannot store it simply asks again.
  */
 
 const key = 'colors.lastRollChoices';
 
 export interface RollChoices {
-  recipeVersionId?: number;
   colorId?: number;
 }
 

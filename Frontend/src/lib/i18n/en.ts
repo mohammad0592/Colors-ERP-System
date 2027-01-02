@@ -1642,17 +1642,6 @@ export const en = {
   'shifts.averageHeat': 'Average heat',
   'shifts.extruderSpeed': 'Speed',
   'shifts.tensionSpeed': 'Tension speed',
-  'shiftCfg.settingsRequired':
-    'All four are required. No roll can be logged on this shift until they are saved.',
-  'shiftCfg.settingEmptied':
-    'A machine setting cannot be left empty once it is saved. Type the right figure.',
-  'rolls.needsSettings':
-    'Enter the machine settings for this shift before logging a roll: pressure, average heat, speed and tension speed.',
-  'rolls.openSettings': 'Open Extruder Shift Configuration',
-  'refusal.roll.needsMachineSettings':
-    'Enter the machine settings of {0} for this shift first: pressure, average heat, speed and tension speed.',
-  'refusal.shift.lineHasNoExtruderSettings':
-    '{0} does not record pressure, heat, speed and tension speed. They belong to the line that makes the rolls.',
   'refusal.shift.badExtruderSetting':
     'Pressure, average heat, speed and tension speed must each be above zero. Check the figures.',
   'stocktake.containers': 'Recycle containers',
@@ -1806,6 +1795,61 @@ export const en = {
   'stock.notWeighed': 'Not weighed',
   'stock.share': 'Share',
   'recycler.onlyFull': 'Containers with material',
+  'preset.title': 'Machine settings presets',
+  'preset.one': 'Preset',
+  'preset.explain':
+    'How the extruder is set for each recipe. A recipe needs at least one before its rolls can be logged.',
+  'preset.none': 'No preset yet. Its rolls cannot be logged until it has one.',
+  'preset.noneYet': 'No preset yet',
+  'preset.add': 'Add a preset',
+  'preset.edit': 'Edit the preset',
+  'preset.name': 'Name of the preset',
+  'preset.nameHint': 'What you will choose it by, for example Standard or Slow.',
+  'preset.editExplain':
+    'If this preset is on the machine now, the new figures apply to the rolls from now on. Rolls already made keep the figures they were made with.',
+  'preset.save': 'Save the preset',
+  'preset.remove': 'Remove',
+  'preset.removeExplain':
+    'It can no longer be chosen. Rolls already made with it keep it.',
+  'preset.onMachine': 'On the machine now',
+  'setup.recipe': '1. Recipe on the machine',
+  'setup.chooseRecipe': 'Choose the recipe being made…',
+  'setup.preset': 'Settings preset',
+  'setup.presetStep': '2. Settings preset',
+  'setup.choosePreset': 'Choose the preset…',
+  'setup.notSet': 'Not set yet',
+  'setup.recipeFirst':
+    'Choose the recipe the extruder is making, then its settings preset, before logging a roll.',
+  'setup.presetFirst':
+    'Now choose the settings preset for this recipe. Rolls can be logged after that.',
+  'setup.addPresetFirst':
+    'This recipe has no settings preset yet. Add one to log its rolls.',
+  'setup.changeRecipeTitle': 'Change the recipe on the machine?',
+  'setup.changeRecipeExplain':
+    'Every roll logged from now takes the new recipe. Its settings preset has to be chosen before the next roll.',
+  'setup.changeRecipe': 'Change the recipe',
+  'setup.loadFailed': 'Could not load the recipe and its settings. Reload the page.',
+  'extruderRpt.noSettings': 'No settings preset was chosen on this shift.',
+  'extruderRpt.from': 'From',
+  'refusal.roll.needsRecipe':
+    'Choose the recipe {0} is running first, then its settings preset.',
+  'refusal.roll.needsPreset':
+    'Choose the settings preset for recipe {0} before logging a roll.',
+  'refusal.roll.recipeChanged':
+    'The extruder is set to recipe {0} now. Close this window and log the roll again.',
+  'refusal.extruderPreset.chooseRecipe': 'Choose the recipe these settings are for.',
+  'refusal.extruderPreset.notFound': 'This settings preset does not exist.',
+  'refusal.extruderPreset.onTheMachine':
+    '{0} is on the machine now. Choose another preset before removing it.',
+  'refusal.extruderPreset.name': 'Give the preset a name, up to {0} characters.',
+  'refusal.extruderPreset.nameTaken': 'This recipe already has a preset called {0}.',
+  'refusal.extruderSetup.chooseRecipe': 'Choose a recipe that is in production.',
+  'refusal.extruderSetup.recipeFirst':
+    'Choose the recipe first, then its settings preset.',
+  'refusal.extruderSetup.presetOfAnotherRecipe':
+    'Choose one of the settings presets of {0}.',
+  'refusal.extruderSetup.lineMakesNoRolls':
+    '{0} does not make rolls. Choose the extruder line.',
 } as const;
 
 /** Every key the screens may ask for. */

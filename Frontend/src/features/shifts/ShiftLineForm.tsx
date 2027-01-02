@@ -8,7 +8,6 @@ import {
   type ShiftLineDto,
   type ShiftReportDto,
 } from './api';
-import { extruderSettings } from './extruderSettings';
 import { StaffEditor } from './StaffEditor';
 import { orDash, toField, toNumberOrNull } from './shiftFormat';
 
@@ -42,13 +41,6 @@ export function ShiftLineForm({
   const [machineSpeed, setMachineSpeed] = useState(toField(line.machineSpeed));
   const [feedDistance, setFeedDistance] = useState(toField(line.feedDistanceMm));
   const [cycleTime, setCycleTime] = useState(toField(line.cycleTimeSeconds));
-  const given = line.extruderSettings;
-  const [settings, setSettings] = useState(() => ({
-    pressure: toField(given?.pressure ?? null),
-    averageHeat: toField(given?.averageHeat ?? null),
-    speed: toField(given?.speed ?? null),
-    tensionSpeed: toField(given?.tensionSpeed ?? null),
-  }));
   const [notes, setNotes] = useState(line.notes ?? '');
   const [workers, setWorkers] = useState<SaveShiftWorker[]>(() =>
     line.workers.map((worker) => ({
@@ -66,17 +58,6 @@ export function ShiftLineForm({
   async function save(): Promise<void> {
     setError(null);
     setSavedAt(null);
-    // The server keeps a setting that is sent empty. Saving would answer "saved" and the
-    // figure cleared here would still be on the record.
-    if (
-      given !== null &&
-      extruderSettings.some(
-        ({ key }) => given[key] !== null && toNumberOrNull(settings[key]) === null,
-      )
-    ) {
-      setError(t('shiftCfg.settingEmptied'));
-      return;
-    }
     setIsSaving(true);
     try {
       const report = await shiftReportsApi.updateLine(reportId, line.id, {
@@ -90,14 +71,6 @@ export function ShiftLineForm({
         cycleTimeSeconds: line.recordsMachineSettings ? toNumberOrNull(cycleTime) : null,
         workers,
         notes: notes.trim() === '' ? null : notes.trim(),
-        extruderSettings: line.makesRolls
-          ? {
-              pressure: toNumberOrNull(settings.pressure),
-              averageHeat: toNumberOrNull(settings.averageHeat),
-              speed: toNumberOrNull(settings.speed),
-              tensionSpeed: toNumberOrNull(settings.tensionSpeed),
-            }
-          : null,
       });
       setSavedAt(Date.now());
       onSaved(report);
@@ -172,8 +145,8 @@ export function ShiftLineForm({
       {/* No electricity here: the factory has one meter for the whole building, so
           it is read once per shift, above the tabs. */}
 
-      {/* Only the thermo line has forming settings; the extruder's are further down. Elsewhere the section is left
-          out altogether rather than shown empty. */}
+      {/* Only the thermo line has forming settings; the extruder's are presets, in
+          a list of their own (section 19.80). Elsewhere the section is left out altogether rather than shown empty. */}
       {line.recordsMachineSettings && (
         <>
           <Section title={t('shifts.machineSettings')} />
@@ -216,49 +189,6 @@ export function ShiftLineForm({
                 }}
               />
             </Field>
-          </div>
-        </>
-      )}
-
-      {/* The extruder's own, needed before its first roll of the shift (section 19.74). */}
-      {line.makesRolls && (
-        <>
-          <Section title={t('shifts.machineSettings')} />
-
-          <p
-            className={
-              line.needsExtruderSettings
-                ? 'mb-4 rounded-control border border-s-4 border-warn/30 border-s-warn bg-warn-soft px-4 py-3 text-sm font-medium text-ink'
-                : 'mb-4 text-xs text-ink-muted'
-            }
-          >
-            {t('shiftCfg.settingsRequired')}
-          </p>
-
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {extruderSettings.map(({ key, label }) => (
-              <Field
-                key={key}
-                label={`${t(label)} *`}
-                htmlFor={`${key}-${String(line.id)}`}
-              >
-                <input
-                  id={`${key}-${String(line.id)}`}
-                  type="number"
-                  inputMode="decimal"
-                  step="0.01"
-                  min="0"
-                  required
-                  className="field-input"
-                  value={settings[key]}
-                  disabled={disabled}
-                  onChange={(event) => {
-                    const value = event.target.value;
-                    setSettings((current) => ({ ...current, [key]: value }));
-                  }}
-                />
-              </Field>
-            ))}
           </div>
         </>
       )}

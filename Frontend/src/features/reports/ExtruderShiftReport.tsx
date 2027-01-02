@@ -1,9 +1,9 @@
 import { useState, type ReactElement, type ReactNode } from 'react';
 import { useTranslation } from '../../hooks/useTranslation';
 import { ApiError } from '../../lib/apiClient';
+import { extruderFigures } from '../production/extruderSetupApi';
 import { RollStatusBadge } from '../production/RollStatusBadge';
 import { ThicknessVerdict } from '../production/ThicknessVerdict';
-import { extruderSettings } from '../shifts/extruderSettings';
 import { formatDate } from '../shifts/shiftFormat';
 import { reportsApi, type ExtruderShiftReportDto } from './api';
 
@@ -95,18 +95,66 @@ export function ExtruderShiftReport({
       </section>
 
       <Block title={t('shifts.machineSettings')}>
-        <dl className="grid grid-cols-2 gap-4 p-5 sm:grid-cols-4">
-          {extruderSettings.map(({ key, label }) => (
-            <div key={key}>
-              <dt className="text-xs font-semibold tracking-wider text-ink-muted uppercase">
-                {t(label)}
-              </dt>
-              <dd className="mt-1 text-lg font-bold text-ink tabular-nums">
-                {num(report.settings?.[key] ?? null)}
-              </dd>
-            </div>
-          ))}
-        </dl>
+        {report.settings !== null ? (
+          // A shift worked before presets had one set of figures (section 19.74).
+          <dl className="grid grid-cols-2 gap-4 p-5 sm:grid-cols-4">
+            {extruderFigures.map(({ key, label }) => (
+              <div key={key}>
+                <dt className="text-xs font-semibold tracking-wider text-ink-muted uppercase">
+                  {t(label)}
+                </dt>
+                <dd className="mt-1 text-lg font-bold text-ink tabular-nums">
+                  {num(report.settings?.[key] ?? null)}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        ) : (report.setups ?? []).length === 0 ? (
+          <Empty>{t('extruderRpt.noSettings')}</Empty>
+        ) : (
+          <table className="w-full text-start text-sm">
+            <thead>
+              <tr className="border-b border-line text-xs tracking-wider text-ink-muted uppercase">
+                <Th>{t('extruderRpt.from')}</Th>
+                <Th>{t('term.recipe')}</Th>
+                <Th>{t('preset.one')}</Th>
+                {extruderFigures.map(({ key, label }) => (
+                  <Th key={key} end>
+                    {t(label)}
+                  </Th>
+                ))}
+                <Th>{t('extruderRpt.rollsColumn')}</Th>
+              </tr>
+            </thead>
+            <tbody>
+              {(report.setups ?? []).map((setup) => (
+                <tr key={setup.setAt} className="border-b border-line last:border-0">
+                  <td className="px-3 py-2 text-ink-muted tabular-nums">
+                    {new Date(setup.setAt).toLocaleTimeString('en-GB', {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}
+                  </td>
+                  <td className="px-3 py-2 whitespace-nowrap text-ink-soft">
+                    {setup.recipeNumber}
+                    <span className="ms-1 text-xs text-ink-muted">
+                      {setup.recipeFamilyName}
+                    </span>
+                  </td>
+                  <td className="px-3 py-2 font-medium text-ink">{setup.presetName}</td>
+                  {extruderFigures.map(({ key }) => (
+                    <Num key={key} value={setup[key]} />
+                  ))}
+                  <td className="min-w-40 px-3 py-2 text-ink-soft tabular-nums">
+                    {setup.rollNumbers
+                      .map((number) => String(number).padStart(2, '0'))
+                      .join(', ') || '—'}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </Block>
 
       <section className="card mb-6 grid gap-4 p-5 sm:grid-cols-3">

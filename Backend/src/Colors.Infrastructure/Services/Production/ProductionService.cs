@@ -184,14 +184,37 @@ public class ProductionService(
             return InvalidRoll(ShiftWork.RefusalFor(shiftLine.ShiftReport));
         }
 
-        // How the machine is set comes before what it makes (section 19.74).
-        if (!shiftLine.HasExtruderSettings)
+        // What the machine runs and how it is set come before what it makes (section 19.80).
+        // Written down afterwards they would be what somebody remembers, and a bad roll could
+        // not be traced to how the machine ran.
+        var setup = await ExtruderSetupService.Changes(db, shiftLine.Id)
+            .Include(s => s.RecipeVersion).ThenInclude(v => v.Family)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (setup is null)
         {
             return InvalidRoll(
-                $"Enter the machine settings of {shiftLine.ProductionLine.Name} for this shift first: "
-                + "pressure, average heat, speed and tension speed.",
-                "roll.needsMachineSettings",
+                $"Choose the recipe {shiftLine.ProductionLine.Name} is running first, then its settings preset.",
+                "roll.needsRecipe",
                 shiftLine.ProductionLine.Name);
+        }
+
+        var running = $"{setup.RecipeVersion.RecipeNumber} — {setup.RecipeVersion.Family.Name}";
+        if (setup.PresetId is null)
+        {
+            return InvalidRoll(
+                $"Choose the settings preset for recipe {running} before logging a roll.",
+                "roll.needsPreset",
+                running);
+        }
+
+        // The recipe was changed on another tablet while this roll was being filled in. Not
+        // quietly given the new one: nobody has said which of the two this roll is.
+        if (request.RecipeVersionId != setup.RecipeVersionId)
+        {
+            return InvalidRoll(
+                $"The extruder is set to recipe {running} now. Close this window and log the roll again.",
+                "roll.recipeChanged",
+                running);
         }
 
         var (choiceError, choices) = await ChoicesAsync(
@@ -253,6 +276,7 @@ public class ProductionService(
             GeneralCode = generalCode,
             Batch = batch,
             RecipeVersionId = recipe.Id,
+            ExtruderSetup = setup,
             ColorId = colour.Id,
             ProductId = product?.Id,
             ProducedByUserId = userId,

@@ -1,6 +1,5 @@
-﻿import { useQuery, useQueryClient } from '@tanstack/react-query';
+﻿import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactElement } from 'react';
-import { Link } from 'react-router-dom';
 import { useTranslation } from '../../hooks/useTranslation';
 import { PageHeader } from '../../components/ui/PageHeader';
 import {
@@ -16,6 +15,8 @@ import { shiftReportsApi } from '../shifts/api';
 import { formatDate } from '../shifts/shiftFormat';
 import { productionApi, type RollDto, type RollSummaryDto } from './api';
 import { EditRollDialog } from './EditRollDialog';
+import { ExtruderSetupPicker } from './ExtruderSetupPicker';
+import { extruderSetupApi, setupKey, type ExtruderSetupDto } from './extruderSetupApi';
 import { MeasureRollDialog } from './MeasureRollDialog';
 import { NewRollDialog } from './NewRollDialog';
 import { RollStatusBadge } from './RollStatusBadge';
@@ -56,7 +57,12 @@ export function RollProductionPage(): ReactElement {
   );
   const [measuring, setMeasuring] = useState<RollDto | RollSummaryDto | null>(null);
 
-  const [logging, setLogging] = useState<StartableLine | null>(null);
+  // With the recipe as it was when the window was opened: if another tablet changes it
+  // meanwhile, the roll is refused rather than quietly logged under the new one.
+  const [logging, setLogging] = useState<{
+    line: StartableLine;
+    setup: ExtruderSetupDto;
+  } | null>(null);
   const [justLogged, setJustLogged] = useState<RollDto | null>(null);
 
   // The labels to print. Set the moment a roll is weighed and measured, so the sticker
@@ -104,10 +110,18 @@ export function RollProductionPage(): ReactElement {
             shiftLineId: line.id,
             lineName: line.productionLineName,
             shiftLabel: `shift ${shift.shiftName}, ${formatDate(shift.productionDate)}`,
-            needsSettings: line.needsExtruderSettings,
           })),
       );
     },
+  });
+
+  // What each line is running. Asked again now and then, as another tablet may change it.
+  const setups = useQueries({
+    queries: (openLines.data ?? []).map((line) => ({
+      queryKey: setupKey(line.shiftLineId),
+      queryFn: () => extruderSetupApi.lineSetup(line.shiftLineId),
+      refetchInterval: 30_000,
+    })),
   });
 
   function invalidate(): void {
@@ -130,6 +144,12 @@ export function RollProductionPage(): ReactElement {
   const usableRecipes = recipes.data.filter((r) => r.status !== 'Draft');
 
   const lines = openLines.data ?? [];
+  // Not offered until the recipe and its preset are set: the server would refuse the roll
+  // after the whole form was filled (section 19.80).
+  const ready = lines.flatMap((line, index) => {
+    const setup = setups[index]?.data?.now;
+    return setup?.presetId == null ? [] : [{ line, setup }];
+  });
 
   return (
     <>
@@ -148,15 +168,12 @@ export function RollProductionPage(): ReactElement {
             )}
             {canProduce && (
               <StartOnLineButton
-                // Not offered until the machine settings are in: the server would refuse
-                // the roll after the whole form was filled (section 19.74).
-                lines={lines.filter((line) => !line.needsSettings)}
+                lines={ready.map(({ line }) => line)}
                 action="Log a roll"
                 onStart={(shiftLineId) => {
-                  const line = lines.find((l) => l.shiftLineId === shiftLineId);
-                  if (line !== undefined) {
-                    setLogging(line);
-                  }
+                  setLogging(
+                    ready.find(({ line }) => line.shiftLineId === shiftLineId) ?? null,
+                  );
                 }}
               />
             )}
@@ -170,17 +187,15 @@ export function RollProductionPage(): ReactElement {
         </p>
       )}
 
-      {canProduce && lines.some((line) => line.needsSettings) && (
-        <p className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-control border border-s-4 border-warn/30 border-s-warn bg-warn-soft px-4 py-3 text-sm font-medium text-ink">
-          <span>{t('rolls.needsSettings')}</span>
-          <Link
-            to="/production/shift-config/extruder"
-            className="font-semibold text-brand-700 underline underline-offset-2"
-          >
-            {t('rolls.openSettings')}
-          </Link>
-        </p>
-      )}
+      {/* The recipe on the machine and its settings; every roll logged takes both (19.80). */}
+      {lines.map((line) => (
+        <ExtruderSetupPicker
+          key={line.shiftLineId}
+          line={line}
+          recipes={usableRecipes}
+          canSet={canCorrect}
+        />
+      ))}
 
       {justLogged !== null && (
         <p className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-control border border-s-4 border-ok/30 border-s-ok bg-ok-soft px-4 py-3 text-sm font-medium text-ok">
@@ -325,8 +340,8 @@ export function RollProductionPage(): ReactElement {
 
       {logging !== null && (
         <NewRollDialog
-          shiftLine={logging}
-          recipes={usableRecipes}
+          shiftLine={logging.line}
+          setup={logging.setup}
           colors={colors.data}
           onClose={() => {
             setLogging(null);

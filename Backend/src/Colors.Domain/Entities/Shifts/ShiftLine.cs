@@ -86,9 +86,9 @@ public class ShiftLine
     public decimal? CycleTimeSeconds { get; set; }
 
     // ---- machine settings, extruder only ----------------------------------
-    // What the extruder was set to while it made the shift's rolls (section 19.74). Columns
-    // of their own rather than the thermo's: its speed is cycles an hour, which an extruder
-    // does not have. Guarded by ProductionLine.MakesRolls.
+    // Nothing writes these any more. Shifts worked while the extruder had one set of figures
+    // a shift (section 19.74) keep theirs here, for their reports; since 19.80 the figures
+    // come from the preset chosen for the recipe, in ExtruderSetup.
 
     public decimal? ExtruderPressure { get; set; }
 
@@ -98,10 +98,7 @@ public class ShiftLine
 
     public decimal? ExtruderTensionSpeed { get; set; }
 
-    /// <summary>
-    /// All four are in. No roll is logged before they are: written down afterwards they would
-    /// be what somebody remembers, and a bad roll could not be traced to how the machine ran.
-    /// </summary>
+    /// <summary>A shift of that time, with its figures in.</summary>
     public bool HasExtruderSettings =>
         ExtruderPressure is not null
         && ExtruderAverageHeat is not null

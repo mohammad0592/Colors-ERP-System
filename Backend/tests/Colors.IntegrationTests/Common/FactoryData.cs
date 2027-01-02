@@ -238,16 +238,8 @@ public static class FactoryData
             OpenedAt = DateTimeOffset.UtcNow,
             Lines =
             [
-                // Set up and ready to run: no roll is logged before the machine settings are in
-                // (specification section 19.74).
-                new ShiftLine
-                {
-                    ProductionLineId = line.Id,
-                    ExtruderPressure = 120m,
-                    ExtruderAverageHeat = 185m,
-                    ExtruderSpeed = 42.5m,
-                    ExtruderTensionSpeed = 18m,
-                },
+                // No recipe or preset on it yet; ExtruderSetups sets them (section 19.80).
+                new ShiftLine { ProductionLineId = line.Id },
                 new ShiftLine { ProductionLineId = thermo.Id },
             ],
         };

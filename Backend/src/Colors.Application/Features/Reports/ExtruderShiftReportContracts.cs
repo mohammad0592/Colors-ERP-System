@@ -76,6 +76,21 @@ public sealed record ExtruderReportIssuedDto(
     decimal Returned,
     decimal Used);
 
+/// <summary>
+/// How the machine was set for a stretch of the shift, and the rolls it made set that way
+/// (section 19.80) — so a bad roll is traced to the figures it was made with.
+/// </summary>
+public sealed record ExtruderReportSetupDto(
+    DateTimeOffset SetAt,
+    int RecipeNumber,
+    string RecipeFamilyName,
+    string PresetName,
+    decimal? Pressure,
+    decimal? AverageHeat,
+    decimal? Speed,
+    decimal? TensionSpeed,
+    IReadOnlyList<int> RollNumbers);
+
 public sealed record ExtruderShiftReportDto(
     int ShiftReportId,
     DateOnly ProductionDate,
@@ -106,8 +121,10 @@ public sealed record ExtruderShiftReportDto(
     IReadOnlyList<ExtruderReportRecipeDto> Recipes,
     // The raw material issued to the line this shift (section 19.38).
     IReadOnlyList<ExtruderReportIssuedDto>? RawIssued = null,
-    // What the machine was set to (section 19.74).
-    ExtruderSettingsDto? Settings = null);
+    // What the machine was set to, on a shift worked before presets (section 19.74). Null since.
+    ExtruderSettingsDto? Settings = null,
+    // Each recipe and preset it ran, in the order they were set (section 19.80).
+    IReadOnlyList<ExtruderReportSetupDto>? Setups = null);
 
 /// <summary>The extruder's report for one shift.</summary>
 public interface IExtruderShiftReportService

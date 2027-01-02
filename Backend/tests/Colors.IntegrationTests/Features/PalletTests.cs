@@ -67,8 +67,8 @@ public class PalletTests(DatabaseFixture fixture)
         var thermo = new ThermoService(
             db, new BarcodeService(db, TimeProvider.System), TimeProvider.System);
 
-        var roll = await production.CreateRollAsync(
-            new CreateRollRequest(
+        var roll = await production.LogRollAsync(
+            db, new CreateRollRequest(
                 ids.ShiftLineId,
                 family.Versions[0].Id,
                 colour.Id,

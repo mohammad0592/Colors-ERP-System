@@ -74,11 +74,11 @@ public class ProductionTests(DatabaseFixture fixture)
 
         // Black was once kept to recipes with recycled material in them. It is a colour
         // like any other now (specification section 5), so neither recipe refuses it.
-        var normal = await service.CreateRollAsync(
-            new CreateRollRequest(ids.ShiftLineId, normalRecipeId, black.Id, ids.NormalProductId, null, null),
+        var normal = await service.LogRollAsync(
+            db, new CreateRollRequest(ids.ShiftLineId, normalRecipeId, black.Id, ids.NormalProductId, null, null),
             ids.UserId);
-        var absorbent = await service.CreateRollAsync(
-            new CreateRollRequest(ids.ShiftLineId, absorbentRecipeId, black.Id, ids.AbsorbentProductId, null, null),
+        var absorbent = await service.LogRollAsync(
+            db, new CreateRollRequest(ids.ShiftLineId, absorbentRecipeId, black.Id, ids.AbsorbentProductId, null, null),
             ids.UserId);
 
         Assert.True(normal.IsSuccess, normal.Message);
@@ -104,11 +104,11 @@ public class ProductionTests(DatabaseFixture fixture)
         await db.SaveChangesAsync();
 
         var service = NewService(db);
-        var wrong = await service.CreateRollAsync(
-            new CreateRollRequest(ids.ShiftLineId, lunchBoxRecipeId, colourId, ids.NormalProductId, null, null),
+        var wrong = await service.LogRollAsync(
+            db, new CreateRollRequest(ids.ShiftLineId, lunchBoxRecipeId, colourId, ids.NormalProductId, null, null),
             ids.UserId);
-        var right = await service.CreateRollAsync(
-            new CreateRollRequest(ids.ShiftLineId, normalRecipeId, colourId, ids.NormalProductId, null, null),
+        var right = await service.LogRollAsync(
+            db, new CreateRollRequest(ids.ShiftLineId, normalRecipeId, colourId, ids.NormalProductId, null, null),
             ids.UserId);
 
         Assert.False(wrong.IsSuccess);
@@ -132,8 +132,8 @@ public class ProductionTests(DatabaseFixture fixture)
         family.IsActive = false;
         await db.SaveChangesAsync();
 
-        var roll = await NewService(db).CreateRollAsync(
-            new CreateRollRequest(ids.ShiftLineId, recipeId, colourId, ids.NormalProductId, null, null),
+        var roll = await NewService(db).LogRollAsync(
+            db, new CreateRollRequest(ids.ShiftLineId, recipeId, colourId, ids.NormalProductId, null, null),
             ids.UserId);
 
         Assert.False(roll.IsSuccess);
@@ -147,8 +147,8 @@ public class ProductionTests(DatabaseFixture fixture)
         var ids = await FactoryData.CreateAsync(db, "PRD1");
         var (colourId, recipeId) = await RecipeAndColourAsync(db, "PRD1", ids.UserId);
 
-        var roll = await NewService(db).CreateRollAsync(
-            new CreateRollRequest(ids.ShiftLineId, recipeId, colourId, ids.NormalProductId, null, null), ids.UserId);
+        var roll = await NewService(db).LogRollAsync(
+            db, new CreateRollRequest(ids.ShiftLineId, recipeId, colourId, ids.NormalProductId, null, null), ids.UserId);
 
         Assert.True(roll.IsSuccess, roll.Message);
         Assert.True(roll.Value!.RollNumber > 0);
@@ -168,10 +168,10 @@ public class ProductionTests(DatabaseFixture fixture)
         var (colourId, recipeId) = await RecipeAndColourAsync(db, "PRD2", ids.UserId);
         var service = NewService(db);
 
-        var first = await service.CreateRollAsync(
-            new CreateRollRequest(ids.ShiftLineId, recipeId, colourId, ids.NormalProductId, null, null), ids.UserId);
-        var second = await service.CreateRollAsync(
-            new CreateRollRequest(ids.ShiftLineId, recipeId, colourId, ids.NormalProductId, null, null), ids.UserId);
+        var first = await service.LogRollAsync(
+            db, new CreateRollRequest(ids.ShiftLineId, recipeId, colourId, ids.NormalProductId, null, null), ids.UserId);
+        var second = await service.LogRollAsync(
+            db, new CreateRollRequest(ids.ShiftLineId, recipeId, colourId, ids.NormalProductId, null, null), ids.UserId);
 
         // On from wherever the factory's count stands — it is not restarted per day or shift.
         Assert.Equal(first.Value!.RollNumber + 1, second.Value!.RollNumber);
@@ -185,8 +185,8 @@ public class ProductionTests(DatabaseFixture fixture)
         var ids = await FactoryData.CreateAsync(db, "PRD3");
         var (colourId, recipeId) = await RecipeAndColourAsync(db, "PRD3", ids.UserId);
 
-        var roll = await NewService(db).CreateRollAsync(
-            new CreateRollRequest(ids.ShiftLineId, recipeId, colourId, ids.NormalProductId, null, null), ids.UserId);
+        var roll = await NewService(db).LogRollAsync(
+            db, new CreateRollRequest(ids.ShiftLineId, recipeId, colourId, ids.NormalProductId, null, null), ids.UserId);
 
         Assert.Equal(RollStatus.NeedsTest.ToString(), roll.Value!.Status);
         Assert.True(roll.Value.NeedsTest);
@@ -200,10 +200,10 @@ public class ProductionTests(DatabaseFixture fixture)
         var (colourId, recipeId) = await RecipeAndColourAsync(db, "PRD4", ids.UserId);
         var service = NewService(db);
 
-        var first = await service.CreateRollAsync(
-            new CreateRollRequest(ids.ShiftLineId, recipeId, colourId, ids.NormalProductId, null, null), ids.UserId);
-        var second = await service.CreateRollAsync(
-            new CreateRollRequest(ids.ShiftLineId, recipeId, colourId, ids.NormalProductId, null, null), ids.UserId);
+        var first = await service.LogRollAsync(
+            db, new CreateRollRequest(ids.ShiftLineId, recipeId, colourId, ids.NormalProductId, null, null), ids.UserId);
+        var second = await service.LogRollAsync(
+            db, new CreateRollRequest(ids.ShiftLineId, recipeId, colourId, ids.NormalProductId, null, null), ids.UserId);
 
         // Tested first: still waiting for its weight.
         var tested = await service.SaveTestReportAsync(
@@ -239,8 +239,8 @@ public class ProductionTests(DatabaseFixture fixture)
 
         foreach (var (weight, length) in new[] { (350m, 1200m), (12.5m, 90m), (95m, 25000m) })
         {
-            var roll = await service.CreateRollAsync(
-                new CreateRollRequest(ids.ShiftLineId, recipeId, colourId, ids.NormalProductId, null, null),
+            var roll = await service.LogRollAsync(
+                db, new CreateRollRequest(ids.ShiftLineId, recipeId, colourId, ids.NormalProductId, null, null),
                 ids.UserId);
 
             var measured = await service.MeasureRollAsync(
@@ -259,8 +259,8 @@ public class ProductionTests(DatabaseFixture fixture)
         var (colourId, recipeId) = await RecipeAndColourAsync(db, "PRD5B", ids.UserId);
         var service = NewService(db);
 
-        var roll = await service.CreateRollAsync(
-            new CreateRollRequest(ids.ShiftLineId, recipeId, colourId, ids.NormalProductId, null, null), ids.UserId);
+        var roll = await service.LogRollAsync(
+            db, new CreateRollRequest(ids.ShiftLineId, recipeId, colourId, ids.NormalProductId, null, null), ids.UserId);
 
         var measured = await service.MeasureRollAsync(
             roll.Value!.Id, new MeasureRollRequest(0m, 1200m), ids.UserId);
@@ -276,8 +276,8 @@ public class ProductionTests(DatabaseFixture fixture)
         var (colourId, recipeId) = await RecipeAndColourAsync(db, "PRD6", ids.UserId);
         var service = NewService(db);
 
-        var roll = await service.CreateRollAsync(
-            new CreateRollRequest(ids.ShiftLineId, recipeId, colourId, ids.NormalProductId, null, null), ids.UserId);
+        var roll = await service.LogRollAsync(
+            db, new CreateRollRequest(ids.ShiftLineId, recipeId, colourId, ids.NormalProductId, null, null), ids.UserId);
 
         // A reading written down wrong is put right in place (section 19.15).
         await service.SaveTestReportAsync(
@@ -306,8 +306,8 @@ public class ProductionTests(DatabaseFixture fixture)
         await db.SaveChangesAsync();
 
         // A draft may still change, so a roll made to it could never be reproduced.
-        var roll = await NewService(db).CreateRollAsync(
-            new CreateRollRequest(ids.ShiftLineId, recipeId, colourId, ids.NormalProductId, null, null), ids.UserId);
+        var roll = await NewService(db).LogRollAsync(
+            db, new CreateRollRequest(ids.ShiftLineId, recipeId, colourId, ids.NormalProductId, null, null), ids.UserId);
 
         Assert.False(roll.IsSuccess);
         Assert.Contains("draft", roll.Message!, StringComparison.OrdinalIgnoreCase);
@@ -321,8 +321,8 @@ public class ProductionTests(DatabaseFixture fixture)
         var ids = await FactoryData.CreateAsync(db, "PRD11");
         var (colourId, recipeId) = await RecipeAndColourAsync(db, "PRD11", ids.UserId);
 
-        var roll = await NewService(db).CreateRollAsync(
-            new CreateRollRequest(ids.ShiftLineId, recipeId, colourId, ids.NormalProductId, null, null), ids.UserId);
+        var roll = await NewService(db).LogRollAsync(
+            db, new CreateRollRequest(ids.ShiftLineId, recipeId, colourId, ids.NormalProductId, null, null), ids.UserId);
 
         var saved = await db.Rolls.FirstAsync(r => r.Id == roll.Value!.Id);
 
@@ -350,10 +350,10 @@ public class ProductionTests(DatabaseFixture fixture)
         var (colourId, recipeId) = await RecipeAndColourAsync(db, "PRD12", ids.UserId);
         var service = NewService(db);
 
-        var first = await service.CreateRollAsync(
-            new CreateRollRequest(ids.ShiftLineId, recipeId, colourId, ids.NormalProductId, null, null), ids.UserId);
-        await service.CreateRollAsync(
-            new CreateRollRequest(ids.ShiftLineId, recipeId, colourId, ids.NormalProductId, null, null), ids.UserId);
+        var first = await service.LogRollAsync(
+            db, new CreateRollRequest(ids.ShiftLineId, recipeId, colourId, ids.NormalProductId, null, null), ids.UserId);
+        await service.LogRollAsync(
+            db, new CreateRollRequest(ids.ShiftLineId, recipeId, colourId, ids.NormalProductId, null, null), ids.UserId);
 
         await service.MeasureRollAsync(first.Value!.Id, new MeasureRollRequest(96m, 1200m), ids.UserId);
 
@@ -378,8 +378,8 @@ public class ProductionTests(DatabaseFixture fixture)
 
         // All material goes back to the store at shift end, so a roll made against a
         // finished shift could never be true — and the mix it would open with it.
-        var roll = await NewService(db).CreateRollAsync(
-            new CreateRollRequest(ids.ShiftLineId, recipeId, colourId, ids.NormalProductId, null, null), ids.UserId);
+        var roll = await NewService(db).LogRollAsync(
+            db, new CreateRollRequest(ids.ShiftLineId, recipeId, colourId, ids.NormalProductId, null, null), ids.UserId);
 
         Assert.False(roll.IsSuccess);
     }
@@ -397,8 +397,8 @@ public class ProductionTests(DatabaseFixture fixture)
         var (colourId, recipeId) = await RecipeAndColourAsync(db, "SCOPE1", ids.UserId);
         var service = NewService(db);
 
-        var made = await service.CreateRollAsync(
-            new CreateRollRequest(ids.ShiftLineId, recipeId, colourId, ids.NormalProductId, null, null), ids.UserId);
+        var made = await service.LogRollAsync(
+            db, new CreateRollRequest(ids.ShiftLineId, recipeId, colourId, ids.NormalProductId, null, null), ids.UserId);
         Assert.True(made.IsSuccess, made.Message);
 
         // While the shift is open the roll is on the line screen.
@@ -426,8 +426,8 @@ public class ProductionTests(DatabaseFixture fixture)
         var (colourId, recipeId) = await RecipeAndColourAsync(db, "SCOPE2", ids.UserId);
         var service = NewService(db);
 
-        var made = await service.CreateRollAsync(
-            new CreateRollRequest(ids.ShiftLineId, recipeId, colourId, ids.NormalProductId, null, null), ids.UserId);
+        var made = await service.LogRollAsync(
+            db, new CreateRollRequest(ids.ShiftLineId, recipeId, colourId, ids.NormalProductId, null, null), ids.UserId);
         Assert.True(made.IsSuccess, made.Message);
 
         var report = await db.ShiftReports.FirstAsync(r => r.Id == ids.ShiftReportId);
@@ -461,8 +461,8 @@ public class ProductionTests(DatabaseFixture fixture)
         var (colourId, recipeId) = await RecipeAndColourAsync(db, "PROD1", ids.UserId);
 
         // No product: the extruder names the recipe, the thermo the product (19.17).
-        var roll = await NewService(db).CreateRollAsync(
-            new CreateRollRequest(ids.ShiftLineId, recipeId, colourId, null, null, null),
+        var roll = await NewService(db).LogRollAsync(
+            db, new CreateRollRequest(ids.ShiftLineId, recipeId, colourId, null, null, null),
             ids.UserId);
 
         Assert.True(roll.IsSuccess, roll.Message);
@@ -485,8 +485,8 @@ public class ProductionTests(DatabaseFixture fixture)
         // puzzle at the thermo about why the bags came out wrong.
         var (colourId, recipeId) = await RecipeAndColourAsync(db, "PROD2", ids.UserId);
 
-        var roll = await NewService(db).CreateRollAsync(
-            new CreateRollRequest(
+        var roll = await NewService(db).LogRollAsync(
+            db, new CreateRollRequest(
                 ids.ShiftLineId, recipeId, colourId, ids.AbsorbentProductId, null, null),
             ids.UserId);
 
@@ -501,8 +501,8 @@ public class ProductionTests(DatabaseFixture fixture)
         var ids = await FactoryData.CreateAsync(db, "PROD3");
         var (colourId, recipeId) = await RecipeAndColourAsync(db, "PROD3", ids.UserId);
 
-        var roll = await NewService(db).CreateRollAsync(
-            new CreateRollRequest(
+        var roll = await NewService(db).LogRollAsync(
+            db, new CreateRollRequest(
                 ids.ShiftLineId, recipeId, colourId, ids.NormalProductId, null, null),
             ids.UserId);
 
@@ -529,8 +529,8 @@ public class ProductionTests(DatabaseFixture fixture)
         await db.SaveChangesAsync();
 
         var service = NewService(db);
-        var roll = await service.CreateRollAsync(
-            new CreateRollRequest(
+        var roll = await service.LogRollAsync(
+            db, new CreateRollRequest(
                 ids.ShiftLineId, recipeId, colourId, ids.NormalProductId, null, null),
             ids.UserId);
 
@@ -556,8 +556,8 @@ public class ProductionTests(DatabaseFixture fixture)
         await db.SaveChangesAsync();
 
         var service = NewService(db);
-        var roll = await service.CreateRollAsync(
-            new CreateRollRequest(
+        var roll = await service.LogRollAsync(
+            db, new CreateRollRequest(
                 ids.ShiftLineId, recipeId, colourId, ids.NormalProductId, null, null),
             ids.UserId);
 
@@ -577,8 +577,8 @@ public class ProductionTests(DatabaseFixture fixture)
         var (colourId, recipeId) = await RecipeAndColourAsync(db, "PROD6", ids.UserId);
         var service = NewService(db);
 
-        var roll = await service.CreateRollAsync(
-            new CreateRollRequest(
+        var roll = await service.LogRollAsync(
+            db, new CreateRollRequest(
                 ids.ShiftLineId, recipeId, colourId, ids.NormalProductId, null, null),
             ids.UserId);
 
@@ -601,8 +601,8 @@ public class ProductionTests(DatabaseFixture fixture)
         await db.SaveChangesAsync();
 
         var service = NewService(db);
-        var roll = await service.CreateRollAsync(
-            new CreateRollRequest(
+        var roll = await service.LogRollAsync(
+            db, new CreateRollRequest(
                 ids.ShiftLineId, recipeId, colourId, ids.NormalProductId, null, null),
             ids.UserId);
         await service.SaveTestReportAsync(roll.Value!.Id, Measured(2.9m), ids.UserId);

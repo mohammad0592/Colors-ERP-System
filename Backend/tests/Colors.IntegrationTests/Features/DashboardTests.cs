@@ -76,8 +76,8 @@ public class DashboardTests(DatabaseFixture fixture)
         var colour = await TestSequences.ColourAsync(db);
         var recipe = await RecipeVersionAsync(db, ids, "DSH3");
 
-        var roll = await production.CreateRollAsync(
-            new CreateRollRequest(ids.ShiftLineId, recipe, colour.Id, ids.NormalProductId, null, null),
+        var roll = await production.LogRollAsync(
+            db, new CreateRollRequest(ids.ShiftLineId, recipe, colour.Id, ids.NormalProductId, null, null),
             ids.UserId);
 
         Assert.True(roll.IsSuccess, roll.Message);

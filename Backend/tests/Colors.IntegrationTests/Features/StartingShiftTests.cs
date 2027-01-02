@@ -55,22 +55,6 @@ public class StartingShiftTests(DatabaseFixture fixture)
     }
 
     /// <summary>
-    /// What the operator does before the first roll of a shift: a newly opened one has no
-    /// machine settings, and no roll is logged without them (section 19.74).
-    /// </summary>
-    private static async Task SetUpExtruderAsync(ColorsDbContext db, int shiftReportId, int extruderLine, int userId)
-    {
-        var saved = await Shifts(db).UpdateLineAsync(
-            shiftReportId,
-            extruderLine,
-            new UpdateShiftLineRequest(
-                null, null, null, null, null, null, [],
-                ExtruderSettings: new ExtruderSettingsDto(120m, 185m, 42.5m, 18m)),
-            new ShiftActor(userId, IsManager: true));
-        Assert.True(saved.IsSuccess, saved.Message);
-    }
-
-    /// <summary>
     /// The suite shares one database and one counter. Put it well past where it was, so no
     /// later test is handed a roll code an earlier one already used this minute.
     /// </summary>
@@ -127,10 +111,9 @@ public class StartingShiftTests(DatabaseFixture fixture)
             await db.SaveChangesAsync();
             var colour = await TestSequences.ColourAsync(db);
             var extruderLine = opened.Value.Lines.Single(l => l.ProductionLineId == extruder).Id;
-            await SetUpExtruderAsync(db, opened.Value.Id, extruderLine, ids.UserId);
 
-            var roll = await Production(db).CreateRollAsync(
-                new CreateRollRequest(extruderLine, family.Versions[0].Id, colour.Id, ids.NormalProductId, null, null),
+            var roll = await Production(db).LogRollAsync(
+                db, new CreateRollRequest(extruderLine, family.Versions[0].Id, colour.Id, ids.NormalProductId, null, null),
                 ids.UserId);
 
             Assert.True(roll.IsSuccess, roll.Message);
@@ -207,12 +190,11 @@ public class StartingShiftTests(DatabaseFixture fixture)
         var colour = await TestSequences.ColourAsync(db);
         var extruderLine = opened.Value!.Lines.Single(l => l.ProductionLineId == extruder).Id;
         var thermoLine = opened.Value.Lines.Single(l => l.ProductionLineId == thermo).Id;
-        await SetUpExtruderAsync(db, opened.Value.Id, extruderLine, ids.UserId);
 
         for (var i = 0; i < 2; i++)
         {
-            var roll = await Production(db).CreateRollAsync(
-                new CreateRollRequest(extruderLine, family.Versions[0].Id, colour.Id, null, DateTimeOffset.UtcNow.AddMinutes(-10 + i), null),
+            var roll = await Production(db).LogRollAsync(
+                db, new CreateRollRequest(extruderLine, family.Versions[0].Id, colour.Id, null, DateTimeOffset.UtcNow.AddMinutes(-10 + i), null),
                 ids.UserId);
             Assert.True(roll.IsSuccess, roll.Message);
         }
@@ -258,8 +240,8 @@ public class StartingShiftTests(DatabaseFixture fixture)
 
             // The next roll carries on from them.
             Assert.Equal(3, (await Production(db).GetRollNumberAsync()).NextNumber);
-            var third = await Production(db).CreateRollAsync(
-                new CreateRollRequest(extruderLine, recipeId, colourId, null, DateTimeOffset.UtcNow.AddMinutes(-5), null),
+            var third = await Production(db).LogRollAsync(
+                db, new CreateRollRequest(extruderLine, recipeId, colourId, null, DateTimeOffset.UtcNow.AddMinutes(-5), null),
                 ids.UserId);
             Assert.Equal(3, third.Value!.RollNumber);
 

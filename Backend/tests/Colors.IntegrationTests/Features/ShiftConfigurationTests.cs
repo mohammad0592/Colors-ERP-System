@@ -125,91 +125,6 @@ public class ShiftConfigurationTests(DatabaseFixture fixture)
     }
 
     [Fact]
-    public async Task No_roll_is_logged_before_the_extruders_settings_are_all_in()
-    {
-        await using var db = fixture.CreateContext();
-        var ids = await FactoryData.CreateAsync(db, "CFGSET1");
-        var line = await db.ShiftLines.FirstAsync(l => l.Id == ids.ShiftLineId);
-        line.ExtruderPressure = line.ExtruderAverageHeat = line.ExtruderSpeed = line.ExtruderTensionSpeed = null;
-        var family = new RecipeFamily
-        {
-            Name = "Family CFGSET1",
-            Code = "N",
-            Versions =
-            [
-                new RecipeVersion
-                {
-                    RecipeNumber = TestSequences.NextRecipeNumber(),
-                    VersionNumber = 1,
-                    Status = RecipeVersionStatus.Current,
-                    CreatedByUserId = ids.UserId,
-                    CreatedAt = DateTimeOffset.UtcNow,
-                },
-            ],
-        };
-        db.RecipeFamilies.Add(family);
-        await db.SaveChangesAsync();
-        var colour = await TestSequences.ColourAsync(db);
-
-        async Task<Application.Common.Models.Result<RollDto>> LogRollAsync() =>
-            await new ProductionService(db, new BarcodeService(db, TimeProvider.System), TimeProvider.System)
-                .CreateRollAsync(
-                    new CreateRollRequest(
-                        ids.ShiftLineId, family.Versions[0].Id, colour.Id, ids.NormalProductId, null, null),
-                    ids.UserId);
-
-        async Task<ShiftLineDto> SaveAsync(ExtruderSettingsDto? settings)
-        {
-            var saved = await NewService(db).UpdateLineAsync(
-                ids.ShiftReportId, ids.ShiftLineId, Line() with { ExtruderSettings = settings }, Supervisor);
-            Assert.True(saved.IsSuccess, saved.Message);
-            return saved.Value!.Lines.Single(l => l.Id == ids.ShiftLineId);
-        }
-
-        Assert.Equal("roll.needsMachineSettings", (await LogRollAsync()).MessageCode);
-
-        // Three of the four is not enough.
-        Assert.True((await SaveAsync(new ExtruderSettingsDto(120m, 185.5m, 42m, null))).NeedsExtruderSettings);
-        Assert.Equal("roll.needsMachineSettings", (await LogRollAsync()).MessageCode);
-
-        // The fourth completes them; the three left out this time stay as they were.
-        var complete = await SaveAsync(new ExtruderSettingsDto(null, null, null, 18m));
-        Assert.False(complete.NeedsExtruderSettings);
-        Assert.Equal(new ExtruderSettingsDto(120m, 185.5m, 42m, 18m), complete.ExtruderSettings);
-
-        var roll = await LogRollAsync();
-        Assert.True(roll.IsSuccess, roll.Message);
-    }
-
-    [Fact]
-    public async Task The_extruders_settings_must_be_real_readings_on_the_line_that_makes_rolls()
-    {
-        await using var db = fixture.CreateContext();
-        var ids = await FactoryData.CreateAsync(db, "CFGSET2");
-        var service = NewService(db);
-
-        var zero = await service.UpdateLineAsync(
-            ids.ShiftReportId,
-            ids.ShiftLineId,
-            Line() with { ExtruderSettings = new ExtruderSettingsDto(0m, 185m, 42m, 18m) },
-            Supervisor);
-        Assert.Equal("shift.badExtruderSetting", zero.MessageCode);
-
-        var onTheThermo = await service.UpdateLineAsync(
-            ids.ShiftReportId,
-            ids.ThermoShiftLineId,
-            Line() with { ExtruderSettings = new ExtruderSettingsDto(120m, null, null, null) },
-            Supervisor);
-        Assert.Equal("shift.lineHasNoExtruderSettings", onTheThermo.MessageCode);
-
-        var thermo = (await service.UpdateLineAsync(
-            ids.ShiftReportId, ids.ThermoShiftLineId, Line(), Supervisor)).Value!
-            .Lines.Single(l => l.Id == ids.ThermoShiftLineId);
-        Assert.Null(thermo.ExtruderSettings);
-        Assert.False(thermo.NeedsExtruderSettings);
-    }
-
-    [Fact]
     public async Task Any_operator_on_the_shift_may_enter_the_meter_and_is_named_against_it()
     {
         await using var db = fixture.CreateContext();
@@ -279,8 +194,8 @@ public class ShiftConfigurationTests(DatabaseFixture fixture)
         await db.SaveChangesAsync();
         var colour = await TestSequences.ColourAsync(db);
         var production = new ProductionService(db, new BarcodeService(db, TimeProvider.System), TimeProvider.System);
-        var roll = await production.CreateRollAsync(
-            new CreateRollRequest(ids.ShiftLineId, family.Versions[0].Id, colour.Id, null, null, null),
+        var roll = await production.LogRollAsync(
+            db, new CreateRollRequest(ids.ShiftLineId, family.Versions[0].Id, colour.Id, null, null, null),
             ids.UserId);
         Assert.True(roll.IsSuccess, roll.Message);
 

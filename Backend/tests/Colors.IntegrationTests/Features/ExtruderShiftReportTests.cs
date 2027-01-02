@@ -53,8 +53,8 @@ public class ExtruderShiftReportTests(DatabaseFixture fixture)
         var made = new List<RollDto>();
         for (var i = 0; i < 3; i++)
         {
-            var roll = await production.CreateRollAsync(
-                new CreateRollRequest(
+            var roll = await production.LogRollAsync(
+                db, new CreateRollRequest(
                     ids.ShiftLineId, recipeId, colour.Id, ids.NormalProductId,
                     DateTimeOffset.UtcNow.AddMinutes(-60 + (i * 20)), i == 0 ? "First of the shift" : null),
                 ids.UserId);

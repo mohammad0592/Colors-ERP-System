@@ -99,8 +99,8 @@ public class ReportsTests(DatabaseFixture fixture)
         var thermo = new ThermoService(
             db, new BarcodeService(db, TimeProvider.System), TimeProvider.System);
 
-        var roll = await production.CreateRollAsync(
-            new CreateRollRequest(ids.ShiftLineId, recipe.Id, colour.Id, ids.NormalProductId, null, null),
+        var roll = await production.LogRollAsync(
+            db, new CreateRollRequest(ids.ShiftLineId, recipe.Id, colour.Id, ids.NormalProductId, null, null),
             ids.UserId);
         Assert.True(roll.IsSuccess, roll.Message);
 
@@ -368,8 +368,8 @@ public class ReportsTests(DatabaseFixture fixture)
         var colour = await TestSequences.ColourAsync(db);
         foreach (var scrapped in new[] { false, true })
         {
-            var roll = await production.CreateRollAsync(
-                new CreateRollRequest(
+            var roll = await production.LogRollAsync(
+                db, new CreateRollRequest(
                     ids.ShiftLineId, recipe.Id, colour.Id, null, DateTimeOffset.UtcNow.AddMinutes(scrapped ? -9 : -5), null),
                 ids.UserId);
             Assert.True(roll.IsSuccess, roll.Message);

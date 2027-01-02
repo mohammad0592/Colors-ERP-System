@@ -53,8 +53,8 @@ public class StocktakeTests(DatabaseFixture fixture)
     {
         var production = new ProductionService(db, new BarcodeService(db, TimeProvider.System), TimeProvider.System);
         var colour = await TestSequences.ColourAsync(db);
-        var roll = await production.CreateRollAsync(
-            new CreateRollRequest(ids.ShiftLineId, family.Versions[0].Id, colour.Id, ids.NormalProductId, null, null), ids.UserId);
+        var roll = await production.LogRollAsync(
+            db, new CreateRollRequest(ids.ShiftLineId, family.Versions[0].Id, colour.Id, ids.NormalProductId, null, null), ids.UserId);
         await production.MeasureRollAsync(roll.Value!.Id, new MeasureRollRequest(95m, 1200m), ids.UserId);
         await RollTesting.TestFullyAsync(db, roll.Value.Id, ids.UserId, false);
         return (await production.GetRollAsync(roll.Value.Id)).Value!;

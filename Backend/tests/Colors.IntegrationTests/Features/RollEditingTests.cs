@@ -42,8 +42,8 @@ public class RollEditingTests(DatabaseFixture fixture)
         db.RecipeFamilies.Add(family);
         await db.SaveChangesAsync();
 
-        var roll = await NewService(db).CreateRollAsync(
-            new CreateRollRequest(ids.ShiftLineId, family.Versions[0].Id, colour.Id, ids.NormalProductId, null, null),
+        var roll = await NewService(db).LogRollAsync(
+            db, new CreateRollRequest(ids.ShiftLineId, family.Versions[0].Id, colour.Id, ids.NormalProductId, null, null),
             ids.UserId);
         Assert.True(roll.IsSuccess, roll.Message);
         return roll.Value!;

@@ -160,8 +160,8 @@ public class InventoryFilterTests : IAsyncLifetime
         ];
         foreach (var (colour, day, status, weight) in wanted)
         {
-            var made = await production.CreateRollAsync(
-                new CreateRollRequest(ids.ShiftLineId, family.Versions[0].Id, colour.Id, null, null, null), ids.UserId);
+            var made = await production.LogRollAsync(
+                db, new CreateRollRequest(ids.ShiftLineId, family.Versions[0].Id, colour.Id, null, null, null), ids.UserId);
             Assert.True(made.IsSuccess, made.Message);
             var roll = await db.Rolls.SingleAsync(r => r.Id == made.Value!.Id);
             roll.ProductionDate = day;

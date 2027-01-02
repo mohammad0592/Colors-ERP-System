@@ -174,6 +174,7 @@ public static class DependencyInjection
 
         // Line 1, the mixer and extruder (specification section 8).
         services.AddScoped<IProductionService, ProductionService>();
+        services.AddScoped<IExtruderSetupService, ExtruderSetupService>();
 
         // Line 2, thermoforming (specification section 9).
         services.AddScoped<IThermoService, ThermoService>();

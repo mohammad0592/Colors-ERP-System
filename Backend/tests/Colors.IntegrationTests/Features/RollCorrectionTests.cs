@@ -65,7 +65,7 @@ public class RollCorrectionTests(DatabaseFixture fixture)
         // The same moment for both, as the tablet would send it.
         var outAt = DateTimeOffset.UtcNow.AddMinutes(-1);
         var suggested = await service.SuggestRollCodeAsync(ids.ShiftLineId, recipeId, colourId, outAt);
-        var roll = await service.CreateRollAsync(Roll(ids, recipeId, colourId, outAt: outAt), ids.UserId);
+        var roll = await service.LogRollAsync(db, Roll(ids, recipeId, colourId, outAt: outAt), ids.UserId);
 
         Assert.True(roll.IsSuccess, roll.Message);
         Assert.Equal(suggested.Value, roll.Value!.RollCode);
@@ -80,7 +80,8 @@ public class RollCorrectionTests(DatabaseFixture fixture)
         var outAt = DateTimeOffset.UtcNow.AddMinutes(-40);
 
         // Labelled by hand before it was logged: the code on the roll is the code.
-        var roll = await NewService(db).CreateRollAsync(
+        var roll = await NewService(db).LogRollAsync(
+            db,
             Roll(ids, recipeId, colourId, "  HAND-RCC2  ", outAt), ids.UserId);
 
         Assert.True(roll.IsSuccess, roll.Message);
@@ -96,9 +97,9 @@ public class RollCorrectionTests(DatabaseFixture fixture)
         var (colourId, recipeId) = await RecipeAndColourAsync(db, ids, "RCC3");
         var service = NewService(db);
 
-        var first = await service.CreateRollAsync(Roll(ids, recipeId, colourId, "DUP-RCC3"), ids.UserId);
-        var second = await service.CreateRollAsync(Roll(ids, recipeId, colourId, "DUP-RCC3"), ids.UserId);
-        var other = await service.CreateRollAsync(Roll(ids, recipeId, colourId), ids.UserId);
+        var first = await service.LogRollAsync(db, Roll(ids, recipeId, colourId, "DUP-RCC3"), ids.UserId);
+        var second = await service.LogRollAsync(db, Roll(ids, recipeId, colourId, "DUP-RCC3"), ids.UserId);
+        var other = await service.LogRollAsync(db, Roll(ids, recipeId, colourId), ids.UserId);
         var renamed = await service.UpdateRollAsync(
             other.Value!.Id, Unchanged(other.Value, "DUP-RCC3", other.Value.ProducedAt));
 
@@ -114,7 +115,7 @@ public class RollCorrectionTests(DatabaseFixture fixture)
         var ids = await FactoryData.CreateAsync(db, "RCC4");
         var (colourId, recipeId) = await RecipeAndColourAsync(db, ids, "RCC4");
         var service = NewService(db);
-        var roll = (await service.CreateRollAsync(Roll(ids, recipeId, colourId), ids.UserId)).Value!;
+        var roll = (await service.LogRollAsync(db, Roll(ids, recipeId, colourId), ids.UserId)).Value!;
         var earlier = roll.ProducedAt.AddMinutes(-25);
 
         var corrected = await service.UpdateRollAsync(roll.Id, Unchanged(roll, "FIX-RCC4", earlier));
@@ -134,7 +135,8 @@ public class RollCorrectionTests(DatabaseFixture fixture)
         var ids = await FactoryData.CreateAsync(db, "RCC5");
         var (colourId, recipeId) = await RecipeAndColourAsync(db, ids, "RCC5");
 
-        var roll = await NewService(db).CreateRollAsync(
+        var roll = await NewService(db).LogRollAsync(
+            db,
             Roll(ids, recipeId, colourId, outAt: DateTimeOffset.UtcNow.AddHours(2)), ids.UserId);
 
         Assert.Equal("roll.outAtInFuture", roll.MessageCode);
@@ -147,7 +149,7 @@ public class RollCorrectionTests(DatabaseFixture fixture)
         var ids = await FactoryData.CreateAsync(db, "RCC6");
         var (colourId, recipeId) = await RecipeAndColourAsync(db, ids, "RCC6");
         var service = NewService(db);
-        var roll = (await service.CreateRollAsync(Roll(ids, recipeId, colourId), ids.UserId)).Value!;
+        var roll = (await service.LogRollAsync(db, Roll(ids, recipeId, colourId), ids.UserId)).Value!;
 
         var report = await db.ShiftReports.SingleAsync(r => r.Id == ids.ShiftReportId);
         report.Status = ShiftReportStatus.Closed;

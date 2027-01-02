@@ -152,6 +152,15 @@ public class ExtruderShiftReportService(ColorsDbContext db) : IExtruderShiftRepo
             .OrderBy(p => p.RecipeName)
             .ToList();
 
+        // A recipe chosen with no preset yet made nothing, and is not a way the machine ran.
+        var setups = await db.ExtruderSetups
+            .Where(s => s.ShiftLineId == line.Id && s.PresetId != null)
+            .Include(s => s.RecipeVersion).ThenInclude(v => v.Family)
+            .Include(s => s.Preset)
+            .OrderBy(s => s.SetAt)
+            .ThenBy(s => s.Id)
+            .ToListAsync(cancellationToken);
+
         var operatorPerson = line.OperatorUserId is null
             ? null
             : people.GetValueOrDefault(line.OperatorUserId.Value);
@@ -183,11 +192,25 @@ public class ExtruderShiftReportService(ColorsDbContext db) : IExtruderShiftRepo
             rows.Sum(r => r.Length ?? 0m),
             recipes,
             await RawIssuedAsync(line.Id, cancellationToken),
-            new ExtruderSettingsDto(
-                line.ExtruderPressure,
-                line.ExtruderAverageHeat,
-                line.ExtruderSpeed,
-                line.ExtruderTensionSpeed)));
+            line.HasExtruderSettings
+                ? new ExtruderSettingsDto(
+                    line.ExtruderPressure,
+                    line.ExtruderAverageHeat,
+                    line.ExtruderSpeed,
+                    line.ExtruderTensionSpeed)
+                : null,
+            setups
+                .Select(s => new ExtruderReportSetupDto(
+                    s.SetAt,
+                    s.RecipeVersion.RecipeNumber,
+                    s.RecipeVersion.Family.Name,
+                    s.Preset!.Name,
+                    s.Pressure,
+                    s.AverageHeat,
+                    s.Speed,
+                    s.TensionSpeed,
+                    rolls.Where(r => r.ExtruderSetupId == s.Id).Select(r => r.RollNumber).ToList()))
+                .ToList()));
     }
 
     /// <summary>

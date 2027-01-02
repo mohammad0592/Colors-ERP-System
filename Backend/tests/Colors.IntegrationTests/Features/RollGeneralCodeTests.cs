@@ -60,14 +60,14 @@ public class RollGeneralCodeTests(DatabaseFixture fixture)
         Assert.True(code.IsSuccess, code.Message);
         Assert.Equal("SHRGC1W", code.Value!.Code);
 
-        var roll = await NewProduction(db).CreateRollAsync(
-            new CreateRollRequest(ids.ShiftLineId, family.Versions[0].Id, coded.Id, null, null, null), ids.UserId);
+        var roll = await NewProduction(db).LogRollAsync(
+            db, new CreateRollRequest(ids.ShiftLineId, family.Versions[0].Id, coded.Id, null, null, null), ids.UserId);
         Assert.True(roll.IsSuccess, roll.Message);
         Assert.Equal("SHRGC1W", roll.Value!.GeneralCode);
 
         // A kind with no code: the roll is still made, with none.
-        var plain = await NewProduction(db).CreateRollAsync(
-            new CreateRollRequest(ids.ShiftLineId, family.Versions[0].Id, uncoded.Id, null, null, null), ids.UserId);
+        var plain = await NewProduction(db).LogRollAsync(
+            db, new CreateRollRequest(ids.ShiftLineId, family.Versions[0].Id, uncoded.Id, null, null, null), ids.UserId);
         Assert.True(plain.IsSuccess, plain.Message);
         Assert.Null(plain.Value!.GeneralCode);
 

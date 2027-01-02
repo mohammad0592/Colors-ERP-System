@@ -275,7 +275,7 @@ ShiftReport         Shift A · 04/08/2026 · Open · meter 12000 → 12850
 | **OperatorUserId** (FK, nullable) | the line's operator for the shift, chosen by the supervisor — only he fills the line in (19.10) |
 | Notes | the line's **Shift Report** — its daily report of the shift, written by its operator (19.36) |
 | MachineSpeed, FeedDistance, CycleTime | only where `RecordsMachineSettings` is true — cycles/hour, mm, **seconds** |
-| ExtruderPressure, ExtruderAverageHeat, ExtruderSpeed, ExtruderTensionSpeed | only where `MakesRolls` is true, and needed before a roll is logged (19.74) |
+| ExtruderPressure, ExtruderAverageHeat, ExtruderSpeed, ExtruderTensionSpeed | on shifts worked before presets; nothing writes them since 19.80 |
 
 ### Nothing on the shift says what is in the thermo
 
@@ -396,7 +396,7 @@ The database's restrict foreign keys are the backstop — even a bug in the chec
 **`ProductionLines`** — Id · Name · **RecordsMachineSettings** · **MakesRolls** · **FormsBags** · **TakesRawMaterial** · **Recycles** · IsActive
 Three rows: Extruder, Thermo, Recycler.
 
-`RecordsMachineSettings` is true for **Thermo only**. It decides whether a shift line asks for forming speed, feed distance and cycle time — the extruder and the recycler have no such settings, so their part of the shift never shows those boxes. The extruder has four of its own (19.74), asked for where `MakesRolls` is true.
+`RecordsMachineSettings` is true for **Thermo only**. It decides whether a shift line asks for forming speed, feed distance and cycle time — the extruder and the recycler have no such settings, so their part of the shift never shows those boxes. The extruder has four of its own, kept as presets for each recipe (19.80) and needed where `MakesRolls` is true.
 
 The other four say **what the line does**, and each one answers a question the system could not answer before:
 
@@ -1831,7 +1831,7 @@ The operators do **not** get this screen. Each of them gets a small screen showi
 
 ## 19. The next round
 
-Seventy-nine changes, from watching the factory use the system. They are written here rather
+Eighty changes, from watching the factory use the system. They are written here rather
 than kept in a message so none of them is lost, and so the decisions behind them are
 recorded next to the rules they change.
 
@@ -4004,7 +4004,10 @@ A report ticked while *Not deported* is chosen leaves the list, but stays open o
 
 ### 19.74 The extruder's machine settings, before its first roll
 
-**Built.** Extruder Shift Configuration has a **Machine settings** section with four figures:
+**Built, and changed by 19.80:** the four figures are now chosen as a preset of the recipe, not
+typed for each shift.
+
+Extruder Shift Configuration has a **Machine settings** section with four figures:
 **Pressure**, **Average heat**, **Speed** and **Tension speed**. They are entered by the line's
 operator, the supervisor or the administrator, like the rest of the screen, and belong to that
 shift: the next one enters its own.
@@ -4218,6 +4221,46 @@ are behind one button with those that are on listed under it, each with a cross.
 and wider the headings stay in sight while the list is scrolled. Buttons and boxes stay large
 enough for a gloved finger. A list being read, one with nothing in it and one that failed
 each look different, so an empty list is never mistaken for a broken one.
+
+### 19.80 The recipe on the extruder, and its settings as presets
+
+**Built.** The extruder is set the same way each time a recipe is run, so its figures are written
+down once and chosen, not typed on every shift. A **preset** is a name with the four figures of
+19.74 — pressure, average heat, speed, tension speed — and belongs to a **main recipe**. A recipe
+can have several. They belong to the main recipe and not to one version of it, so a new version
+going into production keeps them.
+
+**Setting the machine** is at the top of *Roll Production*, as the product is on the thermo (19.49),
+and no longer in the *Log a roll* window:
+
+1. **The recipe on the machine.**
+2. **Its settings preset** — only that recipe's are offered.
+
+Only then can a roll be logged, and every roll takes the recipe. The window shows both and asks for
+the colour, which still changes from roll to roll. The server refuses a roll without them too.
+
+- **A new recipe takes the preset off.** Its own has to be chosen before the next roll; if it has
+  none, one is added there and goes straight on the machine. Changing the recipe asks first.
+- **It starts empty each shift**, is kept on the server so that every tablet shows the same, and
+  each change is kept with who made it and when.
+- **A tablet still showing the recipe before** is refused, not given the new one.
+
+**All the presets** are listed on *Extruder Shift Configuration* under each recipe, with the one on
+the machine marked, and a recipe that has none says so. They can be added and corrected with no
+shift open. The extruder operator, the supervisor and the administrator may do all of this.
+
+- **Corrected while it is on the machine**, the new figures count from the next roll. Each roll
+  keeps the figures it was made with.
+- **Removed**, it can no longer be chosen; the rolls made with it still name it. The one on the
+  machine cannot be removed.
+- Each figure must be above zero, and a name is used once for a recipe.
+
+The **Extruder shift report**, on screen and in Excel, lists each setting of the shift with the
+numbers of the rolls made under it. Shifts worked before this show their one set of figures.
+
+**Still to answer:** the unit of each figure, as in 19.74.
+
+**Tables added:** `ExtruderPresets`, `ExtruderSetups`. **Columns added:** `Rolls.ExtruderSetupId`.
 
 ---
 

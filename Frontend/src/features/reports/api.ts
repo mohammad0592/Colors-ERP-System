@@ -199,6 +199,15 @@ export interface ExtruderReportRecipeDto {
   outOfSpecCount: number;
 }
 
+/** How the machine was set for a stretch of the shift, and the rolls made that way. */
+export interface ExtruderReportSetupDto extends ExtruderSettingsDto {
+  setAt: string;
+  recipeNumber: number;
+  recipeFamilyName: string;
+  presetName: string;
+  rollNumbers: number[];
+}
+
 /** The extruder's report for one shift: every roll made on it (section 13.1). */
 export interface ExtruderShiftReportDto {
   shiftReportId: number;
@@ -227,8 +236,10 @@ export interface ExtruderShiftReportDto {
   totalLength: number;
   recipes: ExtruderReportRecipeDto[];
   rawIssued: ExtruderReportIssuedDto[] | null;
-  /** What the machine was set to (section 19.74). */
+  /** What the machine was set to, on a shift worked before presets (section 19.74). */
   settings: ExtruderSettingsDto | null;
+  /** Each recipe and preset it ran, in the order they were set (section 19.80). */
+  setups: ExtruderReportSetupDto[] | null;
 }
 
 export interface ThermoShiftReportDto {

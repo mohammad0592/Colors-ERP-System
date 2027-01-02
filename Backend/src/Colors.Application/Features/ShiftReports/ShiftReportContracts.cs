@@ -30,8 +30,7 @@ public sealed record SaveShiftWorkerRequest(
     int? StaffMemberId = null);
 
 /// <summary>
-/// What the extruder was set to on a shift (section 19.74). In a request, one left out is left
-/// as it is: a setting once given is changed, never emptied.
+/// What the extruder was set to on a shift worked before presets (section 19.74), for its report.
 /// </summary>
 public sealed record ExtruderSettingsDto(
     decimal? Pressure,
@@ -74,11 +73,7 @@ public sealed record ShiftLineDto(
     IReadOnlyList<ShiftWorkerDto> Workers,
     // The operator has finished entering the shift's figures for this line (19.45).
     DateTimeOffset? DoneAt = null,
-    string? DoneByName = null,
-    // Null on a line that makes no rolls.
-    ExtruderSettingsDto? ExtruderSettings = null,
-    // The line makes rolls and its settings are not all in, so no roll can be logged yet.
-    bool NeedsExtruderSettings = false);
+    string? DoneByName = null);
 
 /// <summary>The extruder's starting-shift mark, changed after the shift was opened (19.56).</summary>
 public sealed record SetStartingShiftRequest(bool IsStartingShift);
@@ -93,8 +88,7 @@ public sealed record UpdateShiftLineRequest(
     decimal? CycleTimeSeconds,
     IReadOnlyList<SaveShiftWorkerRequest> Workers,
     // The operator's notes for this line. Each line keeps its own.
-    string? Notes = null,
-    ExtruderSettingsDto? ExtruderSettings = null);
+    string? Notes = null);
 
 /// <summary>
 /// Who is asking to change a shift. The rules differ: the supervisor and the

@@ -39,7 +39,7 @@ export interface SaveShiftWorker {
   isTrainee: boolean;
 }
 
-/** What the extruder was set to on a shift (section 19.74). */
+/** What the extruder was set to on a shift worked before presets (section 19.74). */
 export interface ExtruderSettingsDto {
   pressure: number | null;
   averageHeat: number | null;
@@ -92,10 +92,6 @@ export interface ShiftLineDto {
    */
   doneAt: string | null;
   doneByName: string | null;
-  /** Null on a line that makes no rolls. */
-  extruderSettings: ExtruderSettingsDto | null;
-  /** The line makes rolls and its settings are not all in: no roll can be logged yet. */
-  needsExtruderSettings: boolean;
 }
 
 export interface UpdateShiftLine {
@@ -107,8 +103,6 @@ export interface UpdateShiftLine {
   cycleTimeSeconds: number | null;
   workers: SaveShiftWorker[];
   notes: string | null;
-  /** Null on a line that makes no rolls. One left null keeps what it was. */
-  extruderSettings: ExtruderSettingsDto | null;
 }
 
 export interface ShiftReportSummaryDto {

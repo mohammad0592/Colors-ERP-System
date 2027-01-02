@@ -101,6 +101,11 @@ public class RollConfiguration : IEntityTypeConfiguration<Roll>
             .WithMany()
             .HasForeignKey(e => e.MeasuredByUserId)
             .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne(e => e.ExtruderSetup)
+            .WithMany()
+            .HasForeignKey(e => e.ExtruderSetupId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }
 
@@ -463,6 +468,77 @@ public class RecycledContainerDrawConfiguration : IEntityTypeConfiguration<Recyc
         builder.HasOne(e => e.Container)
             .WithMany()
             .HasForeignKey(e => e.ContainerId)
+            .OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+public class ExtruderPresetConfiguration : IEntityTypeConfiguration<ExtruderPreset>
+{
+    public void Configure(EntityTypeBuilder<ExtruderPreset> builder)
+    {
+        builder.ToTable("ExtruderPresets", t =>
+            t.HasCheckConstraint(
+                "ck_extruder_preset_above_zero",
+                "\"Pressure\" > 0 AND \"AverageHeat\" > 0 AND \"Speed\" > 0 AND \"TensionSpeed\" > 0"));
+
+        builder.Property(e => e.Name).HasMaxLength(60).IsRequired();
+        builder.Property(e => e.Pressure).HasPrecision(9, 2);
+        builder.Property(e => e.AverageHeat).HasPrecision(9, 2);
+        builder.Property(e => e.Speed).HasPrecision(9, 2);
+        builder.Property(e => e.TensionSpeed).HasPrecision(9, 2);
+
+        // Two of one name could not be told apart when choosing. A removed one gives its
+        // name back.
+        builder.HasIndex(e => new { e.RecipeFamilyId, e.Name })
+            .IsUnique()
+            .HasFilter("\"IsActive\"")
+            .HasDatabaseName("ux_extruder_presets_recipe_name");
+
+        builder.HasOne(e => e.RecipeFamily)
+            .WithMany()
+            .HasForeignKey(e => e.RecipeFamilyId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne<ApplicationUser>()
+            .WithMany()
+            .HasForeignKey(e => e.CreatedByUserId)
+            .OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+public class ExtruderSetupConfiguration : IEntityTypeConfiguration<ExtruderSetup>
+{
+    public void Configure(EntityTypeBuilder<ExtruderSetup> builder)
+    {
+        builder.ToTable("ExtruderSetups");
+
+        builder.Property(e => e.Pressure).HasPrecision(9, 2);
+        builder.Property(e => e.AverageHeat).HasPrecision(9, 2);
+        builder.Property(e => e.Speed).HasPrecision(9, 2);
+        builder.Property(e => e.TensionSpeed).HasPrecision(9, 2);
+
+        // What is on the machine is the line's latest row, read by walking this backwards.
+        builder.HasIndex(e => new { e.ShiftLineId, e.SetAt, e.Id })
+            .HasDatabaseName("ix_extruder_setups_line");
+
+        builder.HasOne(e => e.ShiftLine)
+            .WithMany()
+            .HasForeignKey(e => e.ShiftLineId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne(e => e.RecipeVersion)
+            .WithMany()
+            .HasForeignKey(e => e.RecipeVersionId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne(e => e.Preset)
+            .WithMany()
+            .HasForeignKey(e => e.PresetId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne<ApplicationUser>()
+            .WithMany()
+            .HasForeignKey(e => e.SetByUserId)
             .OnDelete(DeleteBehavior.Restrict);
     }
 }

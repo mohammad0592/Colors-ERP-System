@@ -1246,6 +1246,115 @@ namespace Colors.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Colors.Domain.Entities.Production.ExtruderPreset", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("AverageHeat")
+                        .HasPrecision(9, 2)
+                        .HasColumnType("numeric(9,2)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("CreatedByUserId")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<decimal>("Pressure")
+                        .HasPrecision(9, 2)
+                        .HasColumnType("numeric(9,2)");
+
+                    b.Property<int>("RecipeFamilyId")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("Speed")
+                        .HasPrecision(9, 2)
+                        .HasColumnType("numeric(9,2)");
+
+                    b.Property<decimal>("TensionSpeed")
+                        .HasPrecision(9, 2)
+                        .HasColumnType("numeric(9,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("RecipeFamilyId", "Name")
+                        .IsUnique()
+                        .HasDatabaseName("ux_extruder_presets_recipe_name")
+                        .HasFilter("\"IsActive\"");
+
+                    b.ToTable("ExtruderPresets", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_extruder_preset_above_zero", "\"Pressure\" > 0 AND \"AverageHeat\" > 0 AND \"Speed\" > 0 AND \"TensionSpeed\" > 0");
+                        });
+                });
+
+            modelBuilder.Entity("Colors.Domain.Entities.Production.ExtruderSetup", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal?>("AverageHeat")
+                        .HasPrecision(9, 2)
+                        .HasColumnType("numeric(9,2)");
+
+                    b.Property<int?>("PresetId")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal?>("Pressure")
+                        .HasPrecision(9, 2)
+                        .HasColumnType("numeric(9,2)");
+
+                    b.Property<int>("RecipeVersionId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("SetAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("SetByUserId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("ShiftLineId")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal?>("Speed")
+                        .HasPrecision(9, 2)
+                        .HasColumnType("numeric(9,2)");
+
+                    b.Property<decimal?>("TensionSpeed")
+                        .HasPrecision(9, 2)
+                        .HasColumnType("numeric(9,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PresetId");
+
+                    b.HasIndex("RecipeVersionId");
+
+                    b.HasIndex("SetByUserId");
+
+                    b.HasIndex("ShiftLineId", "SetAt", "Id")
+                        .HasDatabaseName("ix_extruder_setups_line");
+
+                    b.ToTable("ExtruderSetups", (string)null);
+                });
+
             modelBuilder.Entity("Colors.Domain.Entities.Production.ProducedBag", b =>
                 {
                     b.Property<int>("Id")
@@ -1487,6 +1596,9 @@ namespace Colors.Infrastructure.Persistence.Migrations
                     b.Property<int>("ColorId")
                         .HasColumnType("integer");
 
+                    b.Property<int?>("ExtruderSetupId")
+                        .HasColumnType("integer");
+
                     b.Property<string>("GeneralCode")
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
@@ -1551,6 +1663,8 @@ namespace Colors.Infrastructure.Persistence.Migrations
                     b.HasIndex("BatchId");
 
                     b.HasIndex("ColorId");
+
+                    b.HasIndex("ExtruderSetupId");
 
                     b.HasIndex("MeasuredByUserId");
 
@@ -3441,6 +3555,55 @@ namespace Colors.Infrastructure.Persistence.Migrations
                     b.Navigation("ShiftLine");
                 });
 
+            modelBuilder.Entity("Colors.Domain.Entities.Production.ExtruderPreset", b =>
+                {
+                    b.HasOne("Colors.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Colors.Domain.Entities.Recipes.RecipeFamily", "RecipeFamily")
+                        .WithMany()
+                        .HasForeignKey("RecipeFamilyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("RecipeFamily");
+                });
+
+            modelBuilder.Entity("Colors.Domain.Entities.Production.ExtruderSetup", b =>
+                {
+                    b.HasOne("Colors.Domain.Entities.Production.ExtruderPreset", "Preset")
+                        .WithMany()
+                        .HasForeignKey("PresetId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Colors.Domain.Entities.Recipes.RecipeVersion", "RecipeVersion")
+                        .WithMany()
+                        .HasForeignKey("RecipeVersionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Colors.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("SetByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Colors.Domain.Entities.Shifts.ShiftLine", "ShiftLine")
+                        .WithMany()
+                        .HasForeignKey("ShiftLineId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Preset");
+
+                    b.Navigation("RecipeVersion");
+
+                    b.Navigation("ShiftLine");
+                });
+
             modelBuilder.Entity("Colors.Domain.Entities.Production.ProducedBag", b =>
                 {
                     b.HasOne("Colors.Domain.Entities.MasterData.Color", "Color")
@@ -3554,6 +3717,11 @@ namespace Colors.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("Colors.Domain.Entities.Production.ExtruderSetup", "ExtruderSetup")
+                        .WithMany()
+                        .HasForeignKey("ExtruderSetupId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Colors.Infrastructure.Identity.ApplicationUser", null)
                         .WithMany()
                         .HasForeignKey("MeasuredByUserId")
@@ -3579,6 +3747,8 @@ namespace Colors.Infrastructure.Persistence.Migrations
                     b.Navigation("Batch");
 
                     b.Navigation("Color");
+
+                    b.Navigation("ExtruderSetup");
 
                     b.Navigation("Product");
 

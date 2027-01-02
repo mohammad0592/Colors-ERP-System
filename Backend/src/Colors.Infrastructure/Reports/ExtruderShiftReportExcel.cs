@@ -99,7 +99,9 @@ public class ExtruderShiftReportExcel : IExtruderShiftReportExcel
         var last = Math.Max(first, row - 1);
 
         // ---- totals ------------------------------------------------------------------
-        var totals = row;
+        // Below the last roll, or below one empty row when there is none: on the first row it
+        // would be adding itself up, which Excel opens with a warning.
+        var totals = last + 1;
         sheet.Cell($"A{totals}").Value = "Total · المجموع";
         sheet.Range($"A{totals}:B{totals}").Merge();
         sheet.Cell($"C{totals}").FormulaA1 = $"COUNTA(B{first}:B{last})";
@@ -125,7 +127,11 @@ public class ExtruderShiftReportExcel : IExtruderShiftReportExcel
         WriteRecipes(sheet, summaryRow, report);
 
         // ---- the raw material the store issued the line (section 19.38) --------------
-        var issuedRow = summaryRow + report.Recipes.Count + 3;
+        var setupsRow = summaryRow + report.Recipes.Count + 3;
+        var setups = report.Setups ?? [];
+        WriteSetups(sheet, setupsRow, setups, utcOffset);
+
+        var issuedRow = setups.Count == 0 ? setupsRow : setupsRow + setups.Count + 3;
         var issued = report.RawIssued ?? [];
         WriteRawIssued(sheet, issuedRow, issued);
 
@@ -186,11 +192,15 @@ public class ExtruderShiftReportExcel : IExtruderShiftReportExcel
         Label(sheet, "K4", "Trainees · المتدربون", report.Trainees.Count == 0 ? "—" : string.Join(", ", report.Trainees));
         Label(sheet, "K5", "Status · الحالة", report.Status);
 
-        // What the machine was set to (section 19.74), a row of its own under the rest.
-        Label(sheet, "A6", "Pressure · الضغط", Setting(report.Settings?.Pressure));
-        Label(sheet, "F6", "Average heat · متوسط الحرارة", Setting(report.Settings?.AverageHeat));
-        Label(sheet, "K6", "Speed · السرعة", Setting(report.Settings?.Speed));
-        Label(sheet, "S6", "Tension speed · سرعة الشد", Setting(report.Settings?.TensionSpeed));
+        // A shift worked before presets had one set of figures (section 19.74). Since then
+        // there can be several, in a table of their own under the rolls.
+        if (report.Settings is { } settings)
+        {
+            Label(sheet, "A6", "Pressure · الضغط", Setting(settings.Pressure));
+            Label(sheet, "F6", "Average heat · متوسط الحرارة", Setting(settings.AverageHeat));
+            Label(sheet, "K6", "Speed · السرعة", Setting(settings.Speed));
+            Label(sheet, "S6", "Tension speed · سرعة الشد", Setting(settings.TensionSpeed));
+        }
 
         Label(sheet, "S3", "Rolls · الرولات", report.RollCount.ToString(CultureInfo.InvariantCulture));
         Label(sheet, "S4", "Measured / tested", $"{report.MeasuredCount} / {report.TestedCount}");
@@ -266,6 +276,55 @@ public class ExtruderShiftReportExcel : IExtruderShiftReportExcel
             : $"{roll.FormedOnDate.Value.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)} shift {roll.FormedOnShiftName}";
         sheet.Cell($"Z{row}").Value = string.Join(" · ", new[] { roll.Notes, roll.TestNotes }
             .Where(n => !string.IsNullOrWhiteSpace(n)));
+    }
+
+    /// <summary>How the machine was set, and the rolls it made set that way (section 19.80).</summary>
+    private static void WriteSetups(
+        IXLWorksheet sheet,
+        int row,
+        IReadOnlyList<ExtruderReportSetupDto> setups,
+        TimeSpan utcOffset)
+    {
+        if (setups.Count == 0)
+        {
+            return;
+        }
+
+        sheet.Cell($"A{row}").Value = "Machine settings · إعدادات الماكينة";
+        sheet.Cell($"A{row}").Style.Font.Bold = true;
+
+        var head = row + 1;
+        string[] captions =
+        [
+            "Recipe and preset\nالوصفة والإعداد", "From\nمن", "Pressure\nالضغط", "Average heat\nمتوسط الحرارة",
+            "Speed\nالسرعة", "Tension speed\nسرعة الشد", "Rolls\nالرولات",
+        ];
+        string[] letters = ["B", "C", "D", "E", "F", "G", "H"];
+        for (var i = 0; i < captions.Length; i++)
+        {
+            sheet.Cell($"{letters[i]}{head}").Value = captions[i];
+        }
+
+        sheet.Range($"H{head}:P{head}").Merge();
+        var headRange = sheet.Range($"B{head}:P{head}");
+        headRange.Style.Font.Bold = true;
+        headRange.Style.Fill.BackgroundColor = HeaderFill;
+        headRange.Style.Alignment.WrapText = true;
+        sheet.Row(head).Height = 32;
+
+        foreach (var (setup, index) in setups.Select((setup, index) => (setup, index)))
+        {
+            var at = head + 1 + index;
+            sheet.Cell($"B{at}").Value = $"{setup.RecipeNumber} {setup.RecipeFamilyName} · {setup.PresetName}";
+            sheet.Cell($"C{at}").Value = setup.SetAt.ToOffset(utcOffset).ToString("HH:mm", CultureInfo.InvariantCulture);
+            Put(sheet.Cell($"D{at}"), setup.Pressure);
+            Put(sheet.Cell($"E{at}"), setup.AverageHeat);
+            Put(sheet.Cell($"F{at}"), setup.Speed);
+            Put(sheet.Cell($"G{at}"), setup.TensionSpeed);
+            sheet.Range($"D{at}:G{at}").Style.NumberFormat.Format = "0.##";
+            sheet.Range($"H{at}:P{at}").Merge().Style.Alignment.WrapText = true;
+            sheet.Cell($"H{at}").Value = string.Join(", ", setup.RollNumbers.Select(number => number.ToString("00", CultureInfo.InvariantCulture)));
+        }
     }
 
     /// <summary>

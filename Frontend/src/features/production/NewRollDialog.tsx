@@ -1,11 +1,11 @@
-﻿import { useQuery } from '@tanstack/react-query';
+﻿import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactElement } from 'react';
 import { useTranslation } from '../../hooks/useTranslation';
 import { Modal } from '../../components/ui/Modal';
 import { ApiError } from '../../lib/apiClient';
 import type { ColorDto } from '../master-data/api';
-import type { RecipeVersionSummaryDto } from '../recipes/api';
 import { productionApi, type RollDto } from './api';
+import { setupKey, type ExtruderSetupDto } from './extruderSetupApi';
 import { fromTimeField, toOffsetIso, toTimeField } from './outTime';
 import { readRollChoices, saveRollChoices } from './rollChoices';
 
@@ -13,8 +13,8 @@ interface NewRollDialogProps {
   /** The extruder's part of the open shift. The mix underneath is created by the
    *  first roll and never mentioned (specification section 8). */
   shiftLine: { shiftLineId: number; lineName: string; shiftLabel: string };
-  /** Only recipes in production — a draft may still change. */
-  recipes: RecipeVersionSummaryDto[];
+  /** The recipe and settings preset on the machine, which the roll takes. */
+  setup: ExtruderSetupDto;
   colors: ColorDto[];
   onClose: () => void;
   onCreated: (roll: RollDto) => void;
@@ -23,9 +23,10 @@ interface NewRollDialogProps {
 /**
  * Logs a roll off the extruder (specification section 8).
  *
- * The recipe and colour are asked per roll rather than taken from the batch, because
- * both change while a mix is still running: the colouring agent is fed separately at
- * the extruder, so the operator switches colour without stopping.
+ * The recipe is the one the machine is set to, chosen behind this window with its settings
+ * (section 19.80); here it is only shown. The colour is asked per roll, because it changes
+ * while a mix is still running: the colouring agent is fed separately at the extruder, so
+ * the operator switches colour without stopping.
  *
  * Not the product: the roll's type is its recipe, and the product is named at the thermo,
  * where the mould is (section 19.17).
@@ -36,20 +37,17 @@ interface NewRollDialogProps {
  */
 export function NewRollDialog({
   shiftLine,
-  recipes,
+  setup,
   colors,
   onClose,
   onCreated,
 }: NewRollDialogProps): ReactElement {
   const { t } = useTranslation();
-  // Each opens on what was chosen last on this tablet, as long as it is still on offer
-  // (section 19.12). The extruder runs the same mix for hours, across shift changes.
+  const queryClient = useQueryClient();
+  // Opens on the colour chosen last on this tablet, as long as it is still on offer
+  // (section 19.12). The extruder runs the same one for hours, across shift changes.
   const [remembered] = useState(readRollChoices);
-  const [recipeVersionId, setRecipeVersionId] = useState(() =>
-    recipes.some((r) => r.id === remembered.recipeVersionId)
-      ? (remembered.recipeVersionId ?? 0)
-      : (recipes[0]?.id ?? 0),
-  );
+  const { recipeVersionId } = setup;
   const [colorId, setColorId] = useState(() =>
     colors.some((c) => c.id === remembered.colorId)
       ? (remembered.colorId ?? 0)
@@ -80,7 +78,7 @@ export function NewRollDialog({
         colorId,
         outAtIso ?? toOffsetIso(new Date()),
       ),
-    enabled: recipeVersionId !== 0 && colorId !== 0 && outAtIso !== null,
+    enabled: colorId !== 0 && outAtIso !== null,
   });
   const [typedCode, setTypedCode] = useState<string | null>(null);
   const rollCode = typedCode ?? suggestion.data ?? '';
@@ -113,13 +111,15 @@ export function NewRollDialog({
             ? typedCode.trim()
             : null,
       });
-      saveRollChoices({ recipeVersionId, colorId });
+      saveRollChoices({ colorId });
       onCreated(roll);
       onClose();
     } catch (caught) {
       setError(
         caught instanceof ApiError ? caught.message : t('common.somethingWentWrong'),
       );
+      // The recipe may have been changed on another tablet: read it again.
+      void queryClient.invalidateQueries({ queryKey: setupKey(shiftLine.shiftLineId) });
     } finally {
       setIsSaving(false);
     }
@@ -137,30 +137,18 @@ export function NewRollDialog({
         }}
         noValidate
       >
-        <div className="mb-4">
-          <label className="field-label" htmlFor="roll-recipe">
-            {t('term.recipe')}
-          </label>
-          <select
-            id="roll-recipe"
-            className="field-input"
-            value={recipeVersionId}
-            disabled={isSaving}
-            onChange={(event) => {
-              setRecipeVersionId(Number(event.target.value));
-            }}
-          >
-            {recipes.map((recipe) => (
-              <option key={recipe.id} value={recipe.id}>
-                {recipe.recipeNumber} — {recipe.familyName}
-              </option>
-            ))}
-          </select>
-          <p className="mt-1 text-xs text-ink-muted">
-            Asked per roll, not once for the shift: the recipe can change while the same
-            mix is running.
-          </p>
-        </div>
+        <dl className="mb-4 grid grid-cols-2 gap-4 rounded-control bg-canvas px-4 py-3">
+          <div>
+            <dt className="text-xs text-ink-muted">{t('term.recipe')}</dt>
+            <dd className="font-semibold text-ink">
+              {setup.recipeNumber} — {setup.recipeFamilyName}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-xs text-ink-muted">{t('setup.preset')}</dt>
+            <dd className="font-semibold text-ink">{setup.presetName}</dd>
+          </div>
+        </dl>
 
         <div className="mb-4">
           <label className="field-label" htmlFor="roll-colour">
@@ -249,7 +237,7 @@ export function NewRollDialog({
         <button
           type="submit"
           className="btn-primary"
-          disabled={isSaving || recipeVersionId === 0 || colorId === 0}
+          disabled={isSaving || colorId === 0}
         >
           {isSaving ? 'Logging…' : t('rolls.logTheRoll')}
         </button>

@@ -475,29 +475,6 @@ public class ShiftReportService(
                 + "Speed, feed distance and cycle time belong to the thermo line.", "shift.lineHasNoSettings", line.ProductionLine.Name);
         }
 
-        // The extruder's settings the same way, on the line that makes the rolls.
-        var settings = request.ExtruderSettings;
-        decimal?[] given = settings is null
-            ? []
-            : [settings.Pressure, settings.AverageHeat, settings.Speed, settings.TensionSpeed];
-        if (!line.ProductionLine.MakesRolls && given.Any(value => value is not null))
-        {
-            return Invalid(
-                $"{line.ProductionLine.Name} does not record pressure, heat, speed and tension speed. "
-                + "They belong to the line that makes the rolls.",
-                "shift.lineHasNoExtruderSettings",
-                line.ProductionLine.Name);
-        }
-
-        // A zero typed to get past the check would be worse than a gap: it reads as a
-        // reading. Two decimals are kept, so anything smaller would be stored as zero.
-        if (given.Any(value => value is < 0.01m or > 999_999m))
-        {
-            return Invalid(
-                "Pressure, average heat, speed and tension speed must each be above zero. Check the figures.",
-                "shift.badExtruderSetting");
-        }
-
         // Downtime longer than the shift itself is a typo worth catching before it
         // reaches a report. Checked on a throwaway instance so nothing is mutated
         // until every rule has passed.
@@ -526,11 +503,6 @@ public class ShiftReportService(
         line.FeedDistanceMm = request.FeedDistanceMm;
         line.CycleTimeSeconds = request.CycleTimeSeconds;
 
-        // One left out keeps what it was: rolls were already made on the strength of it.
-        line.ExtruderPressure = settings?.Pressure ?? line.ExtruderPressure;
-        line.ExtruderAverageHeat = settings?.AverageHeat ?? line.ExtruderAverageHeat;
-        line.ExtruderSpeed = settings?.Speed ?? line.ExtruderSpeed;
-        line.ExtruderTensionSpeed = settings?.TensionSpeed ?? line.ExtruderTensionSpeed;
         line.Notes = Trimmed(request.Notes);
 
         // The request carries the whole crew, so the list is replaced rather than
@@ -1409,15 +1381,7 @@ public class ShiftReportService(
                         .ThenBy(w => w.FullName)
                         .ToList(),
                     line.DoneAt,
-                    NameOf(names, line.DoneByUserId),
-                    line.ProductionLine.MakesRolls
-                        ? new ExtruderSettingsDto(
-                            line.ExtruderPressure,
-                            line.ExtruderAverageHeat,
-                            line.ExtruderSpeed,
-                            line.ExtruderTensionSpeed)
-                        : null,
-                    line.ProductionLine.MakesRolls && !line.HasExtruderSettings))
+                    NameOf(names, line.DoneByUserId)))
                 .ToList());
     }
 
