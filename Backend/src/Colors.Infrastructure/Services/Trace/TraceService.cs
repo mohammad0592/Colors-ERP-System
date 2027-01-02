@@ -257,8 +257,16 @@ public class TraceService(ColorsDbContext db) : ITraceService
                 d.TicketLine.Ticket.ShiftLine.ShiftReport.Shift.Name,
                 d.TicketLine.Ticket.ShiftLine.ShiftReport.ProductionDate,
                 d.Weight,
-                d.TicketLine.Ticket.Status.ToString()))
+                d.TicketLine.Ticket.Status.ToString(),
+                d.ReturnedWeight,
+                db.Barcodes
+                    .Where(b => b.ObjectType == BarcodeObjectType.Container
+                                && b.IsActive
+                                && b.ObjectId == d.LeftoverContainerId)
+                    .Select(b => b.Value)
+                    .FirstOrDefault()))
             .ToListAsync(cancellationToken);
+        var trail = await ContainerTrail.ReadAsync(db, [container.Id], cancellationToken);
 
         return Result<TraceDto>.Success(new TraceDto(
             barcode,
@@ -273,7 +281,8 @@ public class TraceService(ColorsDbContext db) : ITraceService
             [],
             [],
             [],
-            RecyclerService.ToDto(container, names, codes),
+            RecyclerService.ToDto(
+                container, names, codes, trail.GetValueOrDefault(container.Id, Whereabouts.Nowhere)),
             draws));
     }
 

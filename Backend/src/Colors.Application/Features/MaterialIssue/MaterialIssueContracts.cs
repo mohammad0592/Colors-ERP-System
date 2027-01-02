@@ -38,10 +38,31 @@ public sealed record TicketContainerDto(
     int ContainerId,
     string Barcode,
     string? ColorName,
-    decimal Weight);
+    decimal Weight,
+    // A container the ticket took (section 19.82): what was left in it when it was weighed
+    // back in, zero when it was empty and null while it is still out; and the container its
+    // leftover is now, with its new code.
+    decimal? ReturnedWeight = null,
+    int? LeftoverContainerId = null,
+    string? LeftoverBarcode = null);
 
-/// <summary>Kilograms taken out of one recycled container, scanned onto a new ticket (section 19.48).</summary>
-public sealed record ContainerDrawRequest(int ContainerId, decimal Weight);
+/// <summary>
+/// A recycled container scanned onto a ticket (sections 19.48 and 19.82). It goes out whole:
+/// <c>Weight</c> is only what the screen showed in it, kept on a draft. What goes out is what
+/// is in it as the ticket is issued.
+/// </summary>
+public sealed record ContainerDrawRequest(int ContainerId, decimal Weight = 0m);
+
+/// <summary>What is left in a container coming back, weighed. Zero says it is empty (section 19.82).</summary>
+public sealed record ContainerLeftRequest(int ContainerId, decimal Weight);
+
+/// <summary>
+/// Closing a ticket (section 19.82): what is left in each container still out on it. Every one
+/// has to be there; a ticket with no recycled material out needs none.
+/// </summary>
+public sealed record CloseTicketRequest(
+    IReadOnlyList<ContainerLeftRequest>? Containers = null,
+    int UtcOffsetMinutes = 0);
 
 public sealed record IssueTicketSummaryDto(
     int Id,
@@ -82,7 +103,10 @@ public sealed record IssueTicketDto(
     bool IsPacking = false,
     // Started and not yet issued (section 19.53), and what is typed on it so far.
     bool IsDraft = false,
-    IReadOnlyList<IssueDraftLineDto>? DraftLines = null);
+    IReadOnlyList<IssueDraftLineDto>? DraftLines = null,
+    // Its figures were put right after it was issued (section 19.81): who last, and when.
+    string? EditedByName = null,
+    DateTimeOffset? EditedAt = null);
 
 /// <summary>A material typed on a draft ticket, not yet issued (section 19.53).</summary>
 public sealed record IssueDraftLineDto(
@@ -113,6 +137,28 @@ public sealed record StartIssueTicketRequest(
 /// </summary>
 public sealed record SaveIssueDraftRequest(string? Notes, IReadOnlyList<IssueLineRequest> Lines);
 
+/// <summary>
+/// Puts the figures of an issued ticket right (section 19.81). Only the materials to change
+/// are named: one left out keeps its figures, so a tablet that has not seen what came back
+/// in the meantime cannot wipe it out.
+/// </summary>
+public sealed record EditTicketRequest(string? Notes, IReadOnlyList<EditTicketLineRequest> Lines);
+
+/// <summary>
+/// What a material on the ticket should have said: what went out, as on a new ticket, and
+/// everything that came back. <c>Back</c> left out keeps what is already recorded as back.
+/// </summary>
+public sealed record EditTicketLineRequest(
+    int MaterialId,
+    decimal Quantity,
+    decimal? Count = null,
+    decimal? Weight = null,
+    IReadOnlyList<ContainerDrawRequest>? Containers = null,
+    TicketBackRequest? Back = null);
+
+/// <summary>All that came back of a material. Zero, or nothing given, is nothing back.</summary>
+public sealed record TicketBackRequest(decimal Quantity, decimal? Count = null, decimal? Weight = null);
+
 /// <summary>Cancels a ticket issued by mistake, with why (section 19.27).</summary>
 public sealed record CancelTicketRequest(string Reason);
 
@@ -127,8 +173,8 @@ public sealed record IssueLineRequest(
     decimal Quantity,
     decimal? Count = null,
     decimal? Weight = null,
-    // Recycled material: the containers it is taken from, and how much from each. Its
-    // quantity is their total (section 19.48).
+    // Recycled material: the containers it is taken from, each whole. Its quantity is what
+    // is in them together (sections 19.48 and 19.82).
     IReadOnlyList<ContainerDrawRequest>? Containers = null);
 
 /// <summary>
@@ -149,9 +195,8 @@ public sealed record ReturnLineRequest(
     decimal Quantity,
     decimal? Count = null,
     decimal? Weight = null,
-    // Recycled material comes back into a new container of its own, so its colour is
-    // asked (section 19.48).
-    int? ColorId = null);
+    // Recycled material comes back container by container (section 19.82).
+    IReadOnlyList<ContainerLeftRequest>? Containers = null);
 
 /// <summary>
 /// What came back. The tablet's time zone names a recycled leftover's container by the
@@ -240,6 +285,17 @@ public interface IMaterialIssueService
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Puts the figures of an open ticket right (section 19.81). The store moves by the
+    /// difference, and recycled material in or out of its containers, all or nothing.
+    /// </summary>
+    Task<Result<IssueTicketDto>> EditAsync(
+        int id,
+        EditTicketRequest request,
+        int userId,
+        IssueScope? scope = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Cancels an open ticket issued by mistake (section 19.27). Everything on it that has not
     /// come back goes back to the store, so it used nothing.
     /// </summary>
@@ -250,10 +306,15 @@ public interface IMaterialIssueService
         IssueScope? scope = null,
         CancellationToken cancellationToken = default);
 
-    /// <summary>Closes the ticket. What is not returned by now counts as used.</summary>
+    /// <summary>
+    /// Closes the ticket. What is not returned by now counts as used — except recycled
+    /// material, whose containers still out are each answered for in
+    /// <paramref name="containers"/> (section 19.82).
+    /// </summary>
     Task<Result<IssueTicketDto>> CloseAsync(
         int id,
         int userId,
         IssueScope? scope = null,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        CloseTicketRequest? containers = null);
 }

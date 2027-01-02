@@ -40,6 +40,7 @@ public class MaterialIssueTicketConfiguration : IEntityTypeConfiguration<Materia
                  {
                      nameof(MaterialIssueTicket.IssuedByUserId),
                      nameof(MaterialIssueTicket.ClosedByUserId),
+                     nameof(MaterialIssueTicket.EditedByUserId),
                  })
         {
             builder.HasOne<ApplicationUser>()

@@ -1,3 +1,4 @@
+using Colors.Application.Common.Models;
 using Colors.Application.Features.MaterialIssue;
 using Colors.Application.Features.Recycler;
 using Colors.Application.Features.Stocktaking;
@@ -12,6 +13,7 @@ using Colors.Infrastructure.Services.MaterialIssue;
 using Colors.Infrastructure.Services.Recycler;
 using Colors.Infrastructure.Services.ShiftReports;
 using Colors.Infrastructure.Services.Stocktaking;
+using Colors.Infrastructure.Services.Trace;
 using Colors.IntegrationTests.Common;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -133,12 +135,16 @@ public class RecycledByColourTests : IAsyncLifetime
             .Where(m => m.MaterialId == materialId).SumAsync(m => m.Quantity * m.MovementType.Direction));
     }
 
-    private static CreateIssueTicketRequest Take(Setup s, params (int Material, int Container, decimal Weight)[] lines) =>
+    private static CreateIssueTicketRequest Take(Setup s, params (int Material, int Container)[] lines) =>
         new(
             s.Ids.ShiftLineId,
             null,
             lines.Select(l => new IssueLineRequest(
-                l.Material, 0m, Containers: [new ContainerDrawRequest(l.Container, l.Weight)])).ToList());
+                l.Material, 0m, Containers: [new ContainerDrawRequest(l.Container)])).ToList());
+
+    /// <summary>What is left in each container, weighed.</summary>
+    private static CloseTicketRequest Left(params (int Container, decimal Weight)[] containers) =>
+        new(containers.Select(c => new ContainerLeftRequest(c.Container, c.Weight)).ToList(), 120);
 
     [Fact]
     public async Task Each_colour_goes_in_and_out_as_its_own_material()
@@ -155,28 +161,29 @@ public class RecycledByColourTests : IAsyncLifetime
         await AssertStockAsync(db, s.General, 10m);
 
         // A black container under the white recycle is refused, naming where it goes.
-        var mixedUp = await Issues(db).CreateAsync(Take(s, (own.White, black.Id, 5m)), s.Ids.UserId);
+        var mixedUp = await Issues(db).CreateAsync(Take(s, (own.White, black.Id)), s.Ids.UserId);
         Assert.Equal("issue.containerOtherMaterial", mixedUp.MessageCode);
 
         // Both on one ticket, each from its own.
         var ticket = await Issues(db).CreateAsync(
-            Take(s, (own.White, white.Id, 12m), (own.Black, black.Id, 20m)), s.Ids.UserId);
+            Take(s, (own.White, white.Id), (own.Black, black.Id)), s.Ids.UserId);
         Assert.True(ticket.IsSuccess, ticket.Message);
-        await AssertStockAsync(db, own.White, 18m);
+        await AssertStockAsync(db, own.White, 0m);
         await AssertStockAsync(db, own.Black, 0m);
 
-        // White comes back white: no need to say so, and nothing else is taken.
-        var asBlack = await Issues(db).RecordReturnsAsync(
-            ticket.Value!.Id, new RecordReturnsRequest([new ReturnLineRequest(own.White, 2m, ColorId: s.Black)]), s.Ids.UserId);
-        Assert.Equal("issue.leftoverOwnColour", asBlack.MessageCode);
+        // White comes back white and black black, with nobody asked what colour it is.
         var back = await Issues(db).RecordReturnsAsync(
-            ticket.Value.Id,
-            new RecordReturnsRequest([new ReturnLineRequest(own.White, 2m), new ReturnLineRequest(own.Black, 3m)]),
+            ticket.Value!.Id,
+            new RecordReturnsRequest(
+            [
+                new ReturnLineRequest(own.White, 0m, Containers: [new ContainerLeftRequest(white.Id, 2m)]),
+                new ReturnLineRequest(own.Black, 0m, Containers: [new ContainerLeftRequest(black.Id, 3m)]),
+            ]),
             s.Ids.UserId);
         Assert.True(back.IsSuccess, back.Message);
         Assert.Equal("White", back.Value!.Lines.Single(l => l.MaterialId == own.White).LeftoverInto!.Single().ColorName);
         Assert.Equal("Black", back.Value.Lines.Single(l => l.MaterialId == own.Black).LeftoverInto!.Single().ColorName);
-        await AssertStockAsync(db, own.White, 20m);
+        await AssertStockAsync(db, own.White, 2m);
         await AssertStockAsync(db, own.Black, 3m);
     }
 
@@ -187,22 +194,155 @@ public class RecycledByColourTests : IAsyncLifetime
         var s = await SetupAsync(db);
         var own = await OwnMaterialsAsync(db, s);
 
-        var container = await FillAsync(db, s, s.White, 30m);
-        var ticket = await Issues(db).CreateAsync(Take(s, (own.White, container.Id, 10m)), s.Ids.UserId);
-
         // It was black all along, and weighed 2 kg more.
+        var container = await FillAsync(db, s, s.White, 30m);
         var corrected = await Recycler(db).UpdateAsync(
             container.Id, new UpdateRecycledContainerRequest(s.Black, 32m, null), s.Ids.UserId);
         Assert.True(corrected.IsSuccess, corrected.Message);
         await AssertStockAsync(db, own.White, 0m);
-        await AssertStockAsync(db, own.Black, 22m);
-
-        // The ticket is cancelled: what it took goes back into the container, black now.
-        var cancelled = await Issues(db).CancelAsync(
-            ticket.Value!.Id, new CancelTicketRequest("Wrong shift"), s.Ids.UserId);
-        Assert.True(cancelled.IsSuccess, cancelled.Message);
-        await AssertStockAsync(db, own.White, 0m);
         await AssertStockAsync(db, own.Black, 32m);
+
+        // Out on a ticket, nobody can say what is in it: neither put right nor issued again.
+        var ticket = await Issues(db).CreateAsync(Take(s, (own.Black, container.Id)), s.Ids.UserId);
+        Assert.True(ticket.IsSuccess, ticket.Message);
+        Assert.Equal("recycler.outOnTicket", (await Recycler(db).UpdateAsync(
+            container.Id, new UpdateRecycledContainerRequest(s.Black, 34m, null), s.Ids.UserId)).MessageCode);
+        Assert.Equal("recycler.outOnTicket", (await Issues(db).CreateAsync(
+            Take(s, (own.Black, container.Id)), s.Ids.UserId)).MessageCode);
+        Assert.Equal(
+            ticket.Value!.TicketNumber, (await Recycler(db).GetByCodeAsync(container.Barcode!)).Value!.OutOnTicket);
+        await AssertStockAsync(db, own.Black, 0m);
+
+        // Cancelled: what it took goes back into the container, under the label it has.
+        var cancelled = await Issues(db).CancelAsync(
+            ticket.Value.Id, new CancelTicketRequest("Wrong shift"), s.Ids.UserId);
+        Assert.True(cancelled.IsSuccess, cancelled.Message);
+        await AssertStockAsync(db, own.Black, 32m);
+        Assert.Null((await Recycler(db).GetByCodeAsync(container.Barcode!)).Value!.OutOnTicket);
+    }
+
+    /// <summary>
+    /// One container from the recycler to used up (section 19.82): out whole, back with
+    /// something in it under a new label, out again, and empty. The store, the ledger and the
+    /// containers say the same at every step.
+    /// </summary>
+    [Fact]
+    public async Task A_container_goes_out_whole_and_what_is_left_gets_a_new_label()
+    {
+        await using var db = _fixture.CreateContext();
+        var s = await SetupAsync(db);
+        var own = await OwnMaterialsAsync(db, s);
+        var container = await FillAsync(db, s, s.White, 30m);
+
+        // A weight typed beside it, by an old screen or a saved draft, is not what goes out.
+        var ticket = (await Issues(db).CreateAsync(
+            new CreateIssueTicketRequest(
+                s.Ids.ShiftLineId,
+                null,
+                [new IssueLineRequest(own.White, 0m, Containers: [new ContainerDrawRequest(container.Id, 12m)])]),
+            s.Ids.UserId)).Value!;
+        Assert.Equal(30m, ticket.Lines.Single().IssuedQuantity);
+        await AssertStockAsync(db, own.White, 0m);
+
+        // Not closed until somebody says what is left, and no more than went out.
+        Assert.Equal("issue.sayWhatIsLeftIn", (await Issues(db).CloseAsync(ticket.Id, s.Ids.UserId)).MessageCode);
+        Assert.Equal("issue.leftMoreThanOut", (await Issues(db).CloseAsync(
+            ticket.Id, s.Ids.UserId, containers: Left((container.Id, 31m)))).MessageCode);
+        db.ChangeTracker.Clear();
+        await AssertStockAsync(db, own.White, 0m);
+
+        var closed = await Issues(db).CloseAsync(ticket.Id, s.Ids.UserId, containers: Left((container.Id, 8m)));
+        Assert.True(closed.IsSuccess, closed.Message);
+        var line = closed.Value!.Lines.Single();
+        Assert.Equal((8m, 22m), (line.ReturnedQuantity, line.NetUsed));
+        var back = line.TakenFrom!.Single();
+        Assert.Equal(8m, back.ReturnedWeight);
+        Assert.NotEqual(container.Barcode, back.LeftoverBarcode);
+        Assert.Equal("White", line.LeftoverInto!.Single().ColorName);
+        await AssertStockAsync(db, own.White, 8m);
+
+        // The old label is finished with, everywhere, and says what the new one is.
+        var labels = new ProducedStockService(db, FactoryData.Clock);
+        Assert.Equal("recycler.relabelled", (await Recycler(db).GetByCodeAsync(container.Barcode!)).MessageCode);
+        Assert.Equal("recycler.relabelled", (await labels.GetLabelAsync(container.Barcode!)).MessageCode);
+        Assert.Equal("recycler.relabelled", (await Issues(db).CreateAsync(
+            Take(s, (own.White, container.Id)), s.Ids.UserId)).MessageCode);
+        Assert.Equal(8m, (await labels.GetLabelAsync(back.LeftoverBarcode!)).Value!.Weight);
+        var leftover = (await Recycler(db).GetByCodeAsync(back.LeftoverBarcode!)).Value!;
+        Assert.Equal((8m, container.Barcode), (leftover.RemainingWeight, leftover.CameFrom));
+
+        // The trace of the old label still tells its story, and where it went on.
+        var trace = (await new TraceService(db).GetAsync(container.Barcode!)).Value!;
+        Assert.Equal(back.LeftoverBarcode, trace.Container!.RelabelledAs);
+        Assert.Equal((30m, 8m, back.LeftoverBarcode), (
+            trace.ContainerDraws!.Single().Weight,
+            trace.ContainerDraws!.Single().ReturnedWeight!.Value,
+            trace.ContainerDraws!.Single().LeftoverBarcode));
+
+        // Weighed wrong: put right on the container, and the ticket used that much less.
+        var corrected = await Recycler(db).UpdateAsync(
+            leftover.Id, new UpdateRecycledContainerRequest(s.White, 10m, null), s.Ids.UserId);
+        Assert.True(corrected.IsSuccess, corrected.Message);
+        Assert.Equal(20m, (await Issues(db).GetAsync(ticket.Id)).Value!.Lines.Single().NetUsed);
+        await AssertStockAsync(db, own.White, 10m);
+        Assert.Equal("recycler.leftMoreThanOut", (await Recycler(db).UpdateAsync(
+            leftover.Id, new UpdateRecycledContainerRequest(s.White, 31m, null), s.Ids.UserId)).MessageCode);
+        db.ChangeTracker.Clear();
+
+        // Out again and used up: no second label, and no weight to be put right any more.
+        var second = (await Issues(db).CreateAsync(Take(s, (own.White, leftover.Id)), s.Ids.UserId)).Value!;
+        var used = await Issues(db).CloseAsync(second.Id, s.Ids.UserId, containers: Left((leftover.Id, 0m)));
+        Assert.True(used.IsSuccess, used.Message);
+        Assert.Empty(used.Value!.Lines.Single().LeftoverInto!);
+        await AssertStockAsync(db, own.White, 0m);
+        Assert.Equal("recycler.usedUp", (await Recycler(db).UpdateAsync(
+            leftover.Id, new UpdateRecycledContainerRequest(s.White, 12m, null), s.Ids.UserId)).MessageCode);
+
+        // What the recycler made on its shift is what it made, however often it was relabelled.
+        Assert.Equal(30m, await db.RecycledContainers
+            .Where(c => c.ShiftLineId == s.RecyclerLineId).SumAsync(c => c.Weight));
+
+        // A stocktake scanning the old label is told which one to scan.
+        var count = await OpenStocktakeAsync(db, s);
+        Assert.Equal("recycler.relabelled", (await Stocktakes(db).ScanAsync(
+            count.Id, new StocktakeScanRequest(container.Barcode!), s.Ids.UserId)).MessageCode);
+    }
+
+    /// <summary>A ticket whose leftover has gone out again was used from, and cannot be undone.</summary>
+    [Fact]
+    public async Task A_ticket_is_not_cancelled_once_its_leftover_has_gone_out_again()
+    {
+        await using var db = _fixture.CreateContext();
+        var s = await SetupAsync(db);
+        var own = await OwnMaterialsAsync(db, s);
+        var container = await FillAsync(db, s, s.White, 30m);
+        var first = (await Issues(db).CreateAsync(Take(s, (own.White, container.Id)), s.Ids.UserId)).Value!;
+        var back = await Issues(db).RecordReturnsAsync(
+            first.Id,
+            new RecordReturnsRequest(
+                [new ReturnLineRequest(own.White, 0m, Containers: [new ContainerLeftRequest(container.Id, 8m)])]),
+            s.Ids.UserId);
+        Assert.True(back.IsSuccess, back.Message);
+        var leftover = back.Value!.Lines.Single().TakenFrom!.Single().LeftoverContainerId!.Value;
+
+        // Weighed back once only, and then nothing is left to say when the ticket closes.
+        Assert.Equal("issue.containerAlreadyBack", (await Issues(db).CloseAsync(
+            first.Id, s.Ids.UserId, containers: Left((container.Id, 5m)))).MessageCode);
+
+        var second = (await Issues(db).CreateAsync(Take(s, (own.White, leftover)), s.Ids.UserId)).Value!;
+        Assert.Equal("issue.leftoverGoneOut", (await Issues(db).CancelAsync(
+            first.Id, new CancelTicketRequest("Wrong shift"), s.Ids.UserId)).MessageCode);
+        db.ChangeTracker.Clear();
+        await AssertStockAsync(db, own.White, 0m);
+
+        // The second undone, the first can be: all 30 kg under the label the container has now.
+        Assert.True((await Issues(db).CancelAsync(
+            second.Id, new CancelTicketRequest("Wrong shift"), s.Ids.UserId)).IsSuccess);
+        await AssertStockAsync(db, own.White, 8m);
+        var cancelled = await Issues(db).CancelAsync(first.Id, new CancelTicketRequest("Wrong shift"), s.Ids.UserId);
+        Assert.True(cancelled.IsSuccess, cancelled.Message);
+        await AssertStockAsync(db, own.White, 30m);
+        Assert.Equal(30m, (await db.RecycledContainers.AsNoTracking().SingleAsync(c => c.Id == leftover)).RemainingWeight);
     }
 
     /// <summary>
@@ -221,11 +361,11 @@ public class RecycledByColourTests : IAsyncLifetime
         var gone = await FillAsync(db, s, s.Black, 15m);
         var leftAlone = await FillAsync(db, s, s.Green, 10m);
         var emptied = await FillAsync(db, s, s.Green, 8m);
-        // 5 kg of the one that will not be found went out before, and all of the green one.
-        var ticket = await Issues(db).CreateAsync(
-            Take(s, (own.Black, gone.Id, 5m), (s.General, emptied.Id, 8m)), s.Ids.UserId);
+        // All of the second green one went out before.
+        var ticket = await Issues(db).CreateAsync(Take(s, (s.General, emptied.Id)), s.Ids.UserId);
         Assert.True(ticket.IsSuccess, ticket.Message);
-        Assert.True((await Issues(db).CloseAsync(ticket.Value!.Id, s.Ids.UserId)).IsSuccess);
+        Assert.True((await Issues(db).CloseAsync(
+            ticket.Value!.Id, s.Ids.UserId, containers: Left((emptied.Id, 0m)))).IsSuccess);
 
         var count = await OpenStocktakeAsync(db, s);
         var service = Stocktakes(db);
@@ -272,7 +412,7 @@ public class RecycledByColourTests : IAsyncLifetime
         var applied = await service.ApplyAsync(
             count.Id, new ApplyStocktakeRequest([review.Lines.Single(l => l.Code == leftAlone.Barcode).Key]), s.Ids.UserId);
         Assert.True(applied.IsSuccess, applied.Message);
-        Assert.Contains(applied.Value!.Changes, c => c.Kind == "Container" && c.Code == gone.Barcode && c.Was == "10 kg");
+        Assert.Contains(applied.Value!.Changes, c => c.Kind == "Container" && c.Code == gone.Barcode && c.Was == "15 kg");
         db.ChangeTracker.Clear();
         await AssertStockAsync(db, own.White, 66.5m);
         await AssertStockAsync(db, own.Black, 22m);
@@ -338,14 +478,16 @@ public class RecycledByColourTests : IAsyncLifetime
     {
         Setup s;
         int ticketId;
+        int whiteContainerId;
         await using (var db = _fixture.CreateContext())
         {
             s = await SetupAsync(db);
             var white = await FillAsync(db, s, s.White, 30m);
+            whiteContainerId = white.Id;
             await FillAsync(db, s, s.Black, 20m);
             await FillAsync(db, s, s.Green, 10m);
             // Still open as the system is updated.
-            ticketId = (await Issues(db).CreateAsync(Take(s, (s.General, white.Id, 12m)), s.Ids.UserId)).Value!.Id;
+            ticketId = (await Issues(db).CreateAsync(Take(s, (s.General, white.Id)), s.Ids.UserId)).Value!.Id;
 
             // One the factory added by hand already, with loose stock on it.
             var gpps = await db.Materials.AsNoTracking().SingleAsync(m => m.Id == s.Ids.GppsId);
@@ -386,7 +528,7 @@ public class RecycledByColourTests : IAsyncLifetime
         await using var after = _fixture.CreateContext();
         var whiteId = await after.Materials.Where(m => m.Code == "RECYCLE W").Select(m => m.Id).SingleAsync();
         var blackId = await after.Materials.Where(m => m.Code == "RECYCLE").Select(m => m.Id).SingleAsync();
-        await AssertStockAsync(after, whiteId, 18m);
+        await AssertStockAsync(after, whiteId, 0m);
         await AssertStockAsync(after, blackId, 20m);
         await AssertStockAsync(after, s.General, 10m);
 
@@ -405,10 +547,12 @@ public class RecycledByColourTests : IAsyncLifetime
 
         // The ticket from before gives its leftover, and then the rest, back to white.
         var back = await Issues(after).RecordReturnsAsync(
-            ticketId, new RecordReturnsRequest([new ReturnLineRequest(s.General, 2m, ColorId: s.White)]), s.Ids.UserId);
+            ticketId,
+            new RecordReturnsRequest([new ReturnLineRequest(s.General, 0m, Containers: [new ContainerLeftRequest(whiteContainerId, 2m)])]),
+            s.Ids.UserId);
         Assert.True(back.IsSuccess, back.Message);
         Assert.Single(back.Value!.Lines.Single().LeftoverInto!);
-        await AssertStockAsync(after, whiteId, 20m);
+        await AssertStockAsync(after, whiteId, 2m);
         var cancelled = await Issues(after).CancelAsync(ticketId, new CancelTicketRequest("Wrong shift"), s.Ids.UserId);
         Assert.True(cancelled.IsSuccess, cancelled.Message);
         await AssertStockAsync(after, whiteId, 30m);
@@ -495,5 +639,47 @@ public class RecycledByColourTests : IAsyncLifetime
         Assert.All(raw.Where(m => m.Code != "MAT0002"), m => Assert.False(string.IsNullOrWhiteSpace(m.ArabicName)));
         Assert.Equal("White", raw.Single(m => m.Code == "RECYCLE W").RecycledColor!.Name);
         Assert.Equal("Black", raw.Single(m => m.Code == "RECYCLE").RecycledColor!.Name);
+    }
+
+    /// <summary>An issued ticket put right (sections 19.81 and 19.82): containers go on and come off it, each whole.</summary>
+    [Fact]
+    public async Task Putting_a_ticket_right_moves_the_weight_between_its_containers()
+    {
+        await using var db = _fixture.CreateContext();
+        var s = await SetupAsync(db);
+        var own = await OwnMaterialsAsync(db, s);
+        var first = await FillAsync(db, s, s.White, 30m);
+        var second = await FillAsync(db, s, s.White, 10m);
+        var ticket = (await Issues(db).CreateAsync(Take(s, (own.White, first.Id)), s.Ids.UserId)).Value!;
+
+        Task<Result<IssueTicketDto>> Edit(params int[] containers) =>
+            Issues(db).EditAsync(
+                ticket.Id,
+                new EditTicketRequest(null, [new EditTicketLineRequest(
+                    own.White, 0m, Containers: containers.Select(c => new ContainerDrawRequest(c)).ToList())]),
+                s.Ids.UserId);
+
+        // The second was forgotten.
+        var more = await Edit(first.Id, second.Id);
+        Assert.True(more.IsSuccess, more.Message);
+        Assert.Equal(40m, more.Value!.Lines.Single().IssuedQuantity);
+        await AssertStockAsync(db, own.White, 0m);
+
+        // It was the second container all along: the first is full again.
+        var other = await Edit(second.Id);
+        Assert.True(other.IsSuccess, other.Message);
+        Assert.Equal(second.Id, other.Value!.Lines.Single().TakenFrom!.Single().ContainerId);
+        Assert.Equal(30m, (await db.RecycledContainers.AsNoTracking().SingleAsync(c => c.Id == first.Id)).RemainingWeight);
+        await AssertStockAsync(db, own.White, 30m);
+
+        // Weighed back in, it was used from: it stays on the ticket.
+        Assert.True((await Issues(db).RecordReturnsAsync(
+            ticket.Id,
+            new RecordReturnsRequest(
+                [new ReturnLineRequest(own.White, 0m, Containers: [new ContainerLeftRequest(second.Id, 4m)])]),
+            s.Ids.UserId)).IsSuccess);
+        Assert.Equal("issue.containerBackCannotGo", (await Edit(first.Id)).MessageCode);
+        db.ChangeTracker.Clear();
+        await AssertStockAsync(db, own.White, 34m);
     }
 }

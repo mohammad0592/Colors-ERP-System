@@ -43,6 +43,12 @@ export interface RecycledContainerDto {
   stocktakeNumber: number | null;
   /** What stocktakes have added to it, or taken off, in kg. */
   stocktakeChange: number;
+  /** Out at the extruder on this ticket, not yet weighed back in (section 19.82). */
+  outOnTicket: number | null;
+  /** The code its leftover was given: this label is finished with. */
+  relabelledAs: string | null;
+  /** A leftover's container before: the code it went out under. */
+  cameFrom: string | null;
 }
 
 /** The form for one line of a shift, with the containers it has filled so far. */

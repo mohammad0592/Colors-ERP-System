@@ -50,6 +50,15 @@ public class MaterialIssueTicket
     /// </summary>
     public string? CancellationReason { get; set; }
 
+    /// <summary>
+    /// The last time a figure on it was put right after it was issued, and by whom
+    /// (section 19.81). Shown on the ticket: its figures are the waste control, so one that
+    /// is not what was first written down says so.
+    /// </summary>
+    public int? EditedByUserId { get; set; }
+
+    public DateTimeOffset? EditedAt { get; set; }
+
     public List<MaterialIssueTicketLine> Lines { get; set; } = [];
 
     /// <summary>

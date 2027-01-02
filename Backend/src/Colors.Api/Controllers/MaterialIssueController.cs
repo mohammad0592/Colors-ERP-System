@@ -5,6 +5,7 @@ using Colors.Application.Features.MaterialIssue;
 using Colors.Domain.Constants;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 
 namespace Colors.Api.Controllers;
 
@@ -117,6 +118,17 @@ public class MaterialIssueController(IMaterialIssueService tickets) : ApiControl
             await tickets.RecordReturnsAsync(id, request, CurrentUserId(), Scope(), cancellationToken));
     }
 
+    /// <summary>Puts the figures of an issued ticket right (section 19.81).</summary>
+    [HttpPut("{id:int}")]
+    [Authorize(Roles = CanIssue)]
+    public async Task<IActionResult> Edit(
+        int id,
+        [FromBody] EditTicketRequest request,
+        CancellationToken cancellationToken)
+    {
+        return ToResponse(await tickets.EditAsync(id, request, CurrentUserId(), Scope(), cancellationToken));
+    }
+
     /// <summary>
     /// Cancels an open ticket issued by mistake; what is still out goes back (section 19.27).
     /// </summary>
@@ -130,12 +142,18 @@ public class MaterialIssueController(IMaterialIssueService tickets) : ApiControl
         return ToResponse(await tickets.CancelAsync(id, request, CurrentUserId(), Scope(), cancellationToken));
     }
 
-    /// <summary>Closes the ticket. Whatever has not come back counts as used.</summary>
+    /// <summary>
+    /// Closes the ticket. Whatever has not come back counts as used; what is left in each
+    /// recycled container still out is said here (section 19.82).
+    /// </summary>
     [HttpPost("{id:int}/close")]
     [Authorize(Roles = CanIssue)]
-    public async Task<IActionResult> Close(int id, CancellationToken cancellationToken)
+    public async Task<IActionResult> Close(
+        int id,
+        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] CloseTicketRequest? request,
+        CancellationToken cancellationToken)
     {
-        return ToResponse(await tickets.CloseAsync(id, CurrentUserId(), Scope(), cancellationToken));
+        return ToResponse(await tickets.CloseAsync(id, CurrentUserId(), Scope(), cancellationToken, request));
     }
 
     /// <summary>Who is acting. From the token, never from the body.</summary>

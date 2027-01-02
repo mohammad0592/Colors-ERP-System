@@ -5,6 +5,7 @@ import { StatusBadge } from '../../components/ui/StatusBadge';
 import { useTranslation } from '../../hooks/useTranslation';
 import { formatDate, formatMoment } from '../shifts/shiftFormat';
 import type { RecycledContainerDto } from './api';
+import { whereItIs } from './whereItIs';
 
 /**
  * Containers as a table: code, colour, what went in and what is left, and the actions —
@@ -50,10 +51,15 @@ export function ContainerTable({
               <span className="font-semibold text-ink">{c.barcode}</span>
             )}
             {c.isLeftover && (
-              <span className="ms-2 font-sans">
+              <span className="mt-1 block font-sans">
                 <StatusBadge tone="neutral">
                   {t('recycler.leftoverOf')} {c.ticketNumber}
                 </StatusBadge>
+              </span>
+            )}
+            {c.cameFrom !== null && (
+              <span className="block text-xs text-ink-muted">
+                <span className="font-sans">{t('recycler.was')}</span> {c.cameFrom}
               </span>
             )}
           </Cell>
@@ -62,11 +68,15 @@ export function ContainerTable({
             <span className="font-semibold text-ink">{c.weight}</span> kg
           </Cell>
           <Cell end label={t('recycler.left')}>
-            {c.barcode === null
-              ? '—'
-              : c.isEmpty
-                ? t('recycler.empty')
-                : `${String(c.remainingWeight)} kg`}
+            {c.barcode === null ? (
+              '—'
+            ) : c.isEmpty ? (
+              <span className="inline-block max-w-32 whitespace-normal">
+                {whereItIs(c, t)}
+              </span>
+            ) : (
+              `${String(c.remainingWeight)} kg`
+            )}
           </Cell>
           <Cell
             label={showShift ? t('term.shift') : t('field.when')}
@@ -100,18 +110,22 @@ export function ContainerTable({
           <Cell wide>
             {c.barcode !== null && (
               <span className="flex items-center justify-end gap-1">
-                <RowButton
-                  icon="print"
-                  label={t('recycler.label')}
-                  name={`${t('recycler.label')} — ${c.barcode}`}
-                  onClick={() => {
-                    onPrint(c);
-                  }}
-                />
+                {/* A used-up container's label, or one that has been replaced, is not
+                    wanted on anything again (section 19.82). */}
+                {(!c.isEmpty || c.outOnTicket !== null) && (
+                  <RowButton
+                    icon="print"
+                    label={t('recycler.label')}
+                    name={`${t('recycler.label')} — ${c.barcode}`}
+                    onClick={() => {
+                      onPrint(c);
+                    }}
+                  />
+                )}
                 <RowMenu
                   label={`${t('inventory.actions')} — ${c.barcode}`}
                   actions={
-                    canCorrect
+                    canCorrect && c.outOnTicket === null && c.relabelledAs === null
                       ? [
                           {
                             label: t('recycler.correct'),

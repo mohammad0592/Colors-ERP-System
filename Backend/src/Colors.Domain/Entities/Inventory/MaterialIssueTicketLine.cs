@@ -54,4 +54,30 @@ public class MaterialIssueTicketLine
     /// for every other material, which leaves the store as one weighed pile.
     /// </summary>
     public List<RecycledContainerDraw> Draws { get; set; } = [];
+
+    /// <summary>
+    /// Puts the figures right after the ticket was issued (section 19.81), and says what that
+    /// gives back to the store: above zero when less was used than the ticket said, below
+    /// when more was. One figure out of the two weighings, so that 100 out corrected to 120
+    /// with 20 more back moves nothing — a store holding less than 20 is not in the way.
+    /// </summary>
+    public decimal Correct(TicketFigures issued, TicketFigures returned)
+    {
+        var usedBefore = NetUsed;
+
+        IssuedQuantity = issued.Quantity;
+        IssuedCount = issued.Count;
+        IssuedWeight = issued.Weight;
+        ReturnedQuantity = returned.Quantity;
+        ReturnedCount = returned.Count;
+        ReturnedWeight = returned.Weight;
+
+        return usedBefore - NetUsed;
+    }
 }
+
+/// <summary>
+/// One end of a ticket line: what the store moves by, and packing's count and weight
+/// (section 19.39), which are empty on raw material.
+/// </summary>
+public sealed record TicketFigures(decimal Quantity, decimal? Count = null, decimal? Weight = null);

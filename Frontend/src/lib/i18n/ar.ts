@@ -1121,14 +1121,10 @@ export const ar: Record<TranslationKey, string> = {
   'refusal.issue.notFromContainers': '{0} لا تُؤخذ من حاويات.',
   'refusal.issue.containerTwice':
     'تُمسح الحاوية مرة واحدة. غيّر الكمية المأخوذة منها بدلاً من ذلك.',
-  'refusal.issue.containerWeight': 'اذكر الكمية المأخوذة من كل حاوية.',
   'refusal.issue.unknownContainer':
     'إحدى الحاويات الممسوحة ليست حاوية مواد معاد تدويرها.',
-  'refusal.issue.containerHoldsOnly': 'الحاوية {0} فيها {1} كغ فقط.',
   'refusal.issue.containerEmptied':
-    'إحدى الحاويات الممسوحة لم تعد تحوي هذه الكمية. امسحها مرة أخرى.',
-  'refusal.issue.leftoverColour':
-    'اختر لون المواد المعاد تدويرها العائدة. تدخل حاوية جديدة.',
+    'أخذ شخص آخر إحدى حاويات هذه التذكرة أو غيّرها للتو. امسحها مرة أخرى.',
   'refusal.inventory.recycledFromRecycler':
     '{0} تأتي من آلة إعادة التدوير، في حاويات بملصقات. سجّلها في شاشة إعادة التدوير.',
   'refusal.inventory.recycledByContainer':
@@ -1302,10 +1298,8 @@ export const ar: Record<TranslationKey, string> = {
     'هذه الحاوية على التذكرة بالفعل. غيّر الكمية المأخوذة منها بدلاً من ذلك.',
   'issue.containerEmpty': 'هذه الحاوية فارغة.',
   'issue.inIt': 'فيها',
-  'issue.takeFrom': 'خذ من',
   'issue.removeContainer': 'أزلها من التذكرة',
   'issue.takenAltogether': 'المأخوذ إجمالاً',
-  'issue.leftoverColour': 'لون المتبقي من',
   'issue.leftoverInto': 'المتبقي في',
   'issue.packingMeasureHint':
     'لكل مادة رقمها الإلزامي: الوزن للأكياس، والعدد لغيرها. أدخل الآخر أيضاً إن توفر — يُحفظ بجانبه.',
@@ -1573,7 +1567,6 @@ export const ar: Record<TranslationKey, string> = {
     'الرقم {0} يعود إلى {1}، وهو محذوف. اعرض المحذوفين لاستعادته.',
   'issue.containerScanUnder': 'مادة أخرى. امسحها تحت',
   'refusal.issue.containerOtherMaterial': 'الحاوية {0} هي {1} وليست {2}. امسحها تحت {1}.',
-  'refusal.issue.leftoverOwnColour': '{0} تعود بلونها نفسه. اختر ذلك اللون.',
   'reports.deported': 'مُرحَّل',
   'reports.notDeported': 'غير مُرحَّل',
   'reports.notFinished': 'لم ينتهِ بعد',
@@ -1790,4 +1783,44 @@ export const ar: Record<TranslationKey, string> = {
   'refusal.extruderSetup.recipeFirst': 'اختر الوصفة أولاً، ثم إعدادها.',
   'refusal.extruderSetup.presetOfAnotherRecipe': 'اختر أحد إعدادات {0}.',
   'refusal.extruderSetup.lineMakesNoRolls': '{0} لا ينتج رولات. اختر خط البثق.',
+  'issue.editTicket': 'تعديل التذكرة',
+  'issue.editExplain': 'اكتب ما كان يجب أن يُسجَّل. يُصحَّح المخزن بالفرق.',
+  'issue.editedBy': 'عدّلها',
+  'issue.countOut': 'العدد الصادر',
+  'issue.weightOut': 'الوزن الصادر',
+  'issue.backInItsContainer': 'في حاويته الخاصة',
+  'refusal.issue.notOnTicket': 'هذه المادة ليست على التذكرة.',
+  'refusal.issue.backInContainer': 'المرتجع من {0} في حاوية خاصة به، ولا يُعدَّل من هنا.',
+  'refusal.issue.backAboveOut': '{0}: لا يمكن أن يزيد المرتجع عن الصادر.',
+  'recycler.outOnTicket': 'خارجة على التذكرة',
+  'recycler.nowLabelled': 'ملصق جديد',
+  'recycler.was': 'كانت',
+  'issue.left': 'المتبقي فيها',
+  'issue.leftIn': 'المتبقي في',
+  'issue.stillOut': 'ما زالت خارجة',
+  'issue.cameBackEmpty': 'عادت فارغة',
+  'issue.weighedBack': 'وُزنت عند العودة',
+  'issue.zeroIfEmpty': '0 إن فرغت',
+  'issue.sayWhatIsLeft': 'زِن أولاً ما تبقّى في كل حاوية واكتبه. اكتب 0 إن كانت فارغة:',
+  'issue.getsNewLabel': 'تأخذ ملصقاً جديداً',
+  'issue.recordedToo': 'يُسجَّل أيضاً ما كُتب أنه عاد.',
+  'issue.newLabelHint':
+    'الحاوية التي بقي فيها شيء تأخذ رمزاً جديداً وملصقاً جديداً بوزنها الجديد. ألصقه فوق القديم الذي يتوقف عن العمل.',
+  'trace.cameFrom': 'جاءت من',
+  'refusal.recycler.relabelled': 'للحاوية {0} ملصق جديد، {1}. استخدمه.',
+  'refusal.recycler.outOnTicket':
+    'الحاوية {0} خارجة على التذكرة {1}. زِنها هناك عند عودتها أولاً.',
+  'refusal.recycler.usedUp': 'استُهلك كل ما في الحاوية {0}. لا يمكن تغيير وزنها الآن.',
+  'refusal.recycler.leftMoreThanOut':
+    'خرج في هذه الحاوية {0} كغ فقط. لا يمكن أن يتبقّى فيها أكثر.',
+  'refusal.issue.containerIsEmpty': 'الحاوية {0} فارغة.',
+  'refusal.issue.sayWhatIsLeft': 'اذكر ما تبقّى في كل حاوية مواد معاد تدويرها عادت.',
+  'refusal.issue.sayWhatIsLeftIn': 'اذكر ما تبقّى في الحاوية {0}. اكتب 0 إن كانت فارغة.',
+  'refusal.issue.containerNotOnTicket': 'الحاوية {0} ليست على هذه التذكرة.',
+  'refusal.issue.containerAlreadyBack': 'وُزنت الحاوية {0} عند عودتها من قبل.',
+  'refusal.issue.leftMoreThanOut': 'لا يمكن أن يتبقّى في الحاوية {0} أكثر مما خرج فيها.',
+  'refusal.issue.containerBackCannotGo':
+    'وُزنت الحاوية {0} عند عودتها. لا يمكن إزالتها من التذكرة.',
+  'refusal.issue.leftoverGoneOut':
+    'ما تبقّى موجود في الحاوية {0}، وقد خرجت مجدداً. لا يمكن إلغاء هذه التذكرة.',
 };

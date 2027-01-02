@@ -52,6 +52,7 @@ public class RecycleShiftReportService(ColorsDbContext db) : IRecycleShiftReport
             .ThenBy(c => c.Id)
             .ToListAsync(cancellationToken);
         var codes = await ContainerLabels.CodesAsync(db, containers.Select(c => c.Id), cancellationToken);
+        var still = await ContainerTrail.StillInAsync(db, containers, cancellationToken);
 
         var userIds = containers.Select(c => c.RecordedByUserId)
             .Concat(line.Workers.Select(w => w.UserId).OfType<int>())
@@ -92,7 +93,7 @@ public class RecycleShiftReportService(ColorsDbContext db) : IRecycleShiftReport
                     codes.GetValueOrDefault(c.Id, string.Empty),
                     c.Color?.Name,
                     c.Weight,
-                    c.ColorId is null ? null : c.RemainingWeight,
+                    c.ColorId is null ? null : still[c.Id],
                     c.RecordedAt,
                     NameOf(c.RecordedByUserId),
                     c.Notes))

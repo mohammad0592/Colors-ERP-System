@@ -449,9 +449,27 @@ public class RecycledContainerDrawConfiguration : IEntityTypeConfiguration<Recyc
     public void Configure(EntityTypeBuilder<RecycledContainerDraw> builder)
     {
         builder.ToTable("RecycledContainerDraws", t =>
-            t.HasCheckConstraint("ck_recycled_container_draws_weight_positive", "\"Weight\" > 0"));
+        {
+            t.HasCheckConstraint("ck_recycled_container_draws_weight_positive", "\"Weight\" > 0");
+
+            // No more left in it than went out in it (section 19.82).
+            t.HasCheckConstraint(
+                "ck_recycled_container_draws_returned",
+                "\"ReturnedWeight\" IS NULL OR (\"ReturnedWeight\" >= 0 AND \"ReturnedWeight\" <= \"Weight\")");
+        });
 
         builder.Property(e => e.Weight).HasPrecision(18, 3);
+        builder.Property(e => e.ReturnedWeight).HasPrecision(18, 3);
+
+        // One container's leftover is one new label: two tablets weighing it in cannot make two.
+        builder.HasIndex(e => e.LeftoverContainerId)
+            .IsUnique()
+            .HasDatabaseName("ux_recycled_container_draws_leftover");
+
+        builder.HasOne(e => e.LeftoverContainer)
+            .WithMany()
+            .HasForeignKey(e => e.LeftoverContainerId)
+            .OnDelete(DeleteBehavior.Restrict);
 
         // A container is scanned once a ticket: taking more from it is one figure, not two.
         builder.HasIndex(e => new { e.TicketLineId, e.ContainerId })

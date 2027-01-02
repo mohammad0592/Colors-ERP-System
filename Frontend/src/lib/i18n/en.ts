@@ -1147,14 +1147,10 @@ export const en = {
   'refusal.issue.notFromContainers': '{0} is not taken from containers.',
   'refusal.issue.containerTwice':
     'A container is scanned once. Change how much is taken from it instead.',
-  'refusal.issue.containerWeight': 'Say how much is taken from each container.',
   'refusal.issue.unknownContainer':
     'A container scanned is not a container of recycled material.',
-  'refusal.issue.containerHoldsOnly': 'Container {0} holds only {1} kg.',
   'refusal.issue.containerEmptied':
-    'A container scanned no longer holds that much. Scan it again.',
-  'refusal.issue.leftoverColour':
-    'Choose the colour of the recycled material coming back. It goes into a new container.',
+    'A container on this ticket was just taken or changed by somebody else. Scan it again.',
   'refusal.inventory.recycledFromRecycler':
     '{0} comes from the recycler, in labelled containers. Record it on the Recycler screen.',
   'refusal.inventory.recycledByContainer':
@@ -1343,10 +1339,8 @@ export const en = {
     'this container is already on the ticket. Change how much is taken from it instead.',
   'issue.containerEmpty': 'this container is empty.',
   'issue.inIt': 'in it',
-  'issue.takeFrom': 'Take from',
   'issue.removeContainer': 'Take off the ticket',
   'issue.takenAltogether': 'Taken altogether',
-  'issue.leftoverColour': 'Colour of the leftover of',
   'issue.leftoverInto': 'leftover in',
   'issue.packingMeasureHint':
     'Each needs its required figure: the weight for bags, the count for the rest. Give the other too — it is kept beside it.',
@@ -1621,8 +1615,6 @@ export const en = {
   'issue.containerScanUnder': 'is another material. Scan it under',
   'refusal.issue.containerOtherMaterial':
     'Container {0} is {1}, not {2}. Scan it under {1}.',
-  'refusal.issue.leftoverOwnColour':
-    '{0} comes back as its own colour. Choose that colour.',
   'reports.deported': 'Deported',
   'reports.notDeported': 'Not deported',
   'reports.notFinished': 'Not finished yet',
@@ -1850,6 +1842,53 @@ export const en = {
     'Choose one of the settings presets of {0}.',
   'refusal.extruderSetup.lineMakesNoRolls':
     '{0} does not make rolls. Choose the extruder line.',
+  'issue.editTicket': 'Edit ticket',
+  'issue.editExplain':
+    'Type what it should have said. The store is put right by the difference.',
+  'issue.editedBy': 'edited by',
+  'issue.countOut': 'Count out',
+  'issue.weightOut': 'Kg out',
+  'issue.backInItsContainer': 'in its own container',
+  'refusal.issue.notOnTicket': 'This material is not on the ticket.',
+  'refusal.issue.backInContainer':
+    'What came back of {0} is in a container of its own. It is not changed here.',
+  'refusal.issue.backAboveOut': '{0}: more cannot have come back than went out.',
+  'recycler.outOnTicket': 'Out on ticket',
+  'recycler.nowLabelled': 'New label',
+  'recycler.was': 'was',
+  'issue.left': 'Left in it',
+  'issue.leftIn': 'Left in',
+  'issue.stillOut': 'still out',
+  'issue.cameBackEmpty': 'came back empty',
+  'issue.weighedBack': 'weighed back in',
+  'issue.zeroIfEmpty': '0 if empty',
+  'issue.sayWhatIsLeft':
+    'Weigh what is left in each container first, and type it. Type 0 if it is empty:',
+  'issue.getsNewLabel': 'gets a new label',
+  'issue.recordedToo': 'What is typed as come back is recorded too.',
+  'issue.newLabelHint':
+    'A container with something left gets a new code and a new label with its new weight. Stick it over the old one, which stops working.',
+  'trace.cameFrom': 'Came from',
+  'refusal.recycler.relabelled': 'Container {0} has a new label, {1}. Use that one.',
+  'refusal.recycler.outOnTicket':
+    'Container {0} is out on ticket {1}. Weigh it back in there first.',
+  'refusal.recycler.usedUp':
+    'Everything in container {0} has been used. Its weight cannot change now.',
+  'refusal.recycler.leftMoreThanOut':
+    'Only {0} kg went out in this container. More cannot have been left in it.',
+  'refusal.issue.containerIsEmpty': 'Container {0} is empty.',
+  'refusal.issue.sayWhatIsLeft':
+    'Say what is left in each container of recycled material that came back.',
+  'refusal.issue.sayWhatIsLeftIn':
+    'Say what is left in container {0}. Type 0 if it is empty.',
+  'refusal.issue.containerNotOnTicket': 'Container {0} is not on this ticket.',
+  'refusal.issue.containerAlreadyBack': 'Container {0} has already been weighed back in.',
+  'refusal.issue.leftMoreThanOut':
+    'Container {0} cannot have more left in it than went out in it.',
+  'refusal.issue.containerBackCannotGo':
+    'Container {0} has already been weighed back in. It cannot be taken off the ticket.',
+  'refusal.issue.leftoverGoneOut':
+    'What was left is in container {0}, which has gone out again since. This ticket cannot be cancelled.',
 } as const;
 
 /** Every key the screens may ask for. */

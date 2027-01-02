@@ -685,4 +685,85 @@ public class MaterialIssueTests(DatabaseFixture fixture)
         Assert.Equal(2, seen.Items.Count);
         Assert.DoesNotContain(seen.Items, t => t.Id == storekeeper.Value!.Id);
     }
+
+    [Fact]
+    public async Task An_issued_ticket_is_put_right_and_the_store_moves_by_the_difference()
+    {
+        await using var db = fixture.CreateContext();
+        var ids = await FactoryData.CreateAsync(db, "EDT1");
+        await StockUp(db, ids.GppsId, ids.UserId, 1000);
+        await StockUp(db, ids.TalcId, ids.UserId, 50);
+        var service = NewService(db);
+        var ticket = (await service.CreateAsync(
+            new CreateIssueTicketRequest(ids.ShiftLineId, null,
+                [new IssueLineRequest(ids.GppsId, 400), new IssueLineRequest(ids.TalcId, 20)]),
+            ids.UserId)).Value!;
+        await service.RecordReturnsAsync(
+            ticket.Id, new RecordReturnsRequest([new ReturnLineRequest(ids.GppsId, 100)]), ids.UserId);
+
+        // 440 went out, not 400. What came back was not said, so it stays as it was.
+        var edited = await service.EditAsync(
+            ticket.Id,
+            new EditTicketRequest("second mix", [new EditTicketLineRequest(ids.GppsId, 440)]),
+            ids.UserId);
+
+        Assert.True(edited.IsSuccess, edited.Message);
+        var line = edited.Value!.Lines.Single(l => l.MaterialId == ids.GppsId);
+        Assert.Equal((440m, 100m, 340m), (line.IssuedQuantity, line.ReturnedQuantity, line.NetUsed));
+        Assert.Equal(20m, edited.Value.Lines.Single(l => l.MaterialId == ids.TalcId).IssuedQuantity);
+        Assert.Equal("second mix", edited.Value.Notes);
+        Assert.NotNull(edited.Value.EditedByName);
+        Assert.Equal(660m, await Balance(db, ids.GppsId));
+        Assert.Equal(30m, await Balance(db, ids.TalcId));
+
+        // And 10 came back, not 100.
+        await service.EditAsync(
+            ticket.Id,
+            new EditTicketRequest(null,
+                [new EditTicketLineRequest(ids.GppsId, 440, Back: new TicketBackRequest(10))]),
+            ids.UserId);
+        Assert.Equal(570m, await Balance(db, ids.GppsId));
+
+        // The ledger still adds up to the balance, and says which ticket moved it.
+        var movements = await db.MaterialInventoryMovements
+            .Include(m => m.MovementType)
+            .Where(m => m.MaterialId == ids.GppsId)
+            .ToListAsync();
+        Assert.Equal(570m, movements.Sum(m => m.Quantity * m.MovementType.Direction));
+        Assert.Equal(2, movements.Count(m => m.IssueTicketId == ticket.Id && m.Notes!.Contains("corrected")));
+    }
+
+    [Fact]
+    public async Task A_ticket_is_not_put_right_beyond_the_store_below_what_came_back_or_once_closed()
+    {
+        await using var db = fixture.CreateContext();
+        var ids = await FactoryData.CreateAsync(db, "EDT2");
+        await StockUp(db, ids.GppsId, ids.UserId, 500);
+        var service = NewService(db);
+        var ticket = (await service.CreateAsync(
+            new CreateIssueTicketRequest(ids.ShiftLineId, null, [new IssueLineRequest(ids.GppsId, 400)]),
+            ids.UserId)).Value!;
+        await service.RecordReturnsAsync(
+            ticket.Id, new RecordReturnsRequest([new ReturnLineRequest(ids.GppsId, 50)]), ids.UserId);
+
+        Task<Colors.Application.Common.Models.Result<IssueTicketDto>> Edit(int material, decimal quantity) =>
+            service.EditAsync(
+                ticket.Id, new EditTicketRequest(null, [new EditTicketLineRequest(material, quantity)]), ids.UserId);
+
+        // The store holds 150 more, not 200.
+        var tooMuch = await Edit(ids.GppsId, 600);
+        Assert.Contains("not enough", tooMuch.Message!, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("issue.backAboveOut", (await Edit(ids.GppsId, 40)).MessageCode);
+        Assert.Equal("issue.lineNeedsWeight", (await Edit(ids.GppsId, 0)).MessageCode);
+        Assert.Equal("issue.notOnTicket", (await Edit(ids.TalcId, 5)).MessageCode);
+
+        await using (var fresh = fixture.CreateContext())
+        {
+            Assert.Equal(150m, await Balance(fresh, ids.GppsId));
+            Assert.Equal(400m, (await fresh.MaterialIssueTicketLines.SingleAsync(l => l.TicketId == ticket.Id)).IssuedQuantity);
+        }
+
+        await service.CloseAsync(ticket.Id, ids.UserId);
+        Assert.Equal("issue.ticketClosed", (await Edit(ids.GppsId, 390)).MessageCode);
+    }
 }

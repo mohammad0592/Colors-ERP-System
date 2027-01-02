@@ -200,6 +200,10 @@ export interface TraceContainerDrawDto {
   weight: number;
   /** Open, Closed or Cancelled — a cancelled ticket put its material back. */
   ticketStatus: string;
+  /** What was left in it: zero when empty, null while out or where nobody was asked (19.82). */
+  returnedWeight: number | null;
+  /** The code of the new label that got. */
+  leftoverBarcode: string | null;
 }
 
 export const traceApi = {

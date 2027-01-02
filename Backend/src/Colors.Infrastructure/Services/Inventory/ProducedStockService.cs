@@ -3,6 +3,7 @@ using Colors.Application.Features.Inventory;
 using Colors.Domain.Common;
 using Colors.Domain.Enums;
 using Colors.Infrastructure.Persistence;
+using Colors.Infrastructure.Services.Recycler;
 using Colors.Infrastructure.Services.MasterData;
 using Colors.Infrastructure.Services.ShiftSchedule;
 using Microsoft.EntityFrameworkCore;
@@ -530,8 +531,8 @@ public partial class ProducedStockService(ColorsDbContext db, FactoryClock clock
     /// <summary>
     /// A container of recycled material (section 19.48): its code, the colour in the
     /// largest letters — what a man choosing a container looks for — what is in it, and
-    /// the shift and day it was filled. Drawn when printed, so a container partly issued
-    /// and given a new label shows what is left in it.
+    /// the shift and day it was filled. Drawn when printed, so one whose weight was put right
+    /// since shows the right one.
     /// </summary>
     private async Task<Result<BarcodeLabelDto>> ContainerLabelAsync(
         string barcode,
@@ -548,6 +549,22 @@ public partial class ProducedStockService(ColorsDbContext db, FactoryClock clock
         if (container is null)
         {
             return Gone(barcode);
+        }
+
+        // A label whose container has a new one (section 19.82) is not printed again: stuck back
+        // on, it would say a weight that is not in there, and be refused wherever it is scanned.
+        if (container.RemainingWeight <= 0)
+        {
+            var trail = await ContainerTrail.ReadAsync(db, [container.Id], cancellationToken);
+            if (trail.GetValueOrDefault(container.Id) is { RelabelledAs: { } now })
+            {
+                return Result<BarcodeLabelDto>.Failure(
+                    ErrorCode.ValidationFailed,
+                    $"Container {barcode} has a new label, {now}. Use that one.",
+                    "recycler.relabelled",
+                    barcode,
+                    now);
+            }
         }
 
         // One a stocktake gave its label belongs to no shift (section 19.75): the label then

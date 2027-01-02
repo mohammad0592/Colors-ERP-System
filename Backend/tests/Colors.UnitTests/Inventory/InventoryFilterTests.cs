@@ -3,6 +3,7 @@ using System.Data.Common;
 using Colors.Application.Common.Models;
 using Colors.Application.Features.Inventory;
 using Colors.Application.Features.Recycler;
+using Colors.Domain.Entities.Production;
 using Colors.Infrastructure.Persistence;
 using Colors.Infrastructure.Services.Inventory;
 using Colors.Infrastructure.Services.Recycler;
@@ -112,6 +113,20 @@ public class InventoryFilterTests
         await service.GetContainersAsync(new RecycledContainerFilter(true, 3, "C01", First, Last));
 
         Assert.Contains(asked.Commands, sql => sql.Contains("ProductionDate", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Where_a_container_has_been_is_asked_in_sql()
+    {
+        var asked = new Asked();
+        await using var db = asked.Context();
+
+        Assert.Empty(await ContainerTrail.ReadAsync(db, [1, 2], default));
+        var still = await ContainerTrail.StillInAsync(
+            db, [new RecycledContainer { Id = 1, RemainingWeight = 4m }], default);
+        Assert.Equal(4m, still[1]);
+
+        Assert.Contains(asked.Commands, sql => sql.Contains("LeftoverContainerId", StringComparison.Ordinal));
     }
 
     [Fact]

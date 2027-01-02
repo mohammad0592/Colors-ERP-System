@@ -35,6 +35,7 @@ const things: Record<string, string> = {
   BagPalletAssignment: 'a bag on a pallet',
   WoodenPallet: 'a pallet',
   MaterialIssueTicket: 'an issue ticket',
+  MaterialIssueTicketLine: 'the figures of a material on an issue ticket',
 };
 
 /** What was done to it. */
@@ -64,6 +65,7 @@ const refusals: Record<string, string> = {
   'Recycler.UpdateContainer': 'Correcting a container of recycled material',
   'MaterialIssue.Create': 'Issuing material',
   'MaterialIssue.RecordReturns': 'Weighing material back in',
+  'MaterialIssue.Edit': 'Putting an issue ticket right',
   'MaterialIssue.Close': 'Closing an issue ticket',
   'ShiftReports.Open': 'Opening a shift',
   'ShiftReports.Close': 'Closing a shift',
@@ -134,7 +136,10 @@ export const filterableThings: { value: string; label: string }[] = [
     label: 'The recycler and its containers',
   },
   { value: 'ShiftReport,ShiftReportDto', label: 'Shifts' },
-  { value: 'MaterialIssueTicket,IssueTicketDto', label: 'Issue tickets' },
+  {
+    value: 'MaterialIssueTicket,MaterialIssueTicketLine,IssueTicketDto',
+    label: 'Issue tickets',
+  },
   { value: 'MaterialStockDto', label: 'Stock figures' },
   {
     value: 'RecipeFamily,RecipeVersion,RecipeIngredient,RecipeFamilyDto,RecipeVersionDto',

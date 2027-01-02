@@ -1831,7 +1831,7 @@ The operators do **not** get this screen. Each of them gets a small screen showi
 
 ## 19. The next round
 
-Eighty changes, from watching the factory use the system. They are written here rather
+Eighty-two changes, from watching the factory use the system. They are written here rather
 than kept in a message so none of them is lost, and so the decisions behind them are
 recorded next to the rules they change.
 
@@ -2650,7 +2650,8 @@ been used — the store cannot give back what it no longer holds.
 **A wrong issue ticket cancelled** (storekeeper, administrator — the supervisor too until 19.31), while it is open.
 Everything on it that has not come back is returned to the store, so the ticket used nothing
 and every report reading it says so. A closed ticket is not cancelled: its material has been
-counted as used, and a mistake there is corrected by adjusting the store.
+counted as used, and a mistake there is corrected by adjusting the store. Where only a figure is
+wrong, the ticket is edited instead (19.81).
 
 ### 19.28 A label for each kind
 
@@ -3247,6 +3248,9 @@ and where it stands, and what is left in them together is always that figure. In
 a new **Recycled material** tab: how much of each colour is in the store and in how many
 containers, and the containers themselves — searched by code or colour, a colour pressed to
 see only its own, empty ones shown on request.
+
+*Issuing and leftovers, the next two paragraphs, work differently since 19.82: a container goes
+out whole, and what is left in it gets a new label.*
 
 **Issued by scanning.** On a raw-material ticket, recycled material is taken from its
 containers: each one is scanned, or its code typed. The whole container is taken unless a
@@ -4261,6 +4265,75 @@ numbers of the rolls made under it. Shifts worked before this show their one set
 **Still to answer:** the unit of each figure, as in 19.74.
 
 **Tables added:** `ExtruderPresets`, `ExtruderSetups`. **Columns added:** `Rolls.ExtruderSetupId`.
+
+### 19.81 The figures of an issued ticket, put right
+
+**Built.** An issued ticket has an **Edit** button. A weight typed wrong used to mean cancelling the
+whole ticket and issuing it again, under another number than the paper one.
+
+It opens the ticket's own table with its figures in boxes: **what went out** and **what came back**
+of each material — by weight, or packing by its count and its weight (19.39) — and the note. Saved,
+**the store moves by the difference**, in the same step: 100 kg corrected to 80 puts 20 kg back.
+
+- **Open tickets only**, as for cancelling (19.27): a closed one is in its shift's figures. Whoever
+  may issue a ticket may edit it — each storekeeper his own kind, an operator his own line (19.60).
+- **Refused**, with nothing moved: more out than the store holds, more back than out, or nothing
+  out. A material issued by mistake is not taken off; typing all of it as back leaves nothing used.
+- **Recycled material** is changed by its containers, each whole (19.82): one taken off or another
+  scanned. What came back of it is in a container with its own label, so it is put right there.
+- **Only what was changed is sent**, so a leftover weighed in on another tablet meanwhile is kept.
+
+**It leaves a trace.** The ticket says who edited it last and when. The store's movements show the
+difference, with the figures before and after, and the audit log has each figure as it was and as
+it became.
+
+**Columns added:** `MaterialIssueTickets.EditedByUserId`, `EditedAt`.
+
+### 19.82 A recycled container goes out whole, and comes back with a new label
+
+**Built.** Recycled material is handled by its containers from end to end. Before, part of a
+container could be issued by typing a weight, and nobody was asked what came back in it, so a
+container half full could stand on the floor with a label saying 30 kg and a system saying empty.
+
+**Going out.** A container is scanned and **goes out whole**: everything that is in it as the ticket
+is issued. No weight is typed. Until it comes back it is *out on ticket N* — in the recycled stock,
+on a scan and in a trace — and no other ticket can take it.
+
+**Coming back.** The ticket lists its containers, and each is asked **what is left in it**; 0 says it
+is empty. They can be weighed back one at a time while the ticket is open. **The ticket is not closed
+until every one has been answered for**, and the ones forgotten are named.
+
+- **Empty**, the container is finished with.
+- **Something left**, it gets **a new code and a new label with its new weight**, which opens to be
+  printed at once. Its colour and material are what they were; nobody is asked.
+- **The old label stops working.** Scanned onto a ticket, in a stocktake or to be printed again, it is
+  refused and the new code is named. A trace of it still tells its story and where it went on.
+
+What went out less what was left is what the ticket used.
+
+**Gaps found and closed with it:**
+
+| Before | Now |
+|---|---|
+| A leftover was a container tied to nothing, its colour typed | linked to the one it came from, both ways |
+| A container at the extruder read *Empty* | it names its ticket |
+| A container's weight corrected while out or used up put stock in the store that nobody has | refused |
+| A leftover's weight corrected, and the ticket kept the old figure | the two are put right together |
+| An empty container's label printed the weight it was first filled with | it is not printed |
+| A ticket cancelled after its leftover had gone out again put material into a container at the extruder | refused, naming it |
+| A stocktake could count a container that was out, or an old label | refused |
+| What was typed as come back and not recorded was counted as used when the ticket was closed | recorded as it closes |
+| The recycler's report said nothing was left in a container that had a new label | follows it to the new one |
+
+- **Cancelling a ticket** (19.27) puts all of it back: under the label a container has, or under the
+  new one if it had got one — printed again then, with the full weight.
+- **Editing a ticket** (19.81) puts containers on and takes them off, whole. One already weighed back
+  in stays. What was left in it is corrected on the container itself.
+- **What the recycler made on its shift does not change**, however often a container is relabelled.
+- **Tickets from before**, with part of a container on them, are closed the same way. The part that
+  stayed in the store is still under its own label.
+
+**Columns added:** `RecycledContainerDraws.ReturnedWeight`, `LeftoverContainerId`.
 
 ---
 

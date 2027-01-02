@@ -6,6 +6,7 @@ import { PageHeader } from '../../components/ui/PageHeader';
 import { ScanField } from '../../components/ui/ScanField';
 import { ApiError } from '../../lib/apiClient';
 import { formatDate } from '../shifts/shiftFormat';
+import { whereItIs } from '../recycler/whereItIs';
 import { traceApi, type TraceBagDto, type TraceDto } from './api';
 
 /**
@@ -133,9 +134,10 @@ function Chain({ trace }: { trace: TraceDto }): ReactElement {
               [
                 'Left in it',
                 trace.container.isEmpty
-                  ? 'Empty'
+                  ? whereItIs(trace.container, t)
                   : `${String(trace.container.remainingWeight)} kg`,
               ],
+              [t('trace.cameFrom'), trace.container.cameFrom],
               [
                 'Recorded',
                 doneBy(trace.container.recordedAt, trace.container.recordedByName),
@@ -162,6 +164,7 @@ function Chain({ trace }: { trace: TraceDto }): ReactElement {
                 <th className="py-2 pe-3 font-semibold">{t('term.line')}</th>
                 <th className="py-2 pe-3 font-semibold">{t('term.shift')}</th>
                 <th className="py-2 pe-3 text-end font-semibold">{t('field.weight')}</th>
+                <th className="py-2 pe-3 text-end font-semibold">{t('issue.left')}</th>
                 <th className="py-2 font-semibold" />
               </tr>
             </thead>
@@ -180,6 +183,20 @@ function Chain({ trace }: { trace: TraceDto }): ReactElement {
                   </td>
                   <td className="py-2 pe-3 text-end tabular-nums text-ink">
                     {draw.weight} kg
+                  </td>
+                  <td className="py-2 pe-3 text-end tabular-nums text-ink">
+                    {draw.returnedWeight === null
+                      ? draw.ticketStatus === 'Open'
+                        ? t('issue.stillOut')
+                        : '—'
+                      : draw.returnedWeight === 0
+                        ? t('recycler.empty')
+                        : `${String(draw.returnedWeight)} kg`}
+                    {draw.leftoverBarcode !== null && (
+                      <span className="block font-mono text-xs text-ink-muted">
+                        → {draw.leftoverBarcode}
+                      </span>
+                    )}
                   </td>
                   <td className="py-2 text-xs text-ink-muted">
                     {draw.ticketStatus === 'Cancelled'

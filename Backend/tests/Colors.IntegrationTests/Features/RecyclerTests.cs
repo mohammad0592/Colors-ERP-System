@@ -216,7 +216,7 @@ public class RecyclerTests(DatabaseFixture fixture)
     }
 
     [Fact]
-    public async Task Issuing_takes_part_of_a_container_and_leaves_the_rest_in_it()
+    public async Task Issuing_takes_a_container_whole()
     {
         await using var db = fixture.CreateContext();
         var ids = await FactoryData.CreateAsync(db, "REC5");
@@ -232,29 +232,16 @@ public class RecyclerTests(DatabaseFixture fixture)
             new CreateIssueTicketRequest(
                 ids.ShiftLineId,
                 null,
-                [new IssueLineRequest(materialId, 0m, Containers: [new ContainerDrawRequest(container.Id, 12m)])]),
+                [new IssueLineRequest(materialId, 0m, Containers: [new ContainerDrawRequest(container.Id)])]),
             ids.UserId);
 
         Assert.True(ticket.IsSuccess, ticket.Message);
         var line = ticket.Value!.Lines.Single();
         Assert.True(line.IsRecycled);
-        Assert.Equal(12m, line.IssuedQuantity);
+        Assert.Equal(30m, line.IssuedQuantity);
         Assert.Equal(container.Barcode, line.TakenFrom!.Single().Barcode);
-        Assert.Equal(18m, await RemainingAsync(db, container.Id));
-        Assert.Equal(before - 12m, await StockAsync(db, materialId));
-
-        // No more than is in it, and its weight cannot be corrected below what went out.
-        var tooMuch = await issues.CreateAsync(
-            new CreateIssueTicketRequest(
-                ids.ShiftLineId,
-                null,
-                [new IssueLineRequest(materialId, 0m, Containers: [new ContainerDrawRequest(container.Id, 20m)])]),
-            ids.UserId);
-        Assert.Equal("issue.containerHoldsOnly", tooMuch.MessageCode);
-
-        var below = await recycler.UpdateAsync(
-            container.Id, new UpdateRecycledContainerRequest(colour.Id, 11m, null), ids.UserId);
-        Assert.Equal("recycler.belowTaken", below.MessageCode);
+        Assert.Equal(0m, await RemainingAsync(db, container.Id));
+        Assert.Equal(before - 30m, await StockAsync(db, materialId));
 
         // Recycled material goes only by its containers, and nothing else does.
         var typed = await issues.CreateAsync(
@@ -266,7 +253,7 @@ public class RecyclerTests(DatabaseFixture fixture)
             new CreateIssueTicketRequest(
                 ids.ShiftLineId,
                 null,
-                [new IssueLineRequest(ids.GppsId, 5m, Containers: [new ContainerDrawRequest(container.Id, 1m)])]),
+                [new IssueLineRequest(ids.GppsId, 5m, Containers: [new ContainerDrawRequest(container.Id)])]),
             ids.UserId);
         Assert.Equal("issue.notFromContainers", gpps.MessageCode);
     }
@@ -285,18 +272,20 @@ public class RecyclerTests(DatabaseFixture fixture)
             new CreateIssueTicketRequest(
                 ids.ShiftLineId,
                 null,
-                [new IssueLineRequest(materialId, 0m, Containers: [new ContainerDrawRequest(container.Id, 30m)])]),
+                [new IssueLineRequest(materialId, 0m, Containers: [new ContainerDrawRequest(container.Id)])]),
             ids.UserId);
         Assert.True(ticket.IsSuccess, ticket.Message);
         var before = await StockAsync(db, materialId);
 
-        var noColour = await issues.RecordReturnsAsync(
+        // A weight of no container in particular is nobody's.
+        var noContainer = await issues.RecordReturnsAsync(
             ticket.Value!.Id, new RecordReturnsRequest([new ReturnLineRequest(materialId, 5m)]), ids.UserId);
-        Assert.Equal("issue.leftoverColour", noColour.MessageCode);
+        Assert.Equal("issue.sayWhatIsLeft", noContainer.MessageCode);
 
         var back = await issues.RecordReturnsAsync(
             ticket.Value.Id,
-            new RecordReturnsRequest([new ReturnLineRequest(materialId, 5m, ColorId: colour.Id)], 120),
+            new RecordReturnsRequest(
+                [new ReturnLineRequest(materialId, 0m, Containers: [new ContainerLeftRequest(container.Id, 5m)])], 120),
             ids.UserId);
 
         Assert.True(back.IsSuccess, back.Message);
@@ -306,7 +295,7 @@ public class RecyclerTests(DatabaseFixture fixture)
         Assert.Equal(5m, leftover.Weight);
         Assert.Equal(before + 5m, await StockAsync(db, materialId));
 
-        // The emptied container stays empty; the leftover is a container of its own.
+        // Nothing is left under the old label; the leftover is under its own.
         Assert.Equal(0m, await RemainingAsync(db, container.Id));
         var found = await NewService(db).GetByCodeAsync(leftover.Barcode);
         Assert.True(found.Value!.IsLeftover);
@@ -334,24 +323,27 @@ public class RecyclerTests(DatabaseFixture fixture)
                     new IssueLineRequest(
                         materialId,
                         0m,
-                        Containers: [new ContainerDrawRequest(first.Id, 12m), new ContainerDrawRequest(second.Id, 8m)]),
+                        Containers: [new ContainerDrawRequest(first.Id), new ContainerDrawRequest(second.Id)]),
                 ]),
             ids.UserId);
         Assert.True(ticket.IsSuccess, ticket.Message);
 
-        await issues.RecordReturnsAsync(
+        var back = await issues.RecordReturnsAsync(
             ticket.Value!.Id,
-            new RecordReturnsRequest([new ReturnLineRequest(materialId, 5m, ColorId: colour.Id)]),
+            new RecordReturnsRequest(
+                [new ReturnLineRequest(materialId, 0m, Containers: [new ContainerLeftRequest(second.Id, 5m)])]),
             ids.UserId);
 
         var cancelled = await issues.CancelAsync(
             ticket.Value.Id, new CancelTicketRequest("Issued to the wrong shift"), ids.UserId);
         Assert.True(cancelled.IsSuccess, cancelled.Message);
 
-        // 15 kg was still out. The last container scanned is filled back first: all 8 kg to
-        // the second, the other 7 to the first. The 5 kg leftover stays in its own.
-        Assert.Equal(20m, await RemainingAsync(db, second.Id));
-        Assert.Equal(25m, await RemainingAsync(db, first.Id));
+        // The first is full under the label it has. The second has a new one, which holds all
+        // of it again: put back under the old label, it could never be issued.
+        var leftover = back.Value!.Lines.Single().TakenFrom!.Single(c => c.ContainerId == second.Id).LeftoverContainerId!.Value;
+        Assert.Equal(30m, await RemainingAsync(db, first.Id));
+        Assert.Equal(0m, await RemainingAsync(db, second.Id));
+        Assert.Equal(20m, await RemainingAsync(db, leftover));
     }
 
     [Fact]
@@ -395,7 +387,7 @@ public class RecyclerTests(DatabaseFixture fixture)
             new CreateIssueTicketRequest(
                 ids.ShiftLineId,
                 null,
-                [new IssueLineRequest(materialId, 0m, Containers: [new ContainerDrawRequest(container.Id, 10m)])]),
+                [new IssueLineRequest(materialId, 0m, Containers: [new ContainerDrawRequest(container.Id)])]),
             ids.UserId);
 
         var trace = await new TraceService(db).GetAsync(container.Barcode!.ToLowerInvariant());
@@ -403,10 +395,11 @@ public class RecyclerTests(DatabaseFixture fixture)
         Assert.True(trace.IsSuccess, trace.Message);
         Assert.Equal("Container", trace.Value!.Kind);
         Assert.Equal("Recycler REC9", trace.Value.Container!.ProductionLineName);
-        Assert.Equal(20m, trace.Value.Container.RemainingWeight);
+        Assert.Equal(ticket.Value!.TicketNumber, trace.Value.Container.OutOnTicket);
         var draw = trace.Value.ContainerDraws!.Single();
-        Assert.Equal(ticket.Value!.TicketNumber, draw.TicketNumber);
-        Assert.Equal(10m, draw.Weight);
+        Assert.Equal(ticket.Value.TicketNumber, draw.TicketNumber);
+        Assert.Equal(30m, draw.Weight);
+        Assert.Null(draw.ReturnedWeight);
     }
 
     [Fact]

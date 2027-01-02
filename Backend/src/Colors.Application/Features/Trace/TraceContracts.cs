@@ -211,7 +211,11 @@ public sealed record TraceContainerDrawDto(
     DateOnly ProductionDate,
     decimal Weight,
     // Open, Closed or Cancelled — a cancelled ticket put its material back.
-    string TicketStatus);
+    string TicketStatus,
+    // What was left in it when it came back, zero when it was empty, and the code of the new
+    // label that got (section 19.82). Null while it is out, or where it was never asked.
+    decimal? ReturnedWeight = null,
+    string? LeftoverBarcode = null);
 
 /// <summary>
 /// Traceability (specification section 13). Declared here, implemented in Infrastructure.

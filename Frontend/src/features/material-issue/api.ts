@@ -44,6 +44,19 @@ export interface TicketContainerDto {
   barcode: string;
   colorName: string | null;
   weight: number;
+  /**
+   * Of a container the ticket took (section 19.82): what was left in it when it was weighed
+   * back in — zero when it was empty, null while it is still out — and the new code that got.
+   */
+  returnedWeight?: number | null;
+  leftoverContainerId?: number | null;
+  leftoverBarcode?: string | null;
+}
+
+/** What is left in a container coming back, weighed; zero when it is empty (19.82). */
+export interface ContainerLeft {
+  containerId: number;
+  weight: number;
 }
 
 /**
@@ -56,10 +69,11 @@ export interface MeasuredLine {
   quantity: number;
   count?: number | null;
   weight?: number | null;
-  /** Recycled material going out: each container scanned, and how much from it (19.48). */
-  containers?: { containerId: number; weight: number }[];
-  /** Recycled material coming back: the colour of the new container it goes into. */
-  colorId?: number | null;
+  /**
+   * Recycled material by its containers (sections 19.48 and 19.82): going out, each one
+   * scanned, whole; coming back, what is left in each.
+   */
+  containers?: ContainerLeft[];
 }
 
 export interface IssueTicketSummaryDto {
@@ -103,6 +117,17 @@ export interface IssueTicketDto {
   /** Started and not yet issued (section 19.53), and what is typed on it so far. */
   isDraft: boolean;
   draftLines: IssueDraftLineDto[] | null;
+  /** Its figures were put right after it was issued: who last, and when (section 19.81). */
+  editedByName: string | null;
+  editedAt: string | null;
+}
+
+/**
+ * One material of an issued ticket, put right (section 19.81): what went out, and all that
+ * came back — null where that is not being changed.
+ */
+export interface EditTicketLine extends MeasuredLine {
+  back: { quantity: number; count: number | null; weight: number | null } | null;
 }
 
 /** A material typed on a draft ticket, not yet issued (section 19.53). */
@@ -179,6 +204,16 @@ export const materialIssueApi = {
       body: { lines, utcOffsetMinutes: -new Date().getTimezoneOffset() },
     }),
 
+  /** Puts an issued ticket's figures right; the store moves by the difference (19.81). */
+  edit: (
+    id: number,
+    body: { notes: string | null; lines: EditTicketLine[] },
+  ): Promise<IssueTicketDto> =>
+    apiRequest<IssueTicketDto>(`/api/material-issue/${String(id)}`, {
+      method: 'PUT',
+      body,
+    }),
+
   /** Cancels an open ticket issued by mistake; what is still out goes back (19.27). */
   cancel: (id: number, reason: string): Promise<IssueTicketDto> =>
     apiRequest<IssueTicketDto>(`/api/material-issue/${String(id)}/cancel`, {
@@ -186,9 +221,11 @@ export const materialIssueApi = {
       body: { reason },
     }),
 
-  close: (id: number): Promise<IssueTicketDto> =>
+  /** Closes it, saying what is left in each recycled container still out (19.82). */
+  close: (id: number, containers: ContainerLeft[]): Promise<IssueTicketDto> =>
     apiRequest<IssueTicketDto>(`/api/material-issue/${String(id)}/close`, {
       method: 'POST',
-      body: {},
+      // A container with something left gets a new code, by the factory's clock.
+      body: { containers, utcOffsetMinutes: -new Date().getTimezoneOffset() },
     }),
 };

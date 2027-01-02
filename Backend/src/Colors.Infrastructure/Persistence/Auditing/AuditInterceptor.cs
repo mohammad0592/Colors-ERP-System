@@ -191,6 +191,18 @@ public class AuditInterceptor(ICurrentActor actor, ICurrentEntry entry) : SaveCh
             return true;
         }
 
+        // What is on a ticket, put right after it was issued (section 19.81). Issuing and
+        // weighing the leftover back in are routine and already recorded, and neither ever
+        // changes what went out or makes what came back less — so that is what is a correction.
+        if (entry.Entity is MaterialIssueTicketLine line && entry.State == EntityState.Modified)
+        {
+            return entry.Property(nameof(MaterialIssueTicketLine.IssuedQuantity)).IsModified
+                || entry.Property(nameof(MaterialIssueTicketLine.IssuedCount)).IsModified
+                || entry.Property(nameof(MaterialIssueTicketLine.IssuedWeight)).IsModified
+                || (entry.Property(nameof(MaterialIssueTicketLine.ReturnedQuantity)).OriginalValue is decimal before
+                    && line.ReturnedQuantity < before);
+        }
+
         return OnChangeOnly.Contains(type) && entry.State != EntityState.Added;
     }
 

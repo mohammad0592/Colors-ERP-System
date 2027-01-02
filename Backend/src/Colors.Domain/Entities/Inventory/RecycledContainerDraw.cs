@@ -22,6 +22,23 @@ public class RecycledContainerDraw
 
     public RecycledContainer Container { get; set; } = null!;
 
-    /// <summary>Kilograms taken out of the container.</summary>
+    /// <summary>
+    /// Kilograms that went out in it: everything that was in the container (section 19.82).
+    /// Part of it only on tickets from before containers were issued whole.
+    /// </summary>
     public decimal Weight { get; set; }
+
+    /// <summary>
+    /// What was left in it when it was weighed back in, zero when it came back empty. Null
+    /// while it is still out, and on tickets closed before this was asked.
+    /// </summary>
+    public decimal? ReturnedWeight { get; set; }
+
+    /// <summary>
+    /// The same container with what was left in it, under its new code and label. Null when
+    /// it came back empty.
+    /// </summary>
+    public int? LeftoverContainerId { get; set; }
+
+    public RecycledContainer? LeftoverContainer { get; set; }
 }

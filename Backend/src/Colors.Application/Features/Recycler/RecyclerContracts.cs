@@ -39,7 +39,13 @@ public sealed record RecycledContainerDto(
     // number. The line and shift above then name the stocktake, and the date its day.
     int? StocktakeNumber = null,
     // What stocktakes have added to it, or taken off.
-    decimal StocktakeChange = 0m);
+    decimal StocktakeChange = 0m,
+    // Nothing of it is in the store because it is somewhere else (section 19.82): out on this
+    // ticket, still to be weighed back in, or under this new code, given to what was left.
+    int? OutOnTicket = null,
+    string? RelabelledAs = null,
+    // A leftover's container before: the code it went out under.
+    string? CameFrom = null);
 
 /// <summary>A material the recycler fills: one colour's own, or the one for the rest (section 19.72).</summary>
 public sealed record RecycledPileDto(int? ColorId, string Name);

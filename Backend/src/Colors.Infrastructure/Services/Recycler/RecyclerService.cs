@@ -151,7 +151,12 @@ public class RecyclerService(
                 value);
         }
 
-        return await LoadAsync(found.ObjectId, cancellationToken);
+        // A label a leftover has replaced (section 19.82): what is in the container now is under
+        // the new one, and its weight is not the one printed on this.
+        var scanned = await LoadAsync(found.ObjectId, cancellationToken);
+        return scanned.Value is { IsEmpty: true, RelabelledAs: { } now }
+            ? Invalid($"Container {value} has a new label, {now}. Use that one.", "recycler.relabelled", value, now)
+            : scanned;
     }
 
     public async Task<Result<RecyclerDraftDto>> GetDraftAsync(
@@ -294,6 +299,23 @@ public class RecyclerService(
         int userId,
         CancellationToken cancellationToken = default)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
+        // A leftover's ticket is put right with it (below), so it is held first, in the order
+        // the ticket's own screen takes the two.
+        var ticketId = await db.RecycledContainerDraws
+            .Where(d => d.LeftoverContainerId == id)
+            .Select(d => (int?)d.TicketLine.TicketId)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (ticketId is not null)
+        {
+            await db.Database.ExecuteSqlAsync(
+                $"""SELECT 1 FROM "MaterialIssueTickets" WHERE "Id" = {ticketId} FOR UPDATE""",
+                cancellationToken);
+        }
+
+        await ContainerTrail.LockAsync(db, id, cancellationToken);
+
         var container = await Query().FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
         if (container is null)
         {
@@ -321,6 +343,30 @@ public class RecyclerService(
         if (request.Weight <= 0)
         {
             return Invalid("Weigh the container.", "recycler.weighContainer");
+        }
+
+        var codes = await ContainerLabels.CodesAsync(db, [container.Id], cancellationToken);
+        var code = codes.GetValueOrDefault(container.Id, "—");
+
+        // Nothing of it is in the store (section 19.82). At the extruder, or standing under a
+        // new label, it is put right there. Used up, a weight put right would be added to the
+        // store as material nobody has: 30 kg corrected to 32 left 2 kg in an empty container.
+        if (container.RemainingWeight <= 0)
+        {
+            var where = (await ContainerTrail.ReadAsync(db, [container.Id], cancellationToken))
+                .GetValueOrDefault(container.Id, Whereabouts.Nowhere);
+            if (where.WhyNotHere(code) is { } elsewhere)
+            {
+                return Invalid(elsewhere.Message, elsewhere.Code, elsewhere.Args);
+            }
+
+            if (where.Issued && request.Weight != container.Weight)
+            {
+                return Invalid(
+                    $"Everything in container {code} has been used. Its weight cannot change now.",
+                    "recycler.usedUp",
+                    code);
+            }
         }
 
         // What has been issued out of it has gone to the extruder; the store cannot give
@@ -361,10 +407,33 @@ public class RecyclerService(
         var to = colour.Id == container.ColorId
             ? from
             : await RecycledPiles.ForColourAsync(db, colour.Id, cancellationToken);
-        var codes = await ContainerLabels.CodesAsync(db, [container.Id], cancellationToken);
-        var code = codes.GetValueOrDefault(container.Id, "—");
 
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        // What was left in a container a ticket took is also what that ticket did not use, so
+        // the two are put right together. Changed here alone, the ticket would go on saying a
+        // figure that no scale ever showed.
+        var draw = difference == 0
+            ? null
+            : await db.RecycledContainerDraws
+                .Include(d => d.TicketLine)
+                .FirstOrDefaultAsync(
+                    d => d.LeftoverContainerId == container.Id
+                         && d.TicketLine.Ticket.Status != IssueTicketStatus.Cancelled,
+                    cancellationToken);
+        if (draw is not null)
+        {
+            var left = (draw.ReturnedWeight ?? 0m) + difference;
+            var back = draw.TicketLine.ReturnedQuantity + difference;
+            if (left < 0 || left > draw.Weight || back < 0 || back > draw.TicketLine.IssuedQuantity)
+            {
+                return Invalid(
+                    $"Only {draw.Weight:0.###} kg went out in this container. More cannot have been left in it.",
+                    "recycler.leftMoreThanOut",
+                    draw.Weight.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture));
+            }
+
+            draw.ReturnedWeight = left;
+            draw.TicketLine.ReturnedQuantity = back;
+        }
 
         // The store moves by the difference, as an adjustment with the reason written on
         // it, so the ledger says why recycled material appeared or went. Where the colour
@@ -482,14 +551,18 @@ public class RecyclerService(
             .Concat(containers.Where(c => c.EditedByUserId != null).Select(c => c.EditedByUserId!.Value));
         var names = await UserNamesAsync(userIds, cancellationToken);
         var codes = await ContainerLabels.CodesAsync(db, containers.Select(c => c.Id), cancellationToken);
+        var trail = await ContainerTrail.ReadAsync(db, containers.Select(c => c.Id), cancellationToken);
 
-        return containers.Select(c => ToDto(c, names, codes)).ToList();
+        return containers
+            .Select(c => ToDto(c, names, codes, trail.GetValueOrDefault(c.Id, Whereabouts.Nowhere)))
+            .ToList();
     }
 
     internal static RecycledContainerDto ToDto(
         RecycledContainer c,
         Dictionary<int, string> names,
-        Dictionary<int, string> codes)
+        Dictionary<int, string> codes,
+        Whereabouts where)
     {
         // Where it was made: the recycler's line, or the line its ticket went to. Neither for
         // one a stocktake gave its label (section 19.75), which names the stocktake instead.
@@ -520,7 +593,12 @@ public class RecyclerService(
             c.MaterialId,
             c.Material?.Name,
             c.CountedAtStocktake?.Number,
-            c.StocktakeChange);
+            c.StocktakeChange,
+            // Only where nothing of it is in the store: tickets from before 19.82 took part of a
+            // container and left the rest in it, and that rest is still under its own label.
+            c.RemainingWeight <= 0 ? where.OutOnTicket : null,
+            c.RemainingWeight <= 0 ? where.RelabelledAs : null,
+            where.CameFrom);
     }
 
     private async Task<Dictionary<int, string>> UserNamesAsync(

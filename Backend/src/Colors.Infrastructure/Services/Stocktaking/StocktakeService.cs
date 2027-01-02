@@ -183,6 +183,20 @@ public class StocktakeService(
             return notCounted;
         }
 
+        // A container with nothing in it in the store may be at the extruder, or have a new label
+        // (section 19.82). Counted under this one, its material would be in the store twice.
+        if (label is { ObjectType: BarcodeObjectType.Container }
+            && await db.RecycledContainers.AnyAsync(
+                c => c.Id == label.ObjectId && c.RemainingWeight <= 0, cancellationToken))
+        {
+            var trail = await ContainerTrail.ReadAsync(db, [label.ObjectId], cancellationToken);
+            if (trail.GetValueOrDefault(label.ObjectId, Whereabouts.Nowhere).WhyNotHere(value) is { } elsewhere)
+            {
+                return Result<StocktakeScanDto>.Failure(
+                    ErrorCode.ValidationFailed, elsewhere.Message, elsewhere.Code, elsewhere.Args);
+            }
+        }
+
         // Counted onto a pallet being recounted: only a bag goes on a pallet.
         int? recountOf = null;
         if (request.RecountPalletId is { } palletId)

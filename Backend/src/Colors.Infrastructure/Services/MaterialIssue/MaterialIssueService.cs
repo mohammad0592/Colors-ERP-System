@@ -203,13 +203,13 @@ public class MaterialIssueService(
                 + "Choose the extruder line.", "issue.lineTakesNoRaw", shiftLine.ProductionLine.Name);
         }
 
-        // Recycled material is taken from its containers, each scanned (section 19.48):
-        // its quantity is what they give, never a figure typed beside them.
+        // Recycled material goes out in its containers, each scanned and each whole (sections
+        // 19.48 and 19.82): its quantity is what is in them, never a figure typed beside them.
         var draws = new Dictionary<int, List<ContainerDrawRequest>>();
         foreach (var line in lines)
         {
             var material = materials.First(m => m.Id == line.MaterialId);
-            var refusal = await DrawRefusalAsync(material, line.Containers, cancellationToken);
+            var (refusal, taken) = await TakenAsync(material, line.Containers, cancellationToken);
             if (refusal is not null)
             {
                 return refusal;
@@ -217,7 +217,7 @@ public class MaterialIssueService(
 
             if (material.IsRecycledOutput)
             {
-                draws[material.Id] = line.Containers!.ToList();
+                draws[material.Id] = taken;
             }
         }
 
@@ -277,35 +277,25 @@ public class MaterialIssueService(
 
         await db.SaveChangesAsync(cancellationToken);
 
-        // Out of each container scanned. One statement each, refusing to take more than is
-        // in it at that moment: two storekeepers scanning the same container at once cannot
-        // both have its last 20 kg.
+        // Each container emptied in one statement, and only if it still holds what was just
+        // read: two storekeepers scanning the same container at once cannot both take it.
         foreach (var (materialId, taken) in draws)
         {
             var ticketLine = ticket.Lines.First(l => l.MaterialId == materialId);
             foreach (var draw in taken)
             {
-                var weight = draw.Weight;
-                var moved = await db.RecycledContainers
-                    .Where(c => c.Id == draw.ContainerId && c.RemainingWeight >= weight)
-                    .ExecuteUpdateAsync(
-                        set => set.SetProperty(c => c.RemainingWeight, c => c.RemainingWeight - weight),
-                        cancellationToken);
-
-                if (moved == 0)
+                if (!await TakeWholeAsync(draw, cancellationToken))
                 {
                     await transaction.RollbackAsync(cancellationToken);
                     db.ChangeTracker.Clear();
-                    return Invalid(
-                        "A container scanned no longer holds that much. Scan it again.",
-                        "issue.containerEmptied");
+                    return ContainerChanged();
                 }
 
                 db.RecycledContainerDraws.Add(new RecycledContainerDraw
                 {
                     TicketLineId = ticketLine.Id,
                     ContainerId = draw.ContainerId,
-                    Weight = weight,
+                    Weight = draw.Weight,
                 });
             }
         }
@@ -436,7 +426,7 @@ public class MaterialIssueService(
             return Invalid("Each material may appear once on a ticket. Add the quantities together.", "issue.materialTwiceOnTicket");
         }
 
-        if (lines.Any(l => l.Quantity < 0 || l.Count is < 0 || l.Weight is < 0 || (l.Containers ?? []).Any(c => c.Weight <= 0)))
+        if (lines.Any(l => l.Quantity < 0 || l.Count is < 0 || l.Weight is < 0 || (l.Containers ?? []).Any(c => c.Weight < 0)))
         {
             return Invalid("A figure cannot be below nothing.", "issue.figureBelowZero");
         }
@@ -550,6 +540,9 @@ public class MaterialIssueService(
         IssueScope? scope = null,
         CancellationToken cancellationToken = default)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await LockAsync(id, cancellationToken);
+
         var ticket = await Query().FirstOrDefaultAsync(t => t.Id == id, cancellationToken);
         if (ticket is null)
         {
@@ -577,8 +570,8 @@ public class MaterialIssueService(
         }
 
         var isRaw = !IsPacking(ticket);
-        // With the colour and the material a recycled leftover goes back as.
-        var measured = new List<(MaterialIssueTicketLine Line, Measured Figures, Color? Colour, Material Pile)>();
+        var measured = new List<(MaterialIssueTicketLine Line, Measured Figures)>();
+        var containers = new List<(MaterialIssueTicketLine Line, IReadOnlyCollection<ContainerLeft> Left)>();
 
         foreach (var back in request.Lines)
         {
@@ -587,6 +580,26 @@ public class MaterialIssueService(
             if (line is null)
             {
                 return Invalid("Something came back that was never issued on this ticket.", "issue.neverIssued");
+            }
+
+            // Recycled material comes back container by container (section 19.82).
+            if (line.Material.IsRecycledOutput)
+            {
+                var left = Left(back.Containers);
+                if (left.Count == 0)
+                {
+                    return Invalid(
+                        "Say what is left in each container of recycled material that came back.",
+                        "issue.sayWhatIsLeft");
+                }
+
+                if (await LeftRefusalAsync([line], left, all: false, request.UtcOffsetMinutes, cancellationToken) is { } wrong)
+                {
+                    return wrong;
+                }
+
+                containers.Add((line, left));
+                continue;
             }
 
             // By the same rule as going out (section 19.39).
@@ -608,72 +621,16 @@ public class MaterialIssueService(
                     + $"{line.ReturnedQuantity:0.###} is already back. More cannot return than left.");
             }
 
-            // Recycled material comes back into a new container of its own, with its own
-            // label — so its colour is asked, as at the recycler (section 19.48).
-            Color? leftoverColour = null;
-            var pile = line.Material;
-            if (line.Material.IsRecycledOutput)
-            {
-                // White recycle comes back white (section 19.72); asked only where the
-                // material takes several colours.
-                var own = line.Material.RecycledColorId;
-                var colourId = back.ColorId ?? own;
-                if (own is not null && colourId != own)
-                {
-                    return Invalid(
-                        $"{line.Material.Name} comes back as its own colour. Choose that colour.",
-                        "issue.leftoverOwnColour",
-                        line.Material.Name);
-                }
-
-                leftoverColour = colourId is null
-                    ? null
-                    : await db.Colors.FirstOrDefaultAsync(
-                        c => c.Id == colourId && (c.IsActive || c.Id == own), cancellationToken);
-                if (leftoverColour is null)
-                {
-                    return Invalid(
-                        "Choose the colour of the recycled material coming back. It goes into a new container.",
-                        "issue.leftoverColour");
-                }
-
-                if (!ContainerLabels.ValidOffset(request.UtcOffsetMinutes))
-                {
-                    return Invalid(ContainerLabels.BadOffset);
-                }
-
-                if (own is null)
-                {
-                    pile = await RecycledPiles.ForColourAsync(db, leftoverColour.Id, cancellationToken) ?? pile;
-                }
-            }
-
-            measured.Add((line, figures, leftoverColour, pile));
+            measured.Add((line, figures));
         }
 
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-
-        foreach (var (line, figures, leftoverColour, pile) in measured)
+        foreach (var (line, left) in containers)
         {
-            if (leftoverColour is not null)
-            {
-                var leftover = new RecycledContainer
-                {
-                    ReturnedFromTicketId = ticket.Id,
-                    ColorId = leftoverColour.Id,
-                    MaterialId = pile.Id,
-                    Weight = figures.Quantity,
-                    RemainingWeight = figures.Quantity,
-                    RecordedByUserId = userId,
-                    RecordedAt = timeProvider.GetUtcNow(),
-                    Notes = $"Left over from ticket {ticket.TicketNumber}",
-                };
-                db.RecycledContainers.Add(leftover);
-                await db.SaveChangesAsync(cancellationToken);
-                await ContainerLabels.GiveCodeAsync(
-                    db, leftover, request.UtcOffsetMinutes, cancellationToken);
-            }
+            await WeighBackAsync(ticket, line, left, userId, request.UtcOffsetMinutes, cancellationToken);
+        }
 
+        foreach (var (line, figures) in measured)
+        {
             line.ReturnedQuantity += figures.Quantity;
             if (figures.Count is not null)
             {
@@ -686,7 +643,7 @@ public class MaterialIssueService(
             }
 
             var posted = await ledger.PostAsync(
-                pile.Id,
+                line.MaterialId,
                 MovementTypeNames.Return,
                 figures.Quantity,
                 userId,
@@ -713,8 +670,12 @@ public class MaterialIssueService(
         int id,
         int userId,
         IssueScope? scope = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        CloseTicketRequest? containers = null)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await LockAsync(id, cancellationToken);
+
         var ticket = await Query().FirstOrDefaultAsync(t => t.Id == id, cancellationToken);
         if (ticket is null)
         {
@@ -731,15 +692,398 @@ public class MaterialIssueService(
             return Invalid("This ticket is already closed.", "issue.alreadyClosed");
         }
 
-        // Nothing is required to come back. A ticket that used every kilogram is
+        // Except a container of recycled material (section 19.82). It went out whole, so what
+        // is left in it is on no scale until somebody says: closed without asking, the ticket
+        // would have used all of it, with a container half full on the floor and no label on it.
+        var recycled = ticket.Lines.Where(l => l.Draws.Count > 0).ToList();
+        var left = Left(containers?.Containers);
+        var offset = containers?.UtcOffsetMinutes ?? 0;
+        if (await LeftRefusalAsync(recycled, left, all: true, offset, cancellationToken) is { } wrong)
+        {
+            return wrong;
+        }
+
+        foreach (var line in recycled)
+        {
+            var its = left.Where(l => line.Draws.Any(d => d.ContainerId == l.ContainerId)).ToList();
+            await WeighBackAsync(ticket, line, its, userId, offset, cancellationToken);
+        }
+
+        // Nothing else is required to come back. A ticket that used every kilogram is
         // ordinary, and forcing a zero return would only teach people to type zeroes.
         ticket.Status = IssueTicketStatus.Closed;
         ticket.ClosedAt = timeProvider.GetUtcNow();
         ticket.ClosedByUserId = userId;
 
         await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
 
         return await LoadAsync(id, cancellationToken);
+    }
+
+    /// <summary>
+    /// Holds the ticket for this person until they are done with it. Two tablets closing it at
+    /// once, or weighing the same leftover in, would each work from the ticket as it was: the
+    /// store moved twice, and a container given two labels.
+    /// </summary>
+    private Task LockAsync(int id, CancellationToken cancellationToken) =>
+        db.Database.ExecuteSqlAsync(
+            $"""SELECT 1 FROM "MaterialIssueTickets" WHERE "Id" = {id} FOR UPDATE""",
+            cancellationToken);
+
+    private static List<ContainerLeft> Left(IReadOnlyList<ContainerLeftRequest>? said) =>
+        // To the gram, as the store keeps it: a finer figure would be stored as nothing.
+        (said ?? [])
+            .Select(c => new ContainerLeft(c.ContainerId, Math.Round(c.Weight, 3, MidpointRounding.AwayFromZero)))
+            .ToList();
+
+    /// <summary>Why what was said to be left in the containers cannot be taken, or null when it can.</summary>
+    private async Task<Result<IssueTicketDto>?> LeftRefusalAsync(
+        IReadOnlyCollection<MaterialIssueTicketLine> lines,
+        IReadOnlyCollection<ContainerLeft> left,
+        bool all,
+        int utcOffsetMinutes,
+        CancellationToken cancellationToken)
+    {
+        if (left.Count > 0 && !ContainerLabels.ValidOffset(utcOffsetMinutes))
+        {
+            return Invalid(ContainerLabels.BadOffset);
+        }
+
+        var draws = lines.SelectMany(l => l.Draws).OrderBy(d => d.Id).ToList();
+        if (ContainersOut.WhatIsWrong(draws, left, all) is { } wrong)
+        {
+            var code = (await ContainerLabels.CodesAsync(db, [wrong.ContainerId], cancellationToken))
+                .GetValueOrDefault(wrong.ContainerId, "—");
+            return wrong.Problem switch
+            {
+                ContainerLeftProblem.NotOnTicket => Invalid(
+                    $"Container {code} is not on this ticket.", "issue.containerNotOnTicket", code),
+                ContainerLeftProblem.AlreadyBack => Invalid(
+                    $"Container {code} has already been weighed back in.", "issue.containerAlreadyBack", code),
+                ContainerLeftProblem.Twice => Invalid(
+                    "A container is scanned once.", "issue.containerTwice"),
+                ContainerLeftProblem.BelowNothing => Invalid(
+                    "A figure cannot be below nothing.", "issue.figureBelowZero"),
+                ContainerLeftProblem.MoreThanWentOut => Invalid(
+                    $"Container {code} cannot have more left in it than went out in it.", "issue.leftMoreThanOut", code),
+                _ => Invalid(
+                    $"Say what is left in container {code}. Type 0 if it is empty.", "issue.sayWhatIsLeftIn", code),
+            };
+        }
+
+        // A ticket from before 19.82 may have had its leftover taken back already, in a
+        // container tied to none of these.
+        var over = lines.FirstOrDefault(l =>
+            l.ReturnedQuantity + left.Where(c => l.Draws.Any(d => d.ContainerId == c.ContainerId)).Sum(c => c.Weight)
+            > l.IssuedQuantity);
+        return over is null
+            ? null
+            : Invalid(
+                $"{over.Material.Name}: more cannot have come back than went out.",
+                "issue.backAboveOut",
+                over.Material.Name);
+    }
+
+    /// <summary>
+    /// Containers back from the extruder (section 19.82). An empty one is finished with. One
+    /// with something left is the same container with a new code and a new label, holding what
+    /// the scale says: the old label carries a weight that is no longer true, and is not
+    /// scanned again. Checked already; call inside a transaction.
+    /// </summary>
+    private async Task WeighBackAsync(
+        MaterialIssueTicket ticket,
+        MaterialIssueTicketLine line,
+        IReadOnlyCollection<ContainerLeft> left,
+        int userId,
+        int utcOffsetMinutes,
+        CancellationToken cancellationToken)
+    {
+        var codes = await ContainerLabels.CodesAsync(db, left.Select(l => l.ContainerId), cancellationToken);
+        foreach (var (containerId, weight) in left)
+        {
+            var draw = line.Draws.First(d => d.ContainerId == containerId);
+            draw.ReturnedWeight = weight;
+            if (weight == 0m)
+            {
+                continue;
+            }
+
+            // The colour and the material the container is now: nobody is asked, because what
+            // is left in it is what was in it.
+            var source = draw.Container;
+            var leftover = new RecycledContainer
+            {
+                ReturnedFromTicketId = ticket.Id,
+                ColorId = source.ColorId,
+                MaterialId = source.MaterialId ?? line.MaterialId,
+                Weight = weight,
+                RemainingWeight = weight,
+                RecordedByUserId = userId,
+                RecordedAt = timeProvider.GetUtcNow(),
+            };
+            db.RecycledContainers.Add(leftover);
+            await db.SaveChangesAsync(cancellationToken);
+            var code = await ContainerLabels.GiveCodeAsync(db, leftover, utcOffsetMinutes, cancellationToken);
+
+            draw.LeftoverContainerId = leftover.Id;
+            line.ReturnedQuantity += weight;
+
+            // Coming in, so nothing can be short; anything else wrong is a fault, not a refusal.
+            var posted = await ledger.PostAsync(
+                leftover.MaterialId.Value,
+                MovementTypeNames.Return,
+                weight,
+                userId,
+                $"Ticket {ticket.TicketNumber} — left in container {codes.GetValueOrDefault(containerId, "—")}, now {code}",
+                ticket.Id,
+                ticket.ShiftLine.ShiftReportId,
+                cancellationToken);
+            if (!posted.IsSuccess)
+            {
+                throw new InvalidOperationException(posted.Message);
+            }
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Empties a container onto a ticket, if it holds just what was read from it a moment ago.
+    /// False when it does not: somebody else took it, or put its weight right, in between.
+    /// </summary>
+    private async Task<bool> TakeWholeAsync(ContainerDrawRequest draw, CancellationToken cancellationToken) =>
+        await db.RecycledContainers
+            .Where(c => c.Id == draw.ContainerId && c.RemainingWeight == draw.Weight)
+            .ExecuteUpdateAsync(set => set.SetProperty(c => c.RemainingWeight, 0m), cancellationToken) > 0;
+
+    private static Result<IssueTicketDto> ContainerChanged() => Invalid(
+        "A container on this ticket was just taken or changed by somebody else. Scan it again.",
+        "issue.containerEmptied");
+
+    public async Task<Result<IssueTicketDto>> EditAsync(
+        int id,
+        EditTicketRequest request,
+        int userId,
+        IssueScope? scope = null,
+        CancellationToken cancellationToken = default)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
+        // Two people putting the same ticket right at once: the second waits, and then works
+        // from what the first made of it. Both working from the old figures would move the
+        // store by the same difference twice.
+        await LockAsync(id, cancellationToken);
+
+        var ticket = await Query().FirstOrDefaultAsync(t => t.Id == id, cancellationToken);
+        if (ticket is null)
+        {
+            return NotFound();
+        }
+
+        if ((KindRefusal(!IsPacking(ticket), scope) ?? LineRefusal(ticket.ShiftLine, scope)) is { } notYours)
+        {
+            return notYours;
+        }
+
+        // Open only, as for cancelling: a closed ticket is in its shift's figures. A draft
+        // has its own screen and has taken nothing.
+        if (ticket.Status != IssueTicketStatus.Open)
+        {
+            return Invalid("This ticket is closed. Its figures cannot change.", "issue.ticketClosed");
+        }
+
+        var lines = request.Lines ?? [];
+        if (lines.Select(l => l.MaterialId).Distinct().Count() != lines.Count)
+        {
+            return Invalid("Each material may appear once on a ticket. Add the quantities together.", "issue.materialTwiceOnTicket");
+        }
+
+        // Every check first, before anything moves.
+        var isRaw = !IsPacking(ticket);
+        var changes = new List<(MaterialIssueTicketLine Line, TicketFigures Out, TicketFigures Back,
+            IReadOnlyList<ContainerDrawRequest>? Containers)>();
+        foreach (var edit in lines)
+        {
+            var line = ticket.Lines.FirstOrDefault(l => l.MaterialId == edit.MaterialId);
+            if (line is null)
+            {
+                return Invalid("This material is not on the ticket.", "issue.notOnTicket");
+            }
+
+            var material = line.Material;
+            var held = line.Draws.ToDictionary(d => d.ContainerId, d => d.Weight);
+            var (refusal, taken) = await TakenAsync(material, edit.Containers, cancellationToken, held);
+            if (refusal is not null)
+            {
+                return refusal;
+            }
+
+            // One weighed back in has been used from, and its leftover has its own label.
+            if (line.Draws.FirstOrDefault(d => d.ReturnedWeight is not null
+                                               && taken.All(t => t.ContainerId != d.ContainerId)) is { } used)
+            {
+                var code = (await ContainerLabels.CodesAsync(db, [used.ContainerId], cancellationToken))
+                    .GetValueOrDefault(used.ContainerId, "—");
+                return Invalid(
+                    $"Container {code} has already been weighed back in. It cannot be taken off the ticket.",
+                    "issue.containerBackCannotGo",
+                    code);
+            }
+
+            var quantity = material.IsRecycledOutput ? taken.Sum(c => c.Weight) : edit.Quantity;
+            var goneOut = Measure(material, isRaw, quantity, edit.Count, edit.Weight, returning: false);
+            if (goneOut.Refusal is not null)
+            {
+                return goneOut.Refusal;
+            }
+
+            var back = new TicketFigures(line.ReturnedQuantity, line.ReturnedCount, line.ReturnedWeight);
+            if (edit.Back is { } said)
+            {
+                // Recycled material came back into a container with its own label, whose
+                // weight is put right at the recycler. Changed here, the two would disagree.
+                if (material.IsRecycledOutput)
+                {
+                    return Invalid(
+                        $"What came back of {material.Name} is in a container of its own. It is not changed here.",
+                        "issue.backInContainer",
+                        material.Name);
+                }
+
+                if (said.Quantity < 0 || said.Count is < 0 || said.Weight is < 0)
+                {
+                    return Invalid("A figure cannot be below nothing.", "issue.figureBelowZero");
+                }
+
+                back = new TicketFigures(0m);
+                if (said.Quantity > 0 || said.Count is > 0 || said.Weight is > 0)
+                {
+                    var cameBack = Measure(material, isRaw, said.Quantity, said.Count, said.Weight, returning: true);
+                    if (cameBack.Refusal is not null)
+                    {
+                        return cameBack.Refusal;
+                    }
+
+                    back = new TicketFigures(cameBack.Quantity, cameBack.Count, cameBack.Weight);
+                }
+            }
+
+            if (back.Quantity > goneOut.Quantity
+                || MoreBackThanOut(goneOut.Count, null, back.Count)
+                || MoreBackThanOut(goneOut.Weight, null, back.Weight))
+            {
+                return Invalid(
+                    $"{material.Name}: more cannot have come back than went out.",
+                    "issue.backAboveOut",
+                    material.Name);
+            }
+
+            changes.Add((
+                line,
+                new TicketFigures(goneOut.Quantity, goneOut.Count, goneOut.Weight),
+                back,
+                material.IsRecycledOutput ? taken : null));
+        }
+
+        foreach (var (line, goneOut, back, containers) in changes)
+        {
+            var before = $"{line.IssuedQuantity:0.###} out, {line.ReturnedQuantity:0.###} back";
+            var toStore = line.Correct(goneOut, back);
+
+            // By material: a container whose colour was put right since is stocked as
+            // another one now, and what goes back into it goes back there (section 19.72).
+            var moves = new Dictionary<int, decimal> { [line.MaterialId] = toStore };
+            if (containers is not null)
+            {
+                var moved = await MoveContainersAsync(line, containers, cancellationToken);
+                if (moved is null)
+                {
+                    await transaction.RollbackAsync(cancellationToken);
+                    db.ChangeTracker.Clear();
+                    return ContainerChanged();
+                }
+
+                moves = moved;
+            }
+
+            foreach (var (materialId, change) in moves.Where(m => m.Value != 0m))
+            {
+                // What the ticket used less of comes back to the store and what it used more
+                // of leaves it, each naming the ticket, as issuing and returning do.
+                var posted = await ledger.PostAsync(
+                    materialId,
+                    change > 0 ? MovementTypeNames.Return : MovementTypeNames.Issue,
+                    Math.Abs(change),
+                    userId,
+                    $"Ticket {ticket.TicketNumber} corrected — from {before} "
+                    + $"to {line.IssuedQuantity:0.###} out, {line.ReturnedQuantity:0.###} back",
+                    ticket.Id,
+                    ticket.ShiftLine.ShiftReportId,
+                    cancellationToken);
+
+                if (!posted.IsSuccess)
+                {
+                    await transaction.RollbackAsync(cancellationToken);
+                    db.ChangeTracker.Clear();
+                    return Invalid($"{line.Material.Name}: {posted.Message}");
+                }
+            }
+        }
+
+        ticket.Notes = Trimmed(request.Notes);
+        ticket.EditedByUserId = userId;
+        ticket.EditedAt = timeProvider.GetUtcNow();
+
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        return await LoadAsync(id, cancellationToken);
+    }
+
+    /// <summary>
+    /// Moves a ticket line to the containers it should have been taken from (sections 19.81 and
+    /// 19.82): one taken off goes back to the store as it was, under the label it has, and one
+    /// put on goes out whole. Says what that puts into the store, by material, or null when a
+    /// container was changed by somebody else in between.
+    /// </summary>
+    private async Task<Dictionary<int, decimal>?> MoveContainersAsync(
+        MaterialIssueTicketLine line,
+        IReadOnlyList<ContainerDrawRequest> wanted,
+        CancellationToken cancellationToken)
+    {
+        var moves = new Dictionary<int, decimal>();
+        foreach (var draw in line.Draws.Where(d => wanted.All(w => w.ContainerId != d.ContainerId)).ToList())
+        {
+            var weight = draw.Weight;
+            await db.RecycledContainers
+                .Where(c => c.Id == draw.ContainerId)
+                .ExecuteUpdateAsync(
+                    set => set.SetProperty(c => c.RemainingWeight, c => c.RemainingWeight + weight),
+                    cancellationToken);
+            db.RecycledContainerDraws.Remove(draw);
+
+            var pile = draw.Container.MaterialId ?? line.MaterialId;
+            moves[pile] = moves.GetValueOrDefault(pile) + weight;
+        }
+
+        foreach (var draw in wanted.Where(w => line.Draws.All(d => d.ContainerId != w.ContainerId)).ToList())
+        {
+            if (!await TakeWholeAsync(draw, cancellationToken))
+            {
+                return null;
+            }
+
+            db.RecycledContainerDraws.Add(new RecycledContainerDraw
+            {
+                TicketLineId = line.Id,
+                ContainerId = draw.ContainerId,
+                Weight = draw.Weight,
+            });
+            moves[line.MaterialId] = moves.GetValueOrDefault(line.MaterialId) - draw.Weight;
+        }
+
+        return moves;
     }
 
     public async Task<Result<IssueTicketDto>> CancelAsync(
@@ -749,6 +1093,21 @@ public class MaterialIssueService(
         IssueScope? scope = null,
         CancellationToken cancellationToken = default)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await LockAsync(id, cancellationToken);
+
+        // Its leftovers too, before anything is read: each is a container in the store that
+        // somebody may be issuing at this moment.
+        var leftovers = await db.RecycledContainerDraws
+            .Where(d => d.TicketLine.TicketId == id && d.LeftoverContainerId != null)
+            .Select(d => d.LeftoverContainerId!.Value)
+            .OrderBy(c => c)
+            .ToListAsync(cancellationToken);
+        foreach (var leftover in leftovers)
+        {
+            await ContainerTrail.LockAsync(db, leftover, cancellationToken);
+        }
+
         var ticket = await Query().FirstOrDefaultAsync(t => t.Id == id, cancellationToken);
         if (ticket is null)
         {
@@ -773,7 +1132,17 @@ public class MaterialIssueService(
             return Invalid("Say why the ticket is being cancelled.", "correction.reasonRequired");
         }
 
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        // A leftover that has gone out again on another ticket: this one was used from, and
+        // putting its material back now would put it into a container at the extruder.
+        var trail = await ContainerTrail.ReadAsync(db, leftovers, cancellationToken);
+        if (leftovers.FirstOrDefault(c => trail.GetValueOrDefault(c)?.Issued ?? false) is var again and > 0)
+        {
+            var code = (await ContainerLabels.CodesAsync(db, [again], cancellationToken)).GetValueOrDefault(again, "—");
+            return Invalid(
+                $"What was left is in container {code}, which has gone out again since. This ticket cannot be cancelled.",
+                "issue.leftoverGoneOut",
+                code);
+        }
 
         // Everything still out comes back, as a return the store can see — so the ticket
         // used nothing, and every report reading it says so without knowing it was cancelled.
@@ -782,23 +1151,23 @@ public class MaterialIssueService(
             var back = line.NetUsed;
 
             // Recycled material goes back into the containers it was taken from, the last
-            // scanned first (section 19.48). What already came back as a leftover is in a
-            // container of its own, so only what is still out is put back.
+            // scanned first (section 19.48). One already weighed back in has a new label, and is
+            // filled up under that one (section 19.82).
             // It returns to the store as the material each container is now: one whose colour
             // was corrected since, or stocked under another material, is no longer this
             // line's (section 19.72).
             var toPutBack = back;
             var into = new Dictionary<int, decimal>();
-            foreach (var draw in line.Draws.OrderByDescending(d => d.Id))
+            foreach (var (draw, container, weight) in line.PutBack())
             {
-                if (toPutBack <= 0)
+                var pile = container.MaterialId ?? line.MaterialId;
+                container.RemainingWeight += weight;
+                if (container.Id == draw.LeftoverContainerId)
                 {
-                    break;
+                    container.Weight += weight;
                 }
 
-                var weight = Math.Min(draw.Weight, toPutBack);
-                var pile = draw.Container.MaterialId ?? line.MaterialId;
-                draw.Container.RemainingWeight += weight;
+                draw.ReturnedWeight = (draw.ReturnedWeight ?? 0m) + weight;
                 into[pile] = into.GetValueOrDefault(pile) + weight;
                 toPutBack -= weight;
             }
@@ -853,6 +1222,7 @@ public class MaterialIssueService(
             .Include(t => t.Lines).ThenInclude(l => l.Material).ThenInclude(m => m.BaseUnit)
             .Include(t => t.Lines).ThenInclude(l => l.Material).ThenInclude(m => m.Category)
             .Include(t => t.Lines).ThenInclude(l => l.Draws).ThenInclude(d => d.Container).ThenInclude(c => c.Color)
+            .Include(t => t.Lines).ThenInclude(l => l.Draws).ThenInclude(d => d.LeftoverContainer)
             .Include(t => t.DraftLines)
             .AsSplitQuery();
 
@@ -926,39 +1296,37 @@ public class MaterialIssueService(
     }
 
     /// <summary>
-    /// Why recycled material cannot be taken from the containers scanned, or null when it
-    /// can (section 19.48). Recycled material is taken only from containers; every other
-    /// material is weighed out as one pile and has none.
+    /// What recycled material scanned onto a ticket takes: each container, and everything that
+    /// is in it now (section 19.82) — or why it cannot. Recycled material is taken only from
+    /// containers; every other material is weighed out as one pile and has none.
+    /// <paramref name="held"/> is what a ticket being put right has already taken from each
+    /// container (section 19.81): those stay as they went out.
     /// </summary>
-    private async Task<Result<IssueTicketDto>?> DrawRefusalAsync(
+    private async Task<(Result<IssueTicketDto>? Refusal, List<ContainerDrawRequest> Taken)> TakenAsync(
         Material material,
         IReadOnlyList<ContainerDrawRequest>? containers,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IReadOnlyDictionary<int, decimal>? held = null)
     {
         var scanned = containers ?? [];
 
         if (!material.IsRecycledOutput)
         {
-            return scanned.Count == 0
+            return (scanned.Count == 0
                 ? null
-                : Invalid($"{material.Name} is not taken from containers.", "issue.notFromContainers", material.Name);
+                : Invalid($"{material.Name} is not taken from containers.", "issue.notFromContainers", material.Name), []);
         }
 
         if (scanned.Count == 0)
         {
-            return Invalid(
+            return (Invalid(
                 "Recycled material is taken from its containers. Scan each container it comes from.",
-                "issue.scanContainers");
+                "issue.scanContainers"), []);
         }
 
         if (scanned.Select(d => d.ContainerId).Distinct().Count() != scanned.Count)
         {
-            return Invalid("A container is scanned once. Change how much is taken from it instead.", "issue.containerTwice");
-        }
-
-        if (scanned.Any(d => d.Weight <= 0))
-        {
-            return Invalid("Say how much is taken from each container.", "issue.containerWeight");
+            return (Invalid("A container is scanned once.", "issue.containerTwice"), []);
         }
 
         var ids = scanned.Select(d => d.ContainerId).ToList();
@@ -969,39 +1337,50 @@ public class MaterialIssueService(
 
         if (found.Count != ids.Count)
         {
-            return Invalid("A container scanned is not a container of recycled material.", "issue.unknownContainer");
+            return (Invalid("A container scanned is not a container of recycled material.", "issue.unknownContainer"), []);
         }
 
         var codes = await ContainerLabels.CodesAsync(db, ids, cancellationToken);
-        foreach (var draw in scanned)
+        var trail = await ContainerTrail.ReadAsync(
+            db, found.Where(c => c.RemainingWeight <= 0).Select(c => c.Id), cancellationToken);
+        var taken = new List<ContainerDrawRequest>();
+        foreach (var id in ids)
         {
-            var container = found.First(c => c.Id == draw.ContainerId);
-            var code = codes.GetValueOrDefault(container.Id, "—");
+            if (held is not null && held.TryGetValue(id, out var already))
+            {
+                // On the ticket already. Its colour may have been put right since.
+                taken.Add(new ContainerDrawRequest(id, already));
+                continue;
+            }
+
+            var container = found.First(c => c.Id == id);
+            var code = codes.GetValueOrDefault(id, "—");
+
+            // Nothing in it in the store, and where it is instead.
+            if (container.RemainingWeight <= 0)
+            {
+                return (trail.GetValueOrDefault(id, Whereabouts.Nowhere).WhyNotHere(code) is { } elsewhere
+                    ? Invalid(elsewhere.Message, elsewhere.Code, elsewhere.Args)
+                    : Invalid($"Container {code} is empty.", "issue.containerIsEmpty", code), []);
+            }
 
             // A black container scanned under the white recycle (section 19.72) would take
             // the weight off one material and the granules out of another.
             if (container.MaterialId != material.Id)
             {
                 var itsOwn = container.Material ?? "—";
-                return Invalid(
+                return (Invalid(
                     $"Container {code} is {itsOwn}, not {material.Name}. Scan it under {itsOwn}.",
                     "issue.containerOtherMaterial",
                     code,
                     itsOwn,
-                    material.Name);
+                    material.Name), []);
             }
 
-            if (draw.Weight > container.RemainingWeight)
-            {
-                return Invalid(
-                    $"Container {code} holds only {container.RemainingWeight:0.###} kg.",
-                    "issue.containerHoldsOnly",
-                    code,
-                    container.RemainingWeight.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture));
-            }
+            taken.Add(new ContainerDrawRequest(id, container.RemainingWeight));
         }
 
-        return null;
+        return (null, taken);
     }
 
     /// <summary>
@@ -1091,6 +1470,11 @@ public class MaterialIssueService(
             ids.Add(ticket.ClosedByUserId.Value);
         }
 
+        if (ticket.EditedByUserId is not null)
+        {
+            ids.Add(ticket.EditedByUserId.Value);
+        }
+
         var names = await UserNamesAsync(ids, cancellationToken);
 
         // Recycled material's containers, out and back (section 19.48), each by its code.
@@ -1148,7 +1532,10 @@ public class MaterialIssueService(
                                 d.ContainerId,
                                 codes.GetValueOrDefault(d.ContainerId, "—"),
                                 d.Container.Color?.Name,
-                                d.Weight))
+                                d.Weight,
+                                d.ReturnedWeight,
+                                d.LeftoverContainerId,
+                                d.LeftoverContainerId is null ? null : codes.GetValueOrDefault(d.LeftoverContainerId.Value)))
                             .ToList()
                         : null,
                     l.Material.IsRecycledOutput
@@ -1170,7 +1557,9 @@ public class MaterialIssueService(
                 .OrderBy(l => l.Id)
                 .Select(l => new IssueDraftLineDto(
                     l.MaterialId, l.Quantity, l.Count, l.Weight, DraftContainers.Read(l.Containers)))
-                .ToList());
+                .ToList(),
+            ticket.EditedByUserId is null ? null : names.GetValueOrDefault(ticket.EditedByUserId.Value),
+            ticket.EditedAt);
     }
 
     private static string? Trimmed(string? value) =>

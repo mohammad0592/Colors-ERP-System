@@ -1,18 +1,19 @@
-import { useQuery } from '@tanstack/react-query';
-import { useState, type ReactElement } from 'react';
+import { Fragment, useState, type ReactElement } from 'react';
 import { useTranslation } from '../../hooks/useTranslation';
 import { ConfirmDialog, type ConfirmRequest } from '../../components/ui/ConfirmDialog';
 import { ReasonDialog } from '../../components/ui/ReasonDialog';
 import { ApiError } from '../../lib/apiClient';
 import {
   materialIssueApi,
+  type ContainerLeft,
   type IssueTicketDto,
   type IssueTicketLineDto,
   type MeasuredLine,
+  type TicketContainerDto,
 } from './api';
+import { EditTicketPanel } from './EditTicketPanel';
 import { LabelPrintScreen } from '../labels/LabelPrintScreen';
-import { colorsApi } from '../master-data/api';
-import { formatDate } from '../shifts/shiftFormat';
+import { formatDate, formatMoment } from '../shifts/shiftFormat';
 import { describeMeasure, figure, usedOf } from './measure';
 
 interface IssueTicketDialogProps {
@@ -32,6 +33,10 @@ interface IssueTicketDialogProps {
  * material's required one at least, as it went out (section 19.39). Nobody types "net
  * used" — it is the subtraction, and a typed number could disagree with the figures it
  * comes from.
+ *
+ * Recycled material went out in whole containers, so what comes back is asked of each of
+ * them (section 19.82), and the ticket is not closed until each has been answered for. One
+ * with something left gets a new code, and its label opens to be printed there and then.
  */
 export function IssueTicketDialog({
   ticket,
@@ -49,31 +54,25 @@ export function IssueTicketDialog({
   const [isSaving, setIsSaving] = useState(false);
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
   const [cancelling, setCancelling] = useState(false);
-  // Recycled material comes back into a new container, so its colour is asked (19.48) —
-  // except white or black recycle, which can only be what it is (19.72).
-  const [leftoverColour, setLeftoverColour] = useState<Record<number, number>>({});
+  const [editing, setEditing] = useState(false);
+  // What is left in each recycled container, by container (section 19.82).
+  const [left, setLeft] = useState<Record<number, string>>({});
   const [printing, setPrinting] = useState<string[] | null>(null);
-  const hasRecycled = ticket.lines.some((line) => line.isRecycled);
-  const colours = useQuery({
-    queryKey: ['colors', 'active'],
-    queryFn: () => colorsApi.list(false),
-    enabled: hasRecycled,
-  });
 
-  /** The colour a leftover goes back as: chosen, or the colour it went out as. */
-  function colourOf(line: IssueTicketLineDto): number {
-    if (line.recycledColorId !== null) {
-      return line.recycledColorId;
-    }
-    const chosen = leftoverColour[line.materialId];
-    if (chosen !== undefined) {
-      return chosen;
-    }
-    const wentOutAs = line.takenFrom?.[0]?.colorName;
-    return (colours.data ?? []).find((c) => c.name === wentOutAs)?.id ?? 0;
-  }
+  /** Recycled containers still at the extruder, of one line or of the whole ticket. */
+  const stillOut = (lines: IssueTicketLineDto[]): TicketContainerDto[] =>
+    lines.flatMap((line) =>
+      (line.takenFrom ?? []).filter((c) => (c.returnedWeight ?? null) === null),
+    );
+  /** Those somebody has answered for. Zero is an answer: it came back empty. */
+  const answered = (lines: IssueTicketLineDto[]): ContainerLeft[] =>
+    stillOut(lines).flatMap((c) => {
+      const said = (left[c.containerId] ?? '').trim();
+      return said === '' ? [] : [{ containerId: c.containerId, weight: Number(said) }];
+    });
 
-  const typed: MeasuredLine[] = ticket.isPacking
+  // Everything but recycled material.
+  const loose: MeasuredLine[] = ticket.isPacking
     ? ticket.lines
         .map((line) => ({
           materialId: line.materialId,
@@ -84,16 +83,90 @@ export function IssueTicketDialog({
         }))
         .filter((line) => line.count !== null || line.weight !== null)
     : ticket.lines
+        .filter((line) => !line.isRecycled)
         .map((line) => ({
           materialId: line.materialId,
           quantity: figure(returns[line.materialId]) ?? 0,
-          ...(line.isRecycled ? { colorId: colourOf(line) } : {}),
         }))
         .filter((line) => line.quantity > 0);
+  const typed: MeasuredLine[] = [
+    ...loose,
+    ...ticket.lines
+      .map((line) => ({
+        materialId: line.materialId,
+        quantity: 0,
+        containers: answered([line]),
+      }))
+      .filter((line) => line.containers.length > 0),
+  ];
 
   /** A piece of this material: its own unit when counted, "pcs" when kept in kg. */
   function pieceUnit(line: IssueTicketLineDto): string {
     return line.weighedWhenIssued ? t('issue.pieces') : line.baseUnitSymbol;
+  }
+
+  function clearLoose(): void {
+    setReturns({});
+    setReturnCounts({});
+    setReturnWeights({});
+  }
+
+  /**
+   * Closes the ticket with everything typed on it. What is typed as come back and not yet
+   * recorded would otherwise be counted as used, by somebody who can see it on the screen.
+   */
+  async function close(): Promise<IssueTicketDto> {
+    if (loose.length > 0) {
+      onChanged(await materialIssueApi.recordReturns(ticket.id, loose));
+      // Recorded now: if closing is refused, pressing again must not record it twice.
+      clearLoose();
+    }
+    return materialIssueApi.close(ticket.id, answered(ticket.lines));
+  }
+
+  function askToClose(): void {
+    setError(null);
+    const said = answered(ticket.lines);
+    const notSaid = stillOut(ticket.lines).filter(
+      (c) => !said.some((s) => s.containerId === c.containerId),
+    );
+    if (notSaid.length > 0) {
+      setError(`${t('issue.sayWhatIsLeft')} ${notSaid.map((c) => c.barcode).join(', ')}`);
+      return;
+    }
+
+    setConfirm({
+      title: `Close ticket ${String(ticket.ticketNumber)}?`,
+      message: (
+        <>
+          {t('issue.notBackCountsAs')} <strong>used</strong>.
+          {loose.length > 0 && <> {t('issue.recordedToo')}</>}
+          {said.length > 0 && (
+            <ul className="mt-3 space-y-1">
+              {stillOut(ticket.lines).map((c) => {
+                const weight =
+                  said.find((s) => s.containerId === c.containerId)?.weight ?? 0;
+                return (
+                  <li key={c.containerId}>
+                    <span className="font-mono font-semibold">{c.barcode}</span>:{' '}
+                    {weight > 0
+                      ? `${String(weight)} kg — ${t('issue.getsNewLabel')}`
+                      : t('recycler.empty')}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          <br />
+          {t('issue.figuresFixed')}
+        </>
+      ),
+      confirmLabel: t('issue.closeTicket'),
+      tone: 'primary',
+      onConfirm: () => {
+        void run(close);
+      },
+    });
   }
 
   async function run(action: () => Promise<IssueTicketDto>): Promise<void> {
@@ -113,9 +186,8 @@ export function IssueTicketDialog({
       if (fresh.length > 0) {
         setPrinting(fresh);
       }
-      setReturns({});
-      setReturnCounts({});
-      setReturnWeights({});
+      clearLoose();
+      setLeft({});
     } catch (caught) {
       setError(
         caught instanceof ApiError ? caught.message : t('common.somethingWentWrong'),
@@ -125,8 +197,138 @@ export function IssueTicketDialog({
     }
   }
 
+  /**
+   * Recycled material: the line, and under it each container it went out in, whole — what
+   * came back in it, or the box to say what is left.
+   */
+  function recycledRows(line: IssueTicketLineDto): ReactElement {
+    const asking = ticket.isOpen && canIssue;
+    // From before containers were weighed back one by one: tied to none of them.
+    const untied = (line.leftoverInto ?? []).filter(
+      (c) => !(line.takenFrom ?? []).some((o) => o.leftoverContainerId === c.containerId),
+    );
+    const labelButton = (code: string): ReactElement => (
+      <button
+        key={code}
+        type="button"
+        className="min-h-9 font-mono text-xs text-brand-700 underline"
+        onClick={() => {
+          setPrinting([code]);
+        }}
+      >
+        {code}
+      </button>
+    );
+
+    return (
+      <Fragment key={line.id}>
+        <tr>
+          <td className="pt-2 pe-3 font-medium text-ink">
+            {line.materialName}
+            <span className="ms-2 font-mono text-xs text-ink-muted">
+              {line.materialCode}
+            </span>
+            {untied.length > 0 && (
+              <span className="block text-xs font-normal text-ink-muted">
+                {t('issue.leftoverInto')} {untied.map((c) => labelButton(c.barcode))}
+              </span>
+            )}
+          </td>
+          <td className="px-3 pt-2 text-end whitespace-nowrap tabular-nums text-ink-soft">
+            {line.issuedQuantity}
+          </td>
+          <td className="px-3 pt-2 text-end whitespace-nowrap tabular-nums text-ink-soft">
+            {line.returnedQuantity}
+          </td>
+          <td className="px-3 pt-2 text-end font-semibold whitespace-nowrap tabular-nums text-ink">
+            {line.netUsed} <span className="text-ink-muted">{line.baseUnitSymbol}</span>
+          </td>
+          {asking && <td />}
+        </tr>
+        {(line.takenFrom ?? []).map((c, index, all) => {
+          const back = c.returnedWeight ?? null;
+          return (
+            <tr
+              key={c.containerId}
+              className={
+                index === all.length - 1 ? 'border-b border-line last:border-0' : ''
+              }
+            >
+              <td className="py-1.5 ps-3 pe-3 text-xs text-ink-soft sm:ps-5">
+                <span className="font-mono font-semibold text-ink">{c.barcode}</span>{' '}
+                <span className="whitespace-nowrap">· {c.colorName ?? '—'}</span>
+                {back === null && ticket.isOpen && (
+                  <span className="block font-medium text-warn">
+                    {t('issue.stillOut')}
+                  </span>
+                )}
+                {c.leftoverBarcode != null && (
+                  <span className="block">
+                    {t('recycler.nowLabelled')} {labelButton(c.leftoverBarcode)}
+                  </span>
+                )}
+              </td>
+              <td className="px-3 py-1.5 text-end text-xs tabular-nums text-ink-soft">
+                {c.weight}
+              </td>
+              {asking && back === null ? (
+                // Where the eye is, and on a phone not off the edge of the table: the ticket
+                // cannot be closed until this box is filled.
+                <td colSpan={3} className="py-1.5 text-start sm:text-end">
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    step="0.001"
+                    min="0"
+                    max={c.weight}
+                    aria-label={`${t('issue.leftIn')} ${c.barcode}`}
+                    placeholder={t('issue.zeroIfEmpty')}
+                    className="field-input h-9 w-28 px-2 py-0 text-end placeholder:text-xs"
+                    value={left[c.containerId] ?? ''}
+                    disabled={isSaving}
+                    onChange={(event) => {
+                      setLeft((current) => ({
+                        ...current,
+                        [c.containerId]: event.target.value,
+                      }));
+                    }}
+                  />
+                </td>
+              ) : (
+                <>
+                  <td className="px-3 py-1.5 text-end text-xs tabular-nums text-ink-soft">
+                    {back === null ? '—' : back === 0 ? t('issue.cameBackEmpty') : back}
+                  </td>
+                  <td className="px-3 py-1.5 text-end text-xs tabular-nums text-ink-soft">
+                    {back === null ? '—' : Math.round((c.weight - back) * 1000) / 1000}
+                  </td>
+                  {asking && <td />}
+                </>
+              )}
+            </tr>
+          );
+        })}
+      </Fragment>
+    );
+  }
+
   const totalIssued = ticket.lines.reduce((sum, l) => sum + l.issuedQuantity, 0);
   const totalUsed = ticket.lines.reduce((sum, l) => sum + l.netUsed, 0);
+
+  if (editing) {
+    return (
+      <EditTicketPanel
+        ticket={ticket}
+        onCancel={() => {
+          setEditing(false);
+        }}
+        onSaved={(saved) => {
+          setEditing(false);
+          onChanged(saved);
+        }}
+      />
+    );
+  }
 
   return (
     // On the page, above the list, rather than in a pop-up (section 19.53): the ticket is
@@ -161,6 +363,11 @@ export function IssueTicketDialog({
           {formatDate(ticket.productionDate)}
         </span>
         <span>· issued by {ticket.issuedByName}</span>
+        {ticket.editedByName !== null && ticket.editedAt !== null && (
+          <span>
+            · {t('issue.editedBy')} {ticket.editedByName}, {formatMoment(ticket.editedAt)}
+          </span>
+        )}
       </div>
 
       {ticket.cancellationReason !== null && (
@@ -203,6 +410,9 @@ export function IssueTicketDialog({
           </thead>
           <tbody>
             {ticket.lines.map((line) => {
+              if (line.isRecycled) {
+                return recycledRows(line);
+              }
               const outstanding = line.issuedQuantity - line.returnedQuantity;
               if (ticket.isPacking) {
                 return (
@@ -291,34 +501,6 @@ export function IssueTicketDialog({
                     <span className="ms-2 font-mono text-xs text-ink-muted">
                       {line.materialCode}
                     </span>
-                    {line.isRecycled && (
-                      <span className="block text-xs font-normal text-ink-muted">
-                        {(line.takenFrom ?? [])
-                          .map(
-                            (c) =>
-                              `${c.barcode} (${c.colorName ?? '—'}, ${String(c.weight)} kg)`,
-                          )
-                          .join(' · ')}
-                        {(line.leftoverInto ?? []).length > 0 && (
-                          <>
-                            {' '}
-                            → {t('issue.leftoverInto')}{' '}
-                            {(line.leftoverInto ?? []).map((c) => (
-                              <button
-                                key={c.containerId}
-                                type="button"
-                                className="me-1 font-mono text-brand-700 underline"
-                                onClick={() => {
-                                  setPrinting([c.barcode]);
-                                }}
-                              >
-                                {c.barcode}
-                              </button>
-                            ))}
-                          </>
-                        )}
-                      </span>
-                    )}
                   </td>
                   <td className="px-3 py-2 text-end whitespace-nowrap tabular-nums text-ink-soft">
                     {line.issuedQuantity}
@@ -331,28 +513,7 @@ export function IssueTicketDialog({
                     <span className="text-ink-muted">{line.baseUnitSymbol}</span>
                   </td>
                   {ticket.isOpen && canIssue && (
-                    <td className="py-2 ps-3">
-                      {line.isRecycled && line.recycledColorId === null && (
-                        <select
-                          aria-label={`${t('issue.leftoverColour')} ${line.materialName}`}
-                          className="field-input mb-1 h-9 w-28 py-0 text-sm"
-                          value={colourOf(line)}
-                          disabled={isSaving || outstanding <= 0}
-                          onChange={(event) => {
-                            setLeftoverColour((current) => ({
-                              ...current,
-                              [line.materialId]: Number(event.target.value),
-                            }));
-                          }}
-                        >
-                          <option value={0}>{t('term.colour')}…</option>
-                          {(colours.data ?? []).map((colour) => (
-                            <option key={colour.id} value={colour.id}>
-                              {colour.name}
-                            </option>
-                          ))}
-                        </select>
-                      )}
+                    <td className="py-2 ps-3 text-end">
                       <input
                         type="number"
                         step="0.001"
@@ -390,6 +551,10 @@ export function IssueTicketDialog({
         </div>
       )}
 
+      {ticket.isOpen && canIssue && stillOut(ticket.lines).length > 0 && (
+        <p className="mb-4 text-xs text-ink-muted">{t('issue.newLabelHint')}</p>
+      )}
+
       {error !== null && (
         <p
           role="alert"
@@ -420,26 +585,20 @@ export function IssueTicketDialog({
               className="min-h-touch rounded-control border border-line px-5 text-sm font-semibold text-ink-soft transition-colors hover:bg-canvas"
               disabled={isSaving}
               onClick={() => {
-                setConfirm({
-                  title: `Close ticket ${String(ticket.ticketNumber)}?`,
-                  message: (
-                    <>
-                      {t('issue.notBackCountsAs')} <strong>used</strong>
-                      {ticket.isPacking
-                        ? '.'
-                        : ` — ${String(totalUsed)} of ${String(totalIssued)} issued.`}
-                      <br />
-                      <br />
-                      {t('issue.figuresFixed')}
-                    </>
-                  ),
-                  confirmLabel: t('issue.closeTicket'),
-                  tone: 'primary',
-                  onConfirm: () => {
-                    void run(() => materialIssueApi.close(ticket.id));
-                  },
-                });
+                setError(null);
+                setEditing(true);
               }}
+            >
+              {t('action.edit')}
+            </button>
+          )}
+
+          {canIssue && (
+            <button
+              type="button"
+              className="min-h-touch rounded-control border border-line px-5 text-sm font-semibold text-ink-soft transition-colors hover:bg-canvas"
+              disabled={isSaving}
+              onClick={askToClose}
             >
               {t('issue.closeTicket')}
             </button>
@@ -467,7 +626,16 @@ export function IssueTicketDialog({
           question={t('correct.why')}
           confirmLabel={t('correct.cancelTicket')}
           onConfirm={async (reason) => {
-            onChanged(await materialIssueApi.cancel(ticket.id, reason));
+            const undone = await materialIssueApi.cancel(ticket.id, reason);
+            onChanged(undone);
+            // A container given a new label while the ticket was open is full again, and
+            // the weight on that label is no longer what is in it.
+            const again = undone.lines
+              .flatMap((l) => l.takenFrom ?? [])
+              .flatMap((c) => (c.leftoverBarcode == null ? [] : [c.leftoverBarcode]));
+            if (again.length > 0) {
+              setPrinting(again);
+            }
           }}
           onClose={() => {
             setCancelling(false);

@@ -269,6 +269,12 @@ namespace Colors.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTimeOffset?>("EditedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("EditedByUserId")
+                        .HasColumnType("integer");
+
                     b.Property<bool>("IsPacking")
                         .HasColumnType("boolean");
 
@@ -293,6 +299,8 @@ namespace Colors.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("ClosedByUserId");
+
+                    b.HasIndex("EditedByUserId");
 
                     b.HasIndex("IssuedByUserId");
 
@@ -373,6 +381,13 @@ namespace Colors.Infrastructure.Persistence.Migrations
                     b.Property<int>("ContainerId")
                         .HasColumnType("integer");
 
+                    b.Property<int?>("LeftoverContainerId")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal?>("ReturnedWeight")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)");
+
                     b.Property<int>("TicketLineId")
                         .HasColumnType("integer");
 
@@ -385,12 +400,18 @@ namespace Colors.Infrastructure.Persistence.Migrations
                     b.HasIndex("ContainerId")
                         .HasDatabaseName("ix_recycled_container_draws_container");
 
+                    b.HasIndex("LeftoverContainerId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_recycled_container_draws_leftover");
+
                     b.HasIndex("TicketLineId", "ContainerId")
                         .IsUnique()
                         .HasDatabaseName("ux_recycled_container_draws_line_container");
 
                     b.ToTable("RecycledContainerDraws", null, t =>
                         {
+                            t.HasCheckConstraint("ck_recycled_container_draws_returned", "\"ReturnedWeight\" IS NULL OR (\"ReturnedWeight\" >= 0 AND \"ReturnedWeight\" <= \"Weight\")");
+
                             t.HasCheckConstraint("ck_recycled_container_draws_weight_positive", "\"Weight\" > 0");
                         });
                 });
@@ -3256,6 +3277,11 @@ namespace Colors.Infrastructure.Persistence.Migrations
 
                     b.HasOne("Colors.Infrastructure.Identity.ApplicationUser", null)
                         .WithMany()
+                        .HasForeignKey("EditedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Colors.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
                         .HasForeignKey("IssuedByUserId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
@@ -3296,6 +3322,11 @@ namespace Colors.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("Colors.Domain.Entities.Production.RecycledContainer", "LeftoverContainer")
+                        .WithMany()
+                        .HasForeignKey("LeftoverContainerId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Colors.Domain.Entities.Inventory.MaterialIssueTicketLine", "TicketLine")
                         .WithMany("Draws")
                         .HasForeignKey("TicketLineId")
@@ -3303,6 +3334,8 @@ namespace Colors.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Container");
+
+                    b.Navigation("LeftoverContainer");
 
                     b.Navigation("TicketLine");
                 });

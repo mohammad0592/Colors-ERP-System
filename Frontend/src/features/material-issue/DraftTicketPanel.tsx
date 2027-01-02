@@ -4,6 +4,7 @@ import { useTranslation } from '../../hooks/useTranslation';
 import { ApiError } from '../../lib/apiClient';
 import type { MaterialStockDto } from '../inventory/api';
 import { recyclerApi } from '../recycler/api';
+import { whereItIs } from '../recycler/whereItIs';
 import { formatDate } from '../shifts/shiftFormat';
 import { materialIssueApi, type IssueTicketDto, type MeasuredLine } from './api';
 import { ContainerPicker, type PickedContainer } from './ContainerPicker';
@@ -74,9 +75,7 @@ export function DraftTicketPanel({
   // are asked again, so the list reads as it did when it was saved.
   const savedKey = drafted
     .flatMap((line) =>
-      line.containers.map(
-        (c) => `${String(line.materialId)}:${String(c.containerId)}:${String(c.weight)}`,
-      ),
+      line.containers.map((c) => `${String(line.materialId)}:${String(c.containerId)}`),
     )
     .join(';');
   useEffect(() => {
@@ -86,15 +85,24 @@ export function DraftTicketPanel({
     let live = true;
     void Promise.all(
       savedKey.split(';').map(async (pair) => {
-        const [materialId, id, weight] = pair.split(':');
-        const container = await recyclerApi.byId(Number(id));
-        return { materialId: Number(materialId), container, weight: weight ?? '' };
+        const [materialId, id] = pair.split(':');
+        return {
+          materialId: Number(materialId),
+          container: await recyclerApi.byId(Number(id)),
+        };
       }),
     ).then((found) => {
       if (live) {
         const byItsMaterial: Partial<Record<number, PickedContainer[]>> = {};
-        for (const { materialId, ...container } of found) {
-          (byItsMaterial[materialId] ??= []).push(container);
+        for (const { materialId, container } of found) {
+          (byItsMaterial[materialId] ??= []).push({
+            id: container.id,
+            barcode: container.barcode ?? '—',
+            colorName: container.colorName,
+            weight: container.remainingWeight,
+            // Issued on another ticket since the draft was saved.
+            gone: container.isEmpty ? whereItIs(container, t) : null,
+          });
         }
         setPicked(byItsMaterial);
       }
@@ -102,7 +110,7 @@ export function DraftTicketPanel({
     return () => {
       live = false;
     };
-  }, [savedKey]);
+  }, [savedKey, t]);
 
   const pickedFor = (materialId: number): PickedContainer[] => picked[materialId] ?? [];
 
@@ -120,12 +128,12 @@ export function DraftTicketPanel({
           ? {
               materialId: material.materialId,
               quantity: pickedFor(material.materialId).reduce(
-                (sum, p) => sum + (Number(p.weight) || 0),
+                (sum, p) => sum + p.weight,
                 0,
               ),
               containers: pickedFor(material.materialId).map((p) => ({
-                containerId: p.container.id,
-                weight: Number(p.weight) || 0,
+                containerId: p.id,
+                weight: p.weight,
               })),
             }
           : {
@@ -133,9 +141,12 @@ export function DraftTicketPanel({
               quantity: figure(quantities[material.materialId]) ?? 0,
             },
       );
-  // What goes out when it is issued: only the materials with a figure.
+  // What goes out when it is issued: only the materials with a figure. A container scanned
+  // is always sent, empty now or not: left out quietly, nobody would know it did not go.
   const lines = onTicket.filter((line) =>
-    packing ? line.count !== null || line.weight !== null : line.quantity > 0,
+    packing
+      ? line.count !== null || line.weight !== null
+      : line.quantity > 0 || (line.containers ?? []).length > 0,
   );
 
   const body = (all: boolean): { notes: string | null; lines: MeasuredLine[] } => ({
