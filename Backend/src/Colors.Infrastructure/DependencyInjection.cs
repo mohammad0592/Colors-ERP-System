@@ -202,6 +202,8 @@ public static class DependencyInjection
         services.AddSingleton<IRecycleShiftReportExcel, Colors.Infrastructure.Reports.RecycleShiftReportExcel>();
         services.AddScoped<IMonthlyReportService, MonthlyReportService>();
         services.AddSingleton<IMonthlyReportExcel, Colors.Infrastructure.Reports.MonthlyReportExcel>();
+        services.AddScoped<IStocktakeReportService, StocktakeReportService>();
+        services.AddSingleton<IStocktakeReportExcel, Colors.Infrastructure.Reports.StocktakeReportExcel>();
         services.AddSingleton<IQualityShiftReportExcel, Colors.Infrastructure.Reports.QualityShiftReportExcel>();
 
         services.AddScoped<IDeportedReportService, DeportedReportService>();

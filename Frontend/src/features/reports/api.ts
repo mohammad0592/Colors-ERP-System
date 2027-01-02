@@ -376,6 +376,92 @@ export interface MonthlyReportDto {
   types: { id: number; name: string }[];
 }
 
+/** The tables of a stocktake's report. */
+export type StocktakePart = 'TakenOut' | 'Stayed' | 'NotInStock';
+
+/** What to show of a stocktake. Null is everything. */
+export interface StocktakeReportFilter {
+  part: StocktakePart | null;
+  typeId: number | null;
+  colorId: number | null;
+}
+
+export interface StocktakeReportRollDto {
+  rollCode: string;
+  generalCode: string | null;
+  recipeNumber: number;
+  typeName: string;
+  colorName: string;
+  productionDate: string;
+  shiftName: string;
+  weight: number | null;
+  length: number | null;
+  plateWeight: number | null;
+  averageThickness: number | null;
+  absorbencyPercentage: number | null;
+  /** NotCounted: in stock, not scanned, and left as it was by whoever applied the count. */
+  result: 'Counted' | 'PutBack' | 'NotCounted' | 'TakenOut' | 'NotInStock';
+  /** Where the system had it just before. PartUsed: out of the thermo unfinished. */
+  was:
+    | 'InStock'
+    | 'PartUsed'
+    | 'InThermo'
+    | 'Formed'
+    | 'WrittenOff'
+    | 'Scrapped'
+    | 'Cancelled';
+  countedByName: string | null;
+  countedAt: string | null;
+  /** Today's, not the day's: a roll that stayed may have been formed since. */
+  statusNow: RollStatus;
+  notes: string | null;
+}
+
+export interface StocktakeAmountDto {
+  rolls: number;
+  weight: number;
+  length: number;
+  /** Counted, but with no weight yet. */
+  unweighed: number;
+}
+
+export interface StocktakeReportSectionDto {
+  part: StocktakePart;
+  rolls: StocktakeReportRollDto[];
+  total: StocktakeAmountDto;
+}
+
+/** One kind of roll through the stocktake. */
+export interface StocktakeReportKindDto {
+  code: string | null;
+  typeName: string;
+  colorName: string;
+  before: StocktakeAmountDto;
+  takenOut: StocktakeAmountDto;
+  putBack: StocktakeAmountDto;
+  stayed: StocktakeAmountDto;
+}
+
+/** What a stocktake did to the rolls (section 19.84). */
+export interface StocktakeReportDto {
+  stocktakeId: number;
+  number: number;
+  openedByName: string;
+  openedAt: string;
+  appliedByName: string;
+  appliedAt: string;
+  before: StocktakeAmountDto;
+  takenOut: StocktakeAmountDto;
+  putBack: StocktakeAmountDto;
+  stayed: StocktakeAmountDto;
+  /** Of those that stayed, the ones nobody scanned. */
+  notCounted: number;
+  sections: StocktakeReportSectionDto[];
+  kinds: StocktakeReportKindDto[];
+  colours: { id: number; name: string }[];
+  types: { id: number; name: string }[];
+}
+
 /** The reports of one shift. The names are the server's. */
 export type ShiftReportName = 'Extruder' | 'Thermo' | 'Recycle' | 'Quality';
 
@@ -402,12 +488,27 @@ export interface ReportMonthDto extends DeportedMark {
   month: string;
 }
 
+/** An applied stocktake that counted the rolls. */
+export interface ReportStocktakeDto extends DeportedMark {
+  stocktakeId: number;
+  number: number;
+  appliedAt: string;
+}
+
 /** The browser's own clock, so the times in a file read as the factory's. */
 const clock = (): string => `utcOffsetMinutes=${String(-new Date().getTimezoneOffset())}`;
 
 function monthlyQuery(filter: MonthlyFilter): string {
   const query = new URLSearchParams({ month: filter.month });
   if (filter.kind !== null) query.set('kind', filter.kind);
+  if (filter.typeId !== null) query.set('typeId', String(filter.typeId));
+  if (filter.colorId !== null) query.set('colorId', String(filter.colorId));
+  return query.toString();
+}
+
+function stocktakeQuery(filter: StocktakeReportFilter): string {
+  const query = new URLSearchParams();
+  if (filter.part !== null) query.set('part', filter.part);
   if (filter.typeId !== null) query.set('typeId', String(filter.typeId));
   if (filter.colorId !== null) query.set('colorId', String(filter.colorId));
   return query.toString();
@@ -437,6 +538,30 @@ export const reportsApi = {
       method: 'PUT',
       body: { deported },
     }),
+
+  stocktakes: (): Promise<ReportStocktakeDto[]> =>
+    apiRequest<ReportStocktakeDto[]>('/api/reports/stocktakes'),
+
+  setStocktakeDeported: (id: number, deported: boolean): Promise<ReportStocktakeDto> =>
+    apiRequest<ReportStocktakeDto>(`/api/reports/stocktakes/${String(id)}/deported`, {
+      method: 'PUT',
+      body: { deported },
+    }),
+
+  stocktake: (id: number, filter: StocktakeReportFilter): Promise<StocktakeReportDto> =>
+    apiRequest<StocktakeReportDto>(
+      `/api/reports/stocktakes/${String(id)}?${stocktakeQuery(filter)}`,
+    ),
+
+  /** The same stocktake with the same filters. */
+  stocktakeExcel: (
+    report: StocktakeReportDto,
+    filter: StocktakeReportFilter,
+  ): Promise<void> =>
+    apiDownload(
+      `/api/reports/stocktakes/${String(report.stocktakeId)}/excel?${clock()}&${stocktakeQuery(filter)}`,
+      `Stocktake ${String(report.number)} report.xlsx`,
+    ),
 
   qualityShift: (shiftReportId: number): Promise<QualityShiftReportDto> =>
     apiRequest<QualityShiftReportDto>(

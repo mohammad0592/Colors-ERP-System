@@ -12,7 +12,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Colors.Infrastructure.Services.Reports;
 
 /// <summary>
-/// Which shifts and months there is a report of, and whether each has been deported to the
+/// Which shifts, months and stocktakes there is a report of, and whether each has been deported to the
 /// accounting system (specification section 19.73).
 /// </summary>
 public class DeportedReportService(ColorsDbContext db, TimeProvider timeProvider) : IDeportedReportService
@@ -130,11 +130,53 @@ public class DeportedReportService(ColorsDbContext db, TimeProvider timeProvider
             (await GetMonthsAsync(cancellationToken)).First(m => m.Month == first));
     }
 
+    public async Task<IReadOnlyList<ReportStocktakeDto>> GetStocktakesAsync(
+        CancellationToken cancellationToken = default)
+    {
+        var stocktakes = await db.Stocktakes
+            .Where(s => s.Status == StocktakeStatus.Applied && s.CountsRolls && s.AppliedAt != null)
+            .OrderByDescending(s => s.Number)
+            .Select(s => new { s.Id, s.Number, AppliedAt = s.AppliedAt!.Value })
+            .ToListAsync(cancellationToken);
+
+        var marks = (await MarksAsync(ReportName.Stocktake, cancellationToken))
+            .Where(m => m.Row.StocktakeId is not null)
+            .ToDictionary(m => m.Row.StocktakeId!.Value, m => m.Mark);
+
+        return stocktakes
+            .Select(s =>
+            {
+                var mark = marks.GetValueOrDefault(s.Id);
+                return new ReportStocktakeDto(s.Id, s.Number, s.AppliedAt, true, mark?.At, mark?.ByName);
+            })
+            .ToList();
+    }
+
+    public async Task<Result<ReportStocktakeDto>> SetStocktakeAsync(
+        int stocktakeId,
+        bool deported,
+        int userId,
+        CancellationToken cancellationToken = default)
+    {
+        if ((await GetStocktakesAsync(cancellationToken)).All(s => s.StocktakeId != stocktakeId))
+        {
+            return Result<ReportStocktakeDto>.Failure(
+                ErrorCode.NotFound,
+                "There is no report of this stocktake: it was not applied, or did not count the rolls.",
+                "reports.noStocktake");
+        }
+
+        await SaveAsync(
+            ReportName.Stocktake, shiftReportId: null, month: null, deported, userId, cancellationToken, stocktakeId);
+        return Result<ReportStocktakeDto>.Success(
+            (await GetStocktakesAsync(cancellationToken)).First(s => s.StocktakeId == stocktakeId));
+    }
+
     /// <summary>
     /// The shifts a report's line worked, by what the line does rather than what it is
     /// called. Quality Control samples what comes off the thermo, so its shifts are the
     /// thermo's — including one it took no sample on, which is worth seeing. Null for the
-    /// monthly report, which is of no one shift.
+    /// monthly report and a stocktake's, which are of no one shift.
     /// </summary>
     private static Expression<Func<ShiftReport, bool>>? WorkedBy(ReportName report) => report switch
     {
@@ -202,10 +244,12 @@ public class DeportedReportService(ColorsDbContext db, TimeProvider timeProvider
         DateOnly? month,
         bool deported,
         int userId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        int? stocktakeId = null)
     {
         Task<DeportedReport?> FindAsync() => db.DeportedReports.FirstOrDefaultAsync(
-            d => d.Report == report && d.ShiftReportId == shiftReportId && d.Month == month,
+            d => d.Report == report && d.ShiftReportId == shiftReportId && d.Month == month
+                 && d.StocktakeId == stocktakeId,
             cancellationToken);
 
         var row = await FindAsync();
@@ -216,7 +260,7 @@ public class DeportedReportService(ColorsDbContext db, TimeProvider timeProvider
                 return;
             }
 
-            row = new DeportedReport { Report = report, ShiftReportId = shiftReportId, Month = month };
+            row = new DeportedReport { Report = report, ShiftReportId = shiftReportId, Month = month, StocktakeId = stocktakeId };
             Set(row);
             db.DeportedReports.Add(row);
             try

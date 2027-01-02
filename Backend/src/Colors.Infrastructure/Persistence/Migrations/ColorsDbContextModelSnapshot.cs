@@ -2879,11 +2879,16 @@ namespace Colors.Infrastructure.Persistence.Migrations
                     b.Property<int?>("ShiftReportId")
                         .HasColumnType("integer");
 
+                    b.Property<int?>("StocktakeId")
+                        .HasColumnType("integer");
+
                     b.HasKey("Id");
 
                     b.HasIndex("ChangedByUserId");
 
                     b.HasIndex("ShiftReportId");
+
+                    b.HasIndex("StocktakeId");
 
                     b.HasIndex("Report", "Month")
                         .IsUnique()
@@ -2893,9 +2898,13 @@ namespace Colors.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasDatabaseName("ux_deported_reports_shift");
 
+                    b.HasIndex("Report", "StocktakeId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_deported_reports_stocktake");
+
                     b.ToTable("DeportedReports", null, t =>
                         {
-                            t.HasCheckConstraint("ck_deported_reports_shift_or_month", "(\"Report\" = 'Monthly') = (\"Month\" IS NOT NULL) AND (\"ShiftReportId\" IS NULL) = (\"Month\" IS NOT NULL)");
+                            t.HasCheckConstraint("ck_deported_reports_names_one_thing", "(\"Report\" = 'Monthly') = (\"Month\" IS NOT NULL) AND (\"Report\" = 'Stocktake') = (\"StocktakeId\" IS NOT NULL) AND (\"Report\" NOT IN ('Monthly', 'Stocktake')) = (\"ShiftReportId\" IS NOT NULL)");
                         });
                 });
 
@@ -4226,6 +4235,11 @@ namespace Colors.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("ShiftReportId")
                         .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("Colors.Domain.Entities.Stocktaking.Stocktake", null)
+                        .WithMany()
+                        .HasForeignKey("StocktakeId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("Colors.Infrastructure.Identity.RefreshToken", b =>

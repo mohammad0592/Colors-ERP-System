@@ -27,6 +27,8 @@ public class ReportsController(
     IRecycleShiftReportExcel recycleExcel,
     IMonthlyReportService monthlyReports,
     IMonthlyReportExcel monthlyExcel,
+    IStocktakeReportService stocktakeReports,
+    IStocktakeReportExcel stocktakeExcel,
     IQualityService quality,
     IQualityShiftReportExcel qualityExcel,
     IDeportedReportService deported) : ApiControllerBase
@@ -75,6 +77,59 @@ public class ReportsController(
     {
         return ToResponse(await deported.SetMonthAsync(
             month, request.Deported, CurrentUserId(), cancellationToken));
+    }
+
+    /// <summary>The applied stocktakes that counted the rolls, and whether each has been deported.</summary>
+    [HttpGet("stocktakes")]
+    public async Task<IActionResult> GetStocktakes(CancellationToken cancellationToken)
+    {
+        return Ok(await deported.GetStocktakesAsync(cancellationToken));
+    }
+
+    /// <summary>Marks a stocktake's report as deported, or takes the mark back.</summary>
+    [HttpPut("stocktakes/{stocktakeId:int}/deported")]
+    public async Task<IActionResult> SetStocktakeDeported(
+        int stocktakeId,
+        SetDeportedRequest request,
+        CancellationToken cancellationToken)
+    {
+        return ToResponse(await deported.SetStocktakeAsync(
+            stocktakeId, request.Deported, CurrentUserId(), cancellationToken));
+    }
+
+    /// <summary>
+    /// The rolls one stocktake took out of the inventory and the rolls that stayed (19.84). The
+    /// filters are left off for everything.
+    /// </summary>
+    [HttpGet("stocktakes/{stocktakeId:int}")]
+    public async Task<IActionResult> GetStocktake(
+        int stocktakeId,
+        CancellationToken cancellationToken,
+        [FromQuery] StocktakeReportPart? part = null,
+        [FromQuery] int? colorId = null,
+        [FromQuery] int? typeId = null)
+    {
+        return ToResponse(await stocktakeReports.GetAsync(
+            stocktakeId, new StocktakeReportFilter(part, colorId, typeId), cancellationToken));
+    }
+
+    /// <summary>The same stocktake with the same filters, as an Excel file.</summary>
+    [HttpGet("stocktakes/{stocktakeId:int}/excel")]
+    public async Task<IActionResult> GetStocktakeExcel(
+        int stocktakeId,
+        CancellationToken cancellationToken,
+        [FromQuery] StocktakeReportPart? part = null,
+        [FromQuery] int? colorId = null,
+        [FromQuery] int? typeId = null,
+        [FromQuery] int utcOffsetMinutes = 0)
+    {
+        var report = await stocktakeReports.GetAsync(
+            stocktakeId, new StocktakeReportFilter(part, colorId, typeId), cancellationToken);
+        return report.IsSuccess
+            ? Excel(
+                stocktakeExcel.Build(report.Value!, Offset(utcOffsetMinutes)),
+                $"Stocktake {report.Value!.Number} report.xlsx")
+            : ToResponse(report);
     }
 
     /// <summary>Every Quality Control sample taken on one shift, with the totals (19.67).</summary>

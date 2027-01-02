@@ -1168,7 +1168,8 @@ with its old and new value ([section 15](#15-security-and-deployment)).
 
 **Who may.** The supervisor and the administrator, not the packing operator. Sending a
 pallet out takes it out of the factory's stock for good, which is the same weight of
-decision as taking a wrongly scanned bag off a pallet, and it is fenced the same way.
+decision as adjusting the stock. (Taking a wrongly scanned bag off a pallet was fenced the
+same way until 19.40, which gave it to the thermo operator as well.)
 
 ### What is in the factory
 
@@ -1831,7 +1832,7 @@ The operators do **not** get this screen. Each of them gets a small screen showi
 
 ## 19. The next round
 
-Eighty-two changes, from watching the factory use the system. They are written here rather
+Eighty-four changes, from watching the factory use the system. They are written here rather
 than kept in a message so none of them is lost, and so the decisions behind them are
 recorded next to the rules they change.
 
@@ -4334,6 +4335,58 @@ What went out less what was left is what the ticket used.
   stayed in the store is still under its own label.
 
 **Columns added:** `RecycledContainerDraws.ReturnedWeight`, `LeftoverContainerId`.
+
+### 19.83 The button that takes a bag off a pallet, where the operator can see it
+
+**Asked for:** the thermo operator able to take bags out of the pallets.
+
+**Built.** He has been allowed to since 19.40. But on a phone the bags of a pallet were a table
+wider than the screen, and *Take it off* was its last column, past the edge, with nothing to say
+it was there. On a narrow screen each bag is now a card with the button on it (19.79), and the
+button is as tall as the others he presses with a glove.
+
+The rules are as they were. It works on a pallet being built, a full one, one closed not full, and
+for the bags still on one partly dispatched; not once the pallet has left. It asks why, and the
+bag stays in the pallet's history with who took it off. A pallet that was full or closed is open
+again afterwards.
+
+### 19.84 The stocktake report: which rolls left the inventory, and which stayed
+
+**Built.** Reports has a **Stocktake report**, beside the monthly one. It is of one stocktake, and of
+its **rolls**. The stocktakes that were applied and counted the rolls are picked on a calendar or in
+a list, as the shifts are, each with its *Deported* tick (19.73).
+
+**What it shows**
+
+- **Four figures**, each in kilograms, rolls and length: in the inventory *before*, *taken out*, *put
+  back*, and *stayed*. Before, less what was taken out, plus what was put back, is what stayed.
+- **By type and colour**: the same four for each general code.
+- **Taken out**: every roll the stocktake wrote off because it was not found.
+- **Stayed in the inventory**: every roll in stock once it was applied — *counted*; *put back*, found
+  though the system had it gone; or *not counted, kept*, not scanned but left unticked in the review.
+- **Scanned, not in the inventory**, only when there are any: labels scanned of rolls that were in
+  the thermo or scrapped, or found and left as they were.
+
+Each roll has its code, general code, recipe, colour, weight, length, what the stocktake said of it
+and where the system had it before, who counted it and when, the day and shift it was made, its plate
+weight, thickness and absorbency, its status now and its notes. Each table ends with its totals.
+
+**Filters:** *Show* (one of the lists), *Type* and *Colour*. They apply to the figures and to the
+Excel file, which says at its top what was chosen. *Show* picks the lists only.
+
+**Worked out, not kept.** A stocktake keeps what it scanned and what it changed, and neither says what
+stayed. A roll's status does not either: it is today's. So where each roll was that day is worked out
+from what has happened to it — its runs in the thermo, its scrapping, and every stocktake. That also
+gives a report for the stocktakes applied before this was built, and a roll formed a month later is
+still shown as having stayed.
+
+- **The weight is the roll's weight now.** One corrected since is corrected in the report too.
+- **A roll taken out of the thermo unfinished** is marked *part used*. Its weight is the whole roll's:
+  nobody weighs what is left of it.
+- **Rolls sent to the thermo between two stocktakes are not "taken out" here.** They are on the
+  thermoforming shift report of the day they were formed.
+
+**Column added:** `DeportedReports.StocktakeId`.
 
 ---
 

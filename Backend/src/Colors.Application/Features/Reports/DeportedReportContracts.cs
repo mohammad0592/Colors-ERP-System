@@ -26,6 +26,16 @@ public sealed record ReportMonthDto(
     DateTimeOffset? DeportedAt,
     string? DeportedByName);
 
+/// <summary>An applied stocktake that counted the rolls (section 19.84).</summary>
+public sealed record ReportStocktakeDto(
+    int StocktakeId,
+    int Number,
+    DateTimeOffset AppliedAt,
+    // Always: a stocktake has no report until it is applied, and then it is closed for good.
+    bool IsFinished,
+    DateTimeOffset? DeportedAt,
+    string? DeportedByName);
+
 public sealed record SetDeportedRequest(bool Deported);
 
 public interface IDeportedReportService
@@ -41,6 +51,9 @@ public interface IDeportedReportService
     /// <summary>The months with a shift in them, newest first.</summary>
     Task<IReadOnlyList<ReportMonthDto>> GetMonthsAsync(CancellationToken cancellationToken = default);
 
+    /// <summary>The applied stocktakes that counted the rolls, newest first.</summary>
+    Task<IReadOnlyList<ReportStocktakeDto>> GetStocktakesAsync(CancellationToken cancellationToken = default);
+
     /// <summary>Marks one shift's report as deported, or takes the mark back.</summary>
     Task<Result<ReportShiftDto>> SetShiftAsync(
         ReportName report,
@@ -52,6 +65,13 @@ public interface IDeportedReportService
     /// <summary>The same for a month's report. <c>month</c> is "2026-12".</summary>
     Task<Result<ReportMonthDto>> SetMonthAsync(
         string month,
+        bool deported,
+        int userId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>The same for a stocktake's report.</summary>
+    Task<Result<ReportStocktakeDto>> SetStocktakeAsync(
+        int stocktakeId,
         bool deported,
         int userId,
         CancellationToken cancellationToken = default);

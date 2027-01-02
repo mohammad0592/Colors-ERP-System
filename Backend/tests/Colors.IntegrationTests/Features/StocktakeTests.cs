@@ -1,5 +1,6 @@
 using Colors.Application.Features.Pallets;
 using Colors.Application.Features.Production;
+using Colors.Application.Features.Reports;
 using Colors.Application.Features.ShiftReports;
 using Colors.Application.Features.Stocktaking;
 using Colors.Application.Features.Thermo;
@@ -12,6 +13,7 @@ using Colors.Infrastructure.Services.Barcodes;
 using Colors.Infrastructure.Services.Inventory;
 using Colors.Infrastructure.Services.Pallets;
 using Colors.Infrastructure.Services.Production;
+using Colors.Infrastructure.Services.Reports;
 using Colors.Infrastructure.Services.ShiftReports;
 using Colors.Infrastructure.Services.Stocktaking;
 using Colors.Infrastructure.Services.Thermo;
@@ -409,5 +411,71 @@ public class StocktakeTests(DatabaseFixture fixture)
         var missing = await db.ProducedBags.SingleAsync(b => b.Id == bags[2].Id);
         Assert.Equal(ProducedBagStatus.WrittenOff, missing.Status);
         Assert.Equal(ProducedBagStatus.Assigned, (await db.ProducedBags.SingleAsync(b => b.Id == bags[3].Id)).Status);
+    }
+
+    /// <summary>
+    /// The report (section 19.84): one roll counted, one gone, one left unticked, one put back —
+    /// and the same again after the counted one has been formed.
+    /// </summary>
+    [Fact]
+    public async Task The_report_says_which_rolls_left_and_which_stayed_whatever_happens_after()
+    {
+        await using var db = fixture.CreateContext();
+        var ids = await FactoryData.CreateAsync(db, "STKR");
+        var family = await FamilyAsync(db, ids, "STKR");
+        var thermo = new ThermoService(db, new BarcodeService(db, TimeProvider.System), TimeProvider.System);
+        var counted = await AvailableRollAsync(db, ids, family);
+        var gone = await AvailableRollAsync(db, ids, family);
+        var left = await AvailableRollAsync(db, ids, family);
+        var formed = await AvailableRollAsync(db, ids, family);
+        var run = (await thermo.StartRunAsync(
+            new StartThermoRunRequest(null, formed.Id, ids.ThermoShiftLineId, null, null), ids.UserId)).Value!;
+        await thermo.FinishRunAsync(run.Id, new FinishThermoRunRequest(null));
+
+        await db.ShiftReports.Where(r => r.Status != ShiftReportStatus.Closed)
+            .ExecuteUpdateAsync(u => u.SetProperty(r => r.Status, ShiftReportStatus.Closed));
+        db.ChangeTracker.Clear();
+
+        var service = Stocktakes(db);
+        var started = await service.StartAsync(new StartStocktakeRequest(true, false, false), ids.UserId);
+        Assert.True(started.IsSuccess, started.Message);
+        var id = started.Value!.Id;
+        await service.ScanAsync(id, new StocktakeScanRequest(counted.RollCode), ids.UserId);
+        await service.ScanAsync(id, new StocktakeScanRequest(formed.RollCode), ids.UserId);
+        var keep = (await service.ReviewAsync(id)).Value!.Lines.Single(l => l.Code == left.RollCode).Key;
+        Assert.True((await service.ApplyAsync(id, new ApplyStocktakeRequest([keep]), ids.UserId)).IsSuccess);
+
+        var reports = new StocktakeReportService(db);
+        async Task<Dictionary<string, string>> ResultsAsync() =>
+            (await reports.GetAsync(id, new StocktakeReportFilter())).Value!.Sections
+                .SelectMany(s => s.Rolls)
+                .ToDictionary(r => r.RollCode, r => r.Result);
+
+        var first = await ResultsAsync();
+        Assert.Equal("Counted", first[counted.RollCode]);
+        Assert.Equal("TakenOut", first[gone.RollCode]);
+        Assert.Equal("NotCounted", first[left.RollCode]);
+        Assert.Equal("PutBack", first[formed.RollCode]);
+
+        var report = (await reports.GetAsync(id, new StocktakeReportFilter())).Value!;
+        Assert.Equal(report.Stayed.Rolls, report.Before.Rolls - report.TakenOut.Rolls + report.PutBack.Rolls);
+        Assert.Equal(report.Stayed.Weight, report.Before.Weight - report.TakenOut.Weight + report.PutBack.Weight);
+
+        // The next shift forms the one that was counted. The report is of the day, not of today.
+        await db.ShiftReports.Where(r => r.Id == ids.ShiftReportId)
+            .ExecuteUpdateAsync(u => u.SetProperty(r => r.Status, ShiftReportStatus.Open));
+        db.ChangeTracker.Clear();
+        var later = await thermo.StartRunAsync(
+            new StartThermoRunRequest(null, counted.Id, ids.ThermoShiftLineId, null, null), ids.UserId);
+        Assert.True(later.IsSuccess, later.Message);
+        Assert.Equal(first, await ResultsAsync());
+
+        var deported = new DeportedReportService(db, TimeProvider.System);
+        Assert.NotNull((await deported.SetStocktakeAsync(id, true, ids.UserId)).Value!.DeportedAt);
+        Assert.Null((await deported.SetStocktakeAsync(id, false, ids.UserId)).Value!.DeportedAt);
+
+        // Left closed, as the other tests of this database need it.
+        await db.ShiftReports.Where(r => r.Id == ids.ShiftReportId)
+            .ExecuteUpdateAsync(u => u.SetProperty(r => r.Status, ShiftReportStatus.Closed));
     }
 }

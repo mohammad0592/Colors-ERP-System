@@ -19,19 +19,22 @@ import { MonthlyReport } from './MonthlyReport';
 import { QualityShiftReport } from './QualityShiftReport';
 import { RecycleShiftReport } from './RecycleShiftReport';
 import { ReportList } from './ReportList';
+import { StocktakeReport } from './StocktakeReport';
 import { ThermoShiftReport } from './ThermoShiftReport';
 
 /**
- * Reports (specification sections 13, 19.68, 19.69 and 19.73).
+ * Reports (specification sections 13, 19.68, 19.69, 19.73 and 19.84).
  *
  * Every one is a read over records that already exist — no figure here is stored, so a
  * report cannot disagree with the data underneath it — and every one can be saved as an
  * Excel file. The one thing kept is whether it has been deported to the accounting system.
  *
  * One for each line of a shift, and Quality Control's, are picked from the shifts that line
- * worked. The monthly report reads a month and has filters of its own.
+ * worked. The monthly report reads a month and the stocktake report a stocktake, and both
+ * have filters of their own.
  */
-type ReportName = 'extruder' | 'thermo' | 'recycle' | 'quality' | 'monthly';
+type ShiftName = 'extruder' | 'thermo' | 'recycle' | 'quality';
+type ReportName = ShiftName | 'monthly' | 'stocktake';
 
 const reports: { name: ReportName; label: TranslationKey }[] = [
   { name: 'extruder', label: 'reports.extruderShift' },
@@ -39,6 +42,7 @@ const reports: { name: ReportName; label: TranslationKey }[] = [
   { name: 'recycle', label: 'reports.recycleShift' },
   { name: 'quality', label: 'reports.quality' },
   { name: 'monthly', label: 'reports.monthly' },
+  { name: 'stocktake', label: 'reports.stocktake' },
 ];
 
 export function ReportsPage(): ReactElement {
@@ -62,12 +66,18 @@ export function ReportsPage(): ReactElement {
         ))}
       </section>
 
-      {report === 'monthly' ? <MonthlyReport /> : <ShiftReports name={report} />}
+      {report === 'monthly' ? (
+        <MonthlyReport />
+      ) : report === 'stocktake' ? (
+        <StocktakeReport />
+      ) : (
+        <ShiftReports name={report} />
+      )}
     </>
   );
 }
 
-const serverNames: Record<Exclude<ReportName, 'monthly'>, ShiftReportName> = {
+const serverNames: Record<ShiftName, ShiftReportName> = {
   extruder: 'Extruder',
   thermo: 'Thermo',
   recycle: 'Recycle',
@@ -78,7 +88,7 @@ const serverNames: Record<Exclude<ReportName, 'monthly'>, ShiftReportName> = {
  * The shifts the report's line worked, on a calendar and in a list, and the report of the
  * one chosen (specification section 19.73).
  */
-function ShiftReports({ name }: { name: Exclude<ReportName, 'monthly'> }): ReactElement {
+function ShiftReports({ name }: { name: ShiftName }): ReactElement {
   const { t, language } = useTranslation();
   const queryClient = useQueryClient();
   // Kept as the reader moves between the lines, which are usually read for one shift.
@@ -190,7 +200,7 @@ function ShiftReport({
   name,
   shiftReportId,
 }: {
-  name: Exclude<ReportName, 'monthly'>;
+  name: ShiftName;
   shiftReportId: number;
 }): ReactElement {
   const extruder = useQuery({

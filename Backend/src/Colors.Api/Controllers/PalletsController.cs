@@ -11,9 +11,9 @@ namespace Colors.Api.Controllers;
 /// <summary>
 /// Pallets (specification section 10).
 ///
-/// Building a pallet is the Thermo Operator's job — he packs what his line makes. Undoing a scan is not: a bag comes
-/// off only with a supervisor's reason, because the row is kept for ever and the
-/// correction is part of the history.
+/// Building a pallet is the Thermo Operator's job — he packs what his line makes — and so
+/// is taking a bag back off one (section 19.40). Either way it comes off with a reason,
+/// because the row is kept for ever and the correction is part of the history.
 ///
 /// Reading is open to any signed-in worker — the supervisor closing a shift needs to see
 /// what is still part-built.

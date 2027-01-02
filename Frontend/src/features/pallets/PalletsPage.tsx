@@ -3,6 +3,7 @@ import { useState, type ReactElement } from 'react';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { usePagedList } from '../../hooks/usePagedList';
 import { useTranslation } from '../../hooks/useTranslation';
+import { Cell, DataTable, Row as BagRow } from '../../components/ui/DataTable';
 import { LoadMore } from '../../components/ui/LoadMore';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { StartOnLineButton } from '../../components/ui/StartOnLineButton';
@@ -392,43 +393,33 @@ export function PalletsPage(): ReactElement {
           </div>
 
           <h3 className="mt-6 mb-3 font-bold text-ink">What is on {palletName(open)}</h3>
-          <div className="overflow-x-auto rounded-control border border-line">
-            <table className="w-full text-start text-sm">
-              <thead>
-                <tr className="border-b border-line text-xs tracking-wider text-ink-muted uppercase">
-                  <th className="px-4 py-3 font-semibold">{t('term.bag')}</th>
-                  <th className="px-4 py-3 font-semibold">{t('term.fromRoll')}</th>
-                  <th className="px-4 py-3 text-end font-semibold">
-                    {t('field.pieces')}
-                  </th>
-                  <th className="px-4 py-3 text-end font-semibold">
-                    {t('field.weight')}
-                  </th>
-                  <th className="px-4 py-3 font-semibold">{t('pallets.scannedBy')}</th>
-                  <th className="px-4 py-3" />
-                </tr>
-              </thead>
-              <tbody>
-                {open.bags.length === 0 && (
-                  <tr>
-                    <td colSpan={6} className="px-4 py-8 text-center text-ink-muted">
-                      {t('pallets.nothingOnItLong')}
-                    </td>
-                  </tr>
-                )}
+          {open.bags.length === 0 ? (
+            <p className="rounded-control border border-line px-4 py-8 text-center text-sm text-ink-muted">
+              {t('pallets.nothingOnItLong')}
+            </p>
+          ) : (
+            // Cards on a phone. As a table there, the button that takes a bag off stood
+            // past the edge of the screen, and the operator thought he had none
+            // (section 19.83).
+            <div className="@container rounded-control border border-line">
+              <DataTable
+                label={`What is on ${palletName(open)}`}
+                columns={[
+                  { label: t('term.bag') },
+                  { label: t('term.fromRoll') },
+                  { label: t('field.pieces'), end: true },
+                  { label: t('field.weight'), end: true },
+                  { label: t('pallets.scannedBy') },
+                  { label: t('pallets.takeItOff'), hidden: true },
+                ]}
+              >
                 {open.bags.map((bag) => (
-                  <tr
-                    key={bag.assignmentId}
-                    className={[
-                      'border-b border-line last:border-0',
-                      bag.isActive ? '' : 'text-ink-muted',
-                    ].join(' ')}
-                  >
-                    <td className="px-4 py-3 font-mono font-semibold">
+                  <BagRow key={bag.assignmentId}>
+                    <Cell wide className={bag.isActive ? '' : 'opacity-70'}>
                       <button
                         type="button"
                         className={[
-                          'underline-offset-2 hover:underline',
+                          'font-mono font-semibold underline-offset-2 hover:underline',
                           bag.isActive ? 'text-ink' : 'line-through',
                         ].join(' ')}
                         onClick={() => {
@@ -449,37 +440,42 @@ export function PalletsPage(): ReactElement {
                           {t('dispatch.bagDispatched')} {formatMoment(bag.dispatchedAt)}
                         </span>
                       )}
-                    </td>
-                    <td className="px-4 py-3 font-mono text-xs">{bag.rollCode}</td>
-                    <td className="px-4 py-3 text-end tabular-nums">{bag.pieceCount}</td>
-                    <td className="px-4 py-3 text-end tabular-nums">{bag.weight}</td>
-                    <td className="px-4 py-3">{bag.assignedByName}</td>
-                    <td className="px-4 py-3">
-                      <div className="flex justify-end">
-                        {bag.isActive &&
-                          bag.dispatchedAt === null &&
-                          canReverse &&
-                          open.status !== 'Shipped' && (
-                            <button
-                              type="button"
-                              className="min-h-9 rounded-control border border-line px-3 text-sm font-medium whitespace-nowrap text-ink-soft transition-colors hover:border-bad/40 hover:bg-bad-soft hover:text-bad"
-                              onClick={() => {
-                                setReversing({
-                                  id: bag.assignmentId,
-                                  barcode: bag.barcode,
-                                });
-                              }}
-                            >
-                              {t('pallets.takeItOff')}
-                            </button>
-                          )}
-                      </div>
-                    </td>
-                  </tr>
+                    </Cell>
+                    <Cell label={t('term.fromRoll')}>
+                      <span className="font-mono text-xs">{bag.rollCode}</span>
+                    </Cell>
+                    <Cell label={t('field.pieces')} end>
+                      {bag.pieceCount}
+                    </Cell>
+                    <Cell label={t('field.weight')} end>
+                      {bag.weight} kg
+                    </Cell>
+                    <Cell label={t('pallets.scannedBy')}>{bag.assignedByName}</Cell>
+                    <Cell wide>
+                      {bag.isActive &&
+                        bag.dispatchedAt === null &&
+                        canReverse &&
+                        open.status !== 'Shipped' && (
+                          <button
+                            type="button"
+                            aria-label={`${t('pallets.takeItOff')} — ${bag.barcode}`}
+                            className="ms-auto block min-h-touch rounded-control border border-line px-4 text-sm font-medium whitespace-nowrap text-ink-soft transition-colors hover:border-bad/40 hover:bg-bad-soft hover:text-bad"
+                            onClick={() => {
+                              setReversing({
+                                id: bag.assignmentId,
+                                barcode: bag.barcode,
+                              });
+                            }}
+                          >
+                            {t('pallets.takeItOff')}
+                          </button>
+                        )}
+                    </Cell>
+                  </BagRow>
                 ))}
-              </tbody>
-            </table>
-          </div>
+              </DataTable>
+            </div>
+          )}
         </section>
       )}
 

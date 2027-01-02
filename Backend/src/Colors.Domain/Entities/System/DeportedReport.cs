@@ -20,11 +20,14 @@ public class DeportedReport
 
     public ReportName Report { get; set; }
 
-    /// <summary>The shift the report is of. Null for the monthly report.</summary>
+    /// <summary>The shift the report is of. Null for the monthly report and a stocktake's.</summary>
     public int? ShiftReportId { get; set; }
 
     /// <summary>The first day of the month the report is of. The monthly report only.</summary>
     public DateOnly? Month { get; set; }
+
+    /// <summary>The stocktake the report is of (section 19.84). Its report only.</summary>
+    public int? StocktakeId { get; set; }
 
     public bool IsDeported { get; set; }
 
